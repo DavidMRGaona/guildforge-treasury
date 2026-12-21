@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Infrastructure\Services;
+
+use App\Application\Services\TimezoneServiceInterface;
+use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
+use Modules\Treasury\Domain\Enums\OpeningRefusal;
+use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
+use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
+use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\Opening;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
+
+final readonly class OpeningService implements OpeningServiceInterface
+{
+    public function __construct(
+        private FiscalYearRepositoryInterface $years,
+        private OpeningRepositoryInterface $openings,
+        private AccountRepositoryInterface $accounts,
+        private TreasurySettingsInterface $settings,
+        private TimezoneServiceInterface $timezones,
+        private TreasuryWriteLock $lock,
+    ) {}
+
+    public function startChoices(): array
+    {
+        return $this->years->any() ? [] : $this->settings->current()->startMonth->firstYearStarts($this->timezones->today());
+    }
+
+    public function yearUnderWay(): DateTimeImmutable
+    {
+        return $this->settings->current()->startMonth->yearUnderWay($this->timezones->today());
+    }
+
+    public function accounts(): array
+    {
+        return array_values(array_filter(
+            $this->accounts->all(),
+            fn (Account $account): bool => $account->isActive || $this->openings->balanceOf($account->id) instanceof Money,
+        ));
+    }
+
+    public function current(): ?Opening
+    {
+        $first = $this->years->first();
+
+        return $first instanceof FiscalYear ? $this->openings->of($first->id) : null;
+    }
+
+    public function openFirstYear(string $startsOn, Opening $opening, ?string $actorId): FiscalYear
+    {
+        return DB::transaction(function () use ($startsOn, $opening, $actorId): FiscalYear {
+            $this->lock->acquire();
+
+            if ($this->years->any()) {
+                throw FiscalYearRefusedException::because(FiscalYearRefusal::AlreadyStarted);
+            }
+
+            $year = FiscalYear::first(Str::uuid7()->toString(), $this->offered($startsOn), $actorId);
+            $this->check($opening, null);
+            $this->years->add($year);
+            $this->openings->replace($year->id, $opening);
+
+            return $year;
+        });
+    }
+
+    public function change(Opening $opening, ?string $actorId): void
+    {
+        DB::transaction(function () use ($opening): void {
+            $this->lock->acquire();
+            $year = $this->years->first() ?? throw FiscalYearRefusedException::because(FiscalYearRefusal::NotStarted);
+
+            if (! $year->isOpen()) {
+                throw FiscalYearRefusedException::because(FiscalYearRefusal::NotOpen);
+            }
+
+            $this->check($opening, $year->id);
+            $this->openings->replace($year->id, $opening);
+        });
+    }
+
+    /**
+     * One of the days offered, with the month the settings hold now
+     */
+    private function offered(string $startsOn): DateTimeImmutable
+    {
+        foreach ($this->startChoices() as $day) {
+            if ($day->format('Y-m-d') === $startsOn) {
+                return $day;
+            }
+        }
+
+        throw FiscalYearRefusedException::because(FiscalYearRefusal::StartNotOffered);
+    }
+
+    /**
+     * @throws OpeningRefusedException
+     */
+    private function check(Opening $opening, ?string $fiscalYearId): void
+    {
+        $refusal = $this->balancesRefusal($opening) ?? ($this->namesClash($opening, $fiscalYearId) ? OpeningRefusal::NameTaken : null);
+
+        if ($refusal instanceof OpeningRefusal) {
+            throw OpeningRefusedException::because($refusal);
+        }
+    }
+
+    private function balancesRefusal(Opening $opening): ?OpeningRefusal
+    {
+        $missing = [];
+
+        foreach ($this->accounts() as $account) {
+            $missing[$account->id] = $account;
+        }
+
+        if ($missing === []) {
+            return OpeningRefusal::NoAccounts;
+        }
+
+        foreach ($opening->balances as $balance) {
+            // Taken out as it is said: an account said twice is unknown the second time
+            $account = $missing[$balance->accountId] ?? null;
+            unset($missing[$balance->accountId]);
+
+            if (! $account instanceof Account) {
+                return OpeningRefusal::AccountUnknown;
+            }
+
+            if ($balance->amount->isNegative() && ! $account->type->canBeOverdrawn()) {
+                return OpeningRefusal::CashOverdrawn;
+            }
+        }
+
+        return $missing === [] ? null : OpeningRefusal::BalanceMissing;
+    }
+
+    private function namesClash(Opening $opening, ?string $fiscalYearId): bool
+    {
+        $seen = [];
+
+        foreach ($opening->equity as $position) {
+            $key = $position->name->comparisonKey();
+
+            if (isset($seen[$key]) || $this->openings->nameTakenElsewhere($position->name, $fiscalYearId)) {
+                return true;
+            }
+
+            $seen[$key] = true;
+        }
+
+        return false;
+    }
+}

@@ -1,0 +1,187 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Integration;
+
+use Closure;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Domain\Enums\AccountRefusal;
+use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
+use Modules\Treasury\Domain\Enums\OpeningRefusal;
+use Modules\Treasury\Domain\Enums\SettingsRefusal;
+use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
+use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
+use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
+use Modules\Treasury\Domain\Exceptions\SettingsRefusedException;
+use Modules\Treasury\Domain\ValueObjects\StartMonth;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
+use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * Two people write at once: whoever comes second waits for the lock and checks every rule with
+ * what the first one left, so it is refused rather than leaving something that breaks them. The
+ * other write runs inside the refused one's transaction here, so it is undone with it: what each
+ * test looks at is the refusal.
+ */
+final class SimultaneousWritesTest extends ModuleTestCase
+{
+    use CreatesTreasury;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2027-06-15 10:00:00');
+    }
+
+    public function test_the_month_is_refused_when_the_first_year_was_opened_meanwhile(): void
+    {
+        $this->meanwhile(fn () => $this->firstYear('2027-01-01'));
+
+        $refused = $this->refusal(SettingsRefusedException::class, fn () => app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(9), [], null)));
+
+        $this->assertSame(SettingsRefusal::StartMonthFixed, $refused->reason);
+        $this->assertSame(1, app(TreasurySettingsInterface::class)->current()->startMonth->value);
+    }
+
+    public function test_the_first_year_is_refused_when_the_month_was_changed_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        // Read before, as the page that offers the days does
+        $this->assertCount(7, app(OpeningServiceInterface::class)->startChoices());
+        $this->meanwhile(static function (): void {
+            app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(9), [], null));
+        });
+
+        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => $this->firstYear('2027-01-01', $this->opening([$bank->id => 0])));
+
+        $this->assertSame(FiscalYearRefusal::StartNotOffered, $refused->reason);
+        $this->assertDatabaseCount('treasury_fiscal_years', 0);
+    }
+
+    public function test_the_first_year_is_opened_once(): void
+    {
+        $bank = $this->anAccount();
+        $this->meanwhile(fn () => $this->firstYear('2026-01-01', $this->opening([$bank->id => 0])));
+
+        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => $this->firstYear('2027-01-01', $this->opening([$bank->id => 0])));
+
+        $this->assertSame(FiscalYearRefusal::AlreadyStarted, $refused->reason);
+    }
+
+    public function test_the_first_year_is_refused_when_an_account_was_added_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $this->meanwhile(fn () => $this->anAccount('Caja', AccountType::Cash));
+
+        $refused = $this->refusal(OpeningRefusedException::class, fn () => $this->firstYear('2027-01-01', $this->opening([$bank->id => 0])));
+
+        $this->assertSame(OpeningRefusal::BalanceMissing, $refused->reason);
+    }
+
+    public function test_the_next_year_is_opened_once(): void
+    {
+        $this->firstYear('2027-01-01');
+        $this->meanwhile(static function (): void {
+            app(FiscalYearServiceInterface::class)->openNext(null);
+        });
+
+        $refused = $this->refusal(FiscalYearRefusedException::class, static fn () => app(FiscalYearServiceInterface::class)->openNext(null));
+
+        $this->assertSame(FiscalYearRefusal::LastNotUnderWay, $refused->reason);
+    }
+
+    public function test_a_second_year_is_never_closed_while_another_waits_for_the_assembly(): void
+    {
+        $first = $this->firstYear('2025-01-01');
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->meanwhile(fn () => $this->closed($first));
+
+        $refused = $this->refusal(FiscalYearRefusedException::class, static fn () => app(FiscalYearServiceInterface::class)->close($second->id));
+
+        $this->assertSame(FiscalYearRefusal::EarlierNotApproved, $refused->reason);
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $second->id, 'status' => 'open']);
+    }
+
+    public function test_the_opening_is_kept_when_the_year_was_closed_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear('2026-01-01', $this->opening([$bank->id => 100]));
+        $this->meanwhile(fn () => $this->closed($year));
+
+        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => app(OpeningServiceInterface::class)->change($this->opening([$bank->id => 200]), null));
+
+        $this->assertSame(FiscalYearRefusal::NotOpen, $refused->reason);
+        $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
+    }
+
+    public function test_an_account_is_kept_when_the_settings_took_it_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $save = static function () use ($bank): void {
+            app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
+        };
+        $this->meanwhile($save);
+        $deletion = $this->refusal(AccountRefusedException::class, static fn () => app(AccountServiceInterface::class)->delete($bank->id));
+        $this->meanwhile($save);
+        $switch = $this->refusal(AccountRefusedException::class, static fn () => app(AccountServiceInterface::class)->update($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
+
+        $this->assertSame([AccountRefusal::InSettings, AccountRefusal::InSettings], [$deletion->reason, $switch->reason]);
+        $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'is_active' => true]);
+    }
+
+    public function test_the_settings_are_refused_when_the_account_was_deleted_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $this->meanwhile(static function () use ($bank): void {
+            app(AccountServiceInterface::class)->delete($bank->id);
+        });
+
+        $refused = $this->refusal(SettingsRefusedException::class, static fn () => app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['cash' => $bank->id], null)));
+
+        $this->assertSame(SettingsRefusal::AccountUnavailable, $refused->reason);
+    }
+
+    /**
+     * @param  Closure(): mixed  $write
+     */
+    private function meanwhile(Closure $write): void
+    {
+        $this->app->instance(TreasuryWriteLock::class, new MeanwhileWriteLock(static function () use ($write): void {
+            $write();
+        }));
+    }
+
+    /**
+     * @template T of \Throwable
+     *
+     * @param  class-string<T>  $exception
+     * @param  Closure(): mixed  $write
+     * @return T
+     */
+    private function refusal(string $exception, Closure $write): \Throwable
+    {
+        try {
+            $write();
+        } catch (\Throwable $refused) {
+            $this->assertInstanceOf($exception, $refused);
+
+            return $refused;
+        }
+
+        $this->fail('It should be refused');
+    }
+}

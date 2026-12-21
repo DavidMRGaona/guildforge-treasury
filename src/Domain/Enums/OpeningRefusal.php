@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Domain\Enums;
+
+/**
+ * Why the opening of the first fiscal year is refused
+ */
+enum OpeningRefusal: string
+{
+    /** There is no treasury account yet */
+    case NoAccounts = 'no_accounts';
+
+    /** Every active account says what it held, even when it was nothing */
+    case BalanceMissing = 'balance_missing';
+
+    /** An account named twice, or that does not exist */
+    case AccountUnknown = 'account_unknown';
+
+    /** A cash box holds nothing or more */
+    case CashOverdrawn = 'cash_overdrawn';
+
+    /** Two loans, deposits or funds with the same name, or one named as another category */
+    case NameTaken = 'name_taken';
+}
