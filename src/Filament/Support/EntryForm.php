@@ -24,6 +24,7 @@ use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
@@ -62,6 +63,7 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
+                            $set('activity_id', null);
                         })
                         ->required()
                         ->columnSpanFull(),
@@ -121,6 +123,15 @@ final class EntryForm
                         ->disabled($fixed)
                         ->required(),
 
+                    Select::make('activity_id')
+                        ->label(self::text('fields.activity'))
+                        ->helperText(self::text('helpers.activity'))
+                        ->options(static fn (?TreasuryEntryModel $record): array => self::activities($record?->activity_id))
+                        ->native(false)
+                        ->searchable()
+                        ->visible(static fn (Get $get): bool => EntryKind::tryFrom((string) $get('kind'))?->takesActivity() === true)
+                        ->disabled($fixed),
+
                     Callout::make(self::text('prize_notice'))
                         ->warning()
                         ->visible(static fn (Get $get): bool => self::isBigPrize($get('category_id'), $get('amount')))
@@ -173,6 +184,7 @@ final class EntryForm
             'to_account_id' => $entry->toAccountId,
             'movement' => $entry->movement?->value,
             'category_id' => $entry->categoryId,
+            'activity_id' => $entry->activityId,
             'concept' => $entry->concept,
             'counterparty' => $entry->counterparty,
             'notes' => $entry->notes,
@@ -202,6 +214,7 @@ final class EntryForm
             movement: EquityMovement::tryFrom($value('movement') ?? ''),
             counterparty: $value('counterparty'),
             notes: $value('notes'),
+            activityId: $value('activity_id'),
         );
     }
 
@@ -257,6 +270,23 @@ final class EntryForm
             ->all();
 
         return $categories;
+    }
+
+    /**
+     * Those that take entries, and the one it already had
+     *
+     * @return array<string, string>
+     */
+    private static function activities(?string $current): array
+    {
+        /** @var array<string, string> $activities */
+        $activities = TreasuryActivityModel::query()
+            ->where(static fn ($query) => $query->where('is_archived', false)->when($current !== null, static fn ($query) => $query->orWhere('id', $current)))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+
+        return $activities;
     }
 
     private static function today(): string

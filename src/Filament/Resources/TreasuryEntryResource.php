@@ -35,6 +35,7 @@ use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
@@ -139,6 +140,11 @@ final class TreasuryEntryResource extends BaseResource
                         ->label(self::text('fields.category'))
                         ->state(static fn (TreasuryEntryModel $record): ?string => $record->category?->name)
                         ->placeholder('—'),
+                    TextEntry::make('activity')
+                        ->label(self::text('fields.activity'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->activity !== null)
+                        ->state(static fn (TreasuryEntryModel $record): ?string => $record->activity?->name)
+                        ->url(static fn (TreasuryEntryModel $record): ?string => $record->activity_id === null ? null : TreasuryActivityResource::getUrl('view', ['record' => $record->activity_id])),
                     TextEntry::make('counterparty')
                         ->label(self::text('fields.counterparty'))
                         ->placeholder('—'),
@@ -186,8 +192,11 @@ final class TreasuryEntryResource extends BaseResource
 
                 TextColumn::make('concept')
                     ->label(self::text('fields.concept'))
-                    // On phones the day goes here: its column would push the actions out
-                    ->description(static fn (TreasuryEntryModel $record): HtmlString => new HtmlString('<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'))
+                    // Where the day and the activity have no room for a column of their own
+                    ->description(static fn (TreasuryEntryModel $record): HtmlString => new HtmlString(
+                        '<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'
+                        .($record->activity === null ? '' : '<span class="block 2xl:hidden">'.e($record->activity->name).'</span>'),
+                    ))
                     ->searchable()
                     ->wrap(),
 
@@ -204,13 +213,20 @@ final class TreasuryEntryResource extends BaseResource
                     ->wrap()
                     ->visibleFrom('xl'),
 
+                TextColumn::make('activity')
+                    ->label(self::text('fields.activity'))
+                    ->state(static fn (TreasuryEntryModel $record): ?string => $record->activity?->name)
+                    ->placeholder('—')
+                    ->wrap()
+                    ->visibleFrom('2xl'),
+
                 TextColumn::make('amount')
                     ->label(self::text('fields.amount'))
                     ->state(self::amount(...))
                     ->color(self::amountColour(...))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category']))
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category', 'activity']))
             ->description(static fn (ListTreasuryEntries $livewire): string => $livewire->totals())
             ->filters([
                 SelectFilter::make('fiscal_year_id')
@@ -228,6 +244,11 @@ final class TreasuryEntryResource extends BaseResource
                 SelectFilter::make('category_id')
                     ->label(self::text('filters.category'))
                     ->options(static fn (): array => TreasuryCategoryModel::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable(),
+
+                SelectFilter::make('activity_id')
+                    ->label(self::text('filters.activity'))
+                    ->options(self::activities(...))
                     ->searchable(),
 
                 SelectFilter::make('notice')
@@ -257,6 +278,14 @@ final class TreasuryEntryResource extends BaseResource
             ->emptyStateHeading(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year' : 'empty.heading'))
             ->emptyStateDescription(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year_description' : 'empty.description'))
             ->defaultSort(static fn (Builder $query): Builder => $query->orderByDesc('occurred_on')->orderByDesc('id'));
+    }
+
+    /**
+     * The ledger with what is of an activity, whatever the year
+     */
+    public static function urlOfActivity(string $activityId): string
+    {
+        return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'activity_id' => ['value' => $activityId]]]);
     }
 
     public static function getPages(): array
@@ -308,6 +337,22 @@ final class TreasuryEntryResource extends BaseResource
     }
 
     /**
+     * Every activity by name, those archived after the others and saying so
+     *
+     * @return array<string, string>
+     */
+    private static function activities(): array
+    {
+        $activities = [];
+
+        foreach (TreasuryActivityModel::query()->orderBy('is_archived')->orderBy('name')->get(['id', 'name', 'is_archived']) as $activity) {
+            $activities[$activity->id] = $activity->isArchived() ? self::text('filters.archived_activity', ['name' => $activity->name]) : $activity->name;
+        }
+
+        return $activities;
+    }
+
+    /**
      * The year under way, or the last one there is
      */
     private static function yearNow(): ?string
@@ -330,8 +375,11 @@ final class TreasuryEntryResource extends BaseResource
         return $account === null ? $query->whereRaw('1 = 0') : $query->where('account_id', $account);
     }
 
-    private static function text(string $key): string
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function text(string $key, array $replace = []): string
     {
-        return TreasuryTexts::text('entries.'.$key);
+        return TreasuryTexts::text('entries.'.$key, $replace);
     }
 }
