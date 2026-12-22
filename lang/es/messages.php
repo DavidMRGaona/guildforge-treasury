@@ -118,7 +118,7 @@ return [
         'sections' => [
             'start' => 'Ejercicio',
             'balances' => 'Saldos iniciales',
-            'balances_description' => 'Lo que había en cada cuenta al empezar el primer día. Escribe 0 si no había nada; un banco en descubierto va con un menos delante.',
+            'balances_description' => 'Lo que había en cada cuenta al empezar el primer día. Escribe 0 si no había nada. Un banco en descubierto va con un menos delante.',
             'equity' => 'Préstamos, fianzas y fondos de terceros',
             'equity_description' => 'Opcional: los que seguían vivos ese día, con lo que quedaba por devolver, recuperar o entregar. Al quitar uno de aquí, su partida sigue en Catálogos → Partidas de tesorería.',
             'pendings' => 'Pendientes de cobro y de pago',
@@ -140,7 +140,7 @@ return [
         ],
         'helpers' => [
             'starts_on' => 'Son doce meses seguidos. El mes de inicio se elige en Configuración → Tesorería, antes de abrir el primero.',
-            'name' => 'Por ejemplo, «Préstamo de la federación» o «Fianza del local». No escribas nombres de personas: el historial los guarda.',
+            'name' => 'Por ejemplo, "Préstamo de la federación" o "Fianza del local". No escribas nombres de personas: el historial los guarda.',
             'concept' => 'No escribas nombres de personas: el historial los guarda.',
         ],
         'kinds' => [
@@ -322,11 +322,11 @@ return [
         'validation' => [
             'same_account' => 'Elige otra cuenta: el dinero ya está en esta.',
         ],
-        'prize_notice' => 'Los premios de más de 300 € están sujetos a retención o ingreso a cuenta del IRPF; consúltalo con la gestoría.',
+        'prize_notice' => 'Los premios de más de 300 € están sujetos a retención o ingreso a cuenta del IRPF. Consúltalo con la gestoría.',
         'totals' => 'Ingresos: :income · Gastos: :expenses · Diferencia: :difference. No cuentan los traspasos ni los préstamos, fianzas y fondos de terceros.',
         'shortfalls' => [
-            'cash' => 'La caja «:name» se queda en :amount el :day.',
-            'equity' => 'De «:name» ha salido más de lo que había: queda :amount.',
+            'cash' => 'La caja ":name" se queda en :amount el :day.',
+            'equity' => 'De ":name" ha salido más de lo que había: queda :amount.',
             'why' => 'La entrada se ha guardado. Puede que falte otra por apuntar o que haya algún dato equivocado.',
         ],
         'filters' => [
@@ -456,7 +456,7 @@ return [
         'helpers' => [
             'url' => 'Tiene que empezar por https:// La web nunca lo abre ni lo descarga.',
             'document_number' => 'Opcional, por ejemplo el número de la factura.',
-            'issuer_tax_id' => 'Opcional; hace falta para justificar una subvención.',
+            'issuer_tax_id' => 'Opcional. Hace falta para justificar una subvención.',
         ],
         'validation' => [
             'url' => 'Escribe una dirección completa que empiece por https://',
@@ -495,13 +495,13 @@ return [
             ],
         ],
         'fields' => [
-            'balance' => 'Saldo inicial de «:name»',
-            'equity_name' => 'Nombre de «:name»',
-            'equity_kind' => 'Tipo de «:name»',
-            'equity_amount' => 'Lo que quedaba de «:name»',
-            'pending_concept' => 'Concepto del pendiente «:name»',
-            'pending_direction' => 'Tipo del pendiente «:name»',
-            'pending_amount' => 'Importe del pendiente «:name»',
+            'balance' => 'Saldo inicial de ":name"',
+            'equity_name' => 'Nombre de ":name"',
+            'equity_kind' => 'Tipo de ":name"',
+            'equity_amount' => 'Lo que quedaba de ":name"',
+            'pending_concept' => 'Concepto del pendiente ":name"',
+            'pending_direction' => 'Tipo del pendiente ":name"',
+            'pending_amount' => 'Importe del pendiente ":name"',
             'kind' => 'Tipo',
             'occurred_on' => 'Fecha',
             'account' => 'Cuenta',

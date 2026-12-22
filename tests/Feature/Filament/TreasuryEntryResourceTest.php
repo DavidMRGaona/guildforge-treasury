@@ -231,7 +231,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
     public function test_a_cash_box_left_below_zero_is_told_and_stays_told_in_the_ledger(): void
     {
-        $told = 'La caja «Caja» se queda en -10,00 € el 01/06/2026.';
+        $told = 'La caja "Caja" se queda en -10,00 € el 01/06/2026.';
 
         Livewire::test(CreateTreasuryEntry::class)
             ->fillForm(['occurred_on' => '2026-06-01', 'amount' => '60', 'account_id' => $this->cash->id, 'category_id' => $this->usual('Suministros'), 'concept' => 'Luz'])
@@ -253,7 +253,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
             ->fillForm(['account_id' => $this->bank->id])
             ->call('save')
             ->assertHasNoFormErrors()
-            ->assertNotified('La caja «Caja» se queda en -70,00 € el 02/02/2026.');
+            ->assertNotified('La caja "Caja" se queda en -70,00 € el 02/02/2026.');
     }
 
     public function test_a_reversal_takes_from_the_totals_of_the_year_it_is_in(): void
