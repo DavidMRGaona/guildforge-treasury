@@ -177,7 +177,7 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         $page->mountAction(BudgetActions::VERSIONS)->assertMountedActionModalSee(['Versión 1, aprobada', 'Alquiler del local']);
         Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id])->assertNotFound();
         Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->mountAction(ChangeHistory::BUDGET)
-            ->assertMountedActionModalSee(['Presupuesto aprobado', 'Asamblea: nada → 14/03/2026', '«Alquiler del local»: nada → 300,00 €']);
+            ->assertMountedActionModalSee(['Presupuesto aprobado', 'Asamblea: nada → 14/03/2026', '"Alquiler del local": nada → 300,00 €']);
     }
 
     public function test_an_empty_draft_is_told_instead_of_approved(): void
@@ -256,7 +256,7 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         $this->anEntry(cents: 1_500, categoryId: $this->usual('Seguros'));
 
         Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])
-            ->assertSeeInOrder(['Donaciones', 'Hoy se llama «Regalos»', '500,00 €', '123,00 €', '-377,00 €', '24 %', 'Alquiler del local', '+30,00 €', '110 %', 'Seguros', 'Sin presupuestar', '+15,00 €']);
+            ->assertSeeInOrder(['Donaciones', 'Hoy se llama "Regalos"', '500,00 €', '123,00 €', '-377,00 €', '24 %', 'Alquiler del local', '+30,00 €', '110 %', 'Seguros', 'Sin presupuestar', '+15,00 €']);
         Livewire::test(ListTreasuryBudgets::class)->assertSee(['2026', 'Aprobado', '14/03/2026', '+200,00 €']);
     }
 

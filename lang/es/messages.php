@@ -302,7 +302,7 @@ return [
             'result' => 'Resultado',
         ],
         'helpers' => [
-            'name' => 'Si se repite cada año, añade el año: «Jornadas 2027».',
+            'name' => 'Si se repite cada año, añade el año: "Jornadas 2027".',
             'days' => 'Opcionales. Puede haber ingresos y gastos antes y después.',
             'description' => 'No escribas nombres de personas: el historial los guarda.',
         ],
@@ -370,7 +370,7 @@ return [
         ],
         'helpers' => [
             'amounts' => 'Deja en blanco las partidas que no entran en el presupuesto.',
-            'minutes' => 'Dónde consta, por ejemplo «Acta 1/2027». No escribas nombres de personas.',
+            'minutes' => 'Dónde consta, por ejemplo "Acta 1/2027". No escribas nombres de personas.',
         ],
         'states' => [
             'none_approved' => 'Sin presupuesto aprobado',
@@ -400,7 +400,7 @@ return [
             'percent' => ':percent %',
             'unplanned' => 'Sin presupuestar',
             'switched_off' => 'Partida desactivada',
-            'name_now' => 'Hoy se llama «:name»',
+            'name_now' => 'Hoy se llama ":name"',
             'on_phones' => 'Previsto: :planned · Diferencia: :difference',
             'year_on_phones' => 'Ingresos: :income · Gastos: :expenses',
             'totals' => [
@@ -655,7 +655,7 @@ return [
             'ends_on' => 'Termina',
             'link' => 'En la web',
             'budget_version' => 'Versión',
-            'budget_amount' => '«:name»',
+            'budget_amount' => '":name"',
             'assembly_on' => 'Asamblea',
             'minutes' => 'Acta',
             'movement' => 'Movimiento',

@@ -302,7 +302,7 @@ return [
             'result' => 'Result',
         ],
         'helpers' => [
-            'name' => 'If it is held every year, add the year: “Conference 2027”.',
+            'name' => 'If it is held every year, add the year: "Conference 2027".',
             'days' => 'Optional. There may be income and expenses before and after.',
             'description' => 'Do not write names of people: the history keeps them.',
         ],
@@ -370,7 +370,7 @@ return [
         ],
         'helpers' => [
             'amounts' => 'Leave blank the categories that are not in the budget.',
-            'minutes' => 'Where it is written down, such as “Minutes 1/2027”. Do not write names of people.',
+            'minutes' => 'Where it is written down, such as "Minutes 1/2027". Do not write names of people.',
         ],
         'states' => [
             'none_approved' => 'No approved budget',
@@ -400,7 +400,7 @@ return [
             'percent' => ':percent%',
             'unplanned' => 'Not budgeted',
             'switched_off' => 'Category switched off',
-            'name_now' => 'Now called “:name”',
+            'name_now' => 'Now called ":name"',
             'on_phones' => 'Expected: :planned · Difference: :difference',
             'year_on_phones' => 'Income: :income · Expenses: :expenses',
             'totals' => [
@@ -655,7 +655,7 @@ return [
             'ends_on' => 'Ends',
             'link' => 'On the site',
             'budget_version' => 'Version',
-            'budget_amount' => '“:name”',
+            'budget_amount' => '":name"',
             'assembly_on' => 'General assembly',
             'minutes' => 'Minutes',
             'movement' => 'Movement',
