@@ -20,6 +20,11 @@ final class ViewTreasuryActivity extends ViewRecord
 
     protected static string $resource = TreasuryActivityResource::class;
 
+    public function getTitle(): string
+    {
+        return (string) $this->getRecordTitle();
+    }
+
     /**
      * @return array<Action>
      */

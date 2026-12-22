@@ -277,6 +277,7 @@ return [
             'singular' => 'actividad de tesorería',
             'plural' => 'actividades de tesorería',
         ],
+        'create' => 'Añadir una actividad',
         'see_entries' => 'Ver sus entradas',
         'result_description' => 'Lo que suman sus ingresos y gastos del libro, en todos los ejercicios.',
         'empty' => [

@@ -10,6 +10,7 @@ use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
+use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryActivities extends ListRecords
 {
@@ -27,7 +28,7 @@ final class ListTreasuryActivities extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ChangeHistory::deletedActivities()];
+        return [CreateAction::make()->label(TreasuryTexts::text('activities.create')), ChangeHistory::deletedActivities()];
     }
 
     protected function goneText(): string

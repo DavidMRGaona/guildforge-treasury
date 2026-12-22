@@ -277,6 +277,7 @@ return [
             'singular' => 'treasury activity',
             'plural' => 'treasury activities',
         ],
+        'create' => 'Add an activity',
         'see_entries' => 'See its entries',
         'result_description' => 'What its income and expenses in the ledger add up to, in every fiscal year.',
         'empty' => [

@@ -11,6 +11,7 @@ use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Domain\Entities\Activity;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Support\SavesActivity;
+use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 
 final class CreateTreasuryActivity extends CreateRecord
@@ -18,6 +19,11 @@ final class CreateTreasuryActivity extends CreateRecord
     use SavesActivity;
 
     protected static string $resource = TreasuryActivityResource::class;
+
+    public function getTitle(): string
+    {
+        return TreasuryTexts::text('activities.create');
+    }
 
     /**
      * @param  array<string, mixed>  $data
