@@ -296,7 +296,7 @@ return [
             'result' => 'Result',
         ],
         'helpers' => [
-            'name' => 'If it is held every year, add the year: “Conference 2027”.',
+            'name' => 'If it is held every year, add the year: "Conference 2027".',
             'days' => 'Optional. There may be income and expenses before and after.',
             'description' => 'Do not write names of people: the history keeps them.',
         ],

@@ -296,7 +296,7 @@ return [
             'result' => 'Resultado',
         ],
         'helpers' => [
-            'name' => 'Si se repite cada año, añade el año: «Jornadas 2027».',
+            'name' => 'Si se repite cada año, añade el año: "Jornadas 2027".',
             'days' => 'Opcionales. Puede haber ingresos y gastos antes y después.',
             'description' => 'No escribas nombres de personas: el historial los guarda.',
         ],
