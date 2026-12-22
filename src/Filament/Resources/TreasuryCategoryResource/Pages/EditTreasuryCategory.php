@@ -14,10 +14,12 @@ use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 use Modules\Treasury\Filament\Support\SavesCategory;
+use Modules\Treasury\Filament\Support\TellsWhenGone;
 
 final class EditTreasuryCategory extends EditRecord
 {
     use SavesCategory;
+    use TellsWhenGone;
 
     protected static string $resource = TreasuryCategoryResource::class;
 
@@ -66,5 +68,10 @@ final class EditTreasuryCategory extends EditRecord
         $this->read = $saved->fingerprint();
 
         return $record->refresh();
+    }
+
+    protected function goneText(): string
+    {
+        return 'categories.gone';
     }
 }

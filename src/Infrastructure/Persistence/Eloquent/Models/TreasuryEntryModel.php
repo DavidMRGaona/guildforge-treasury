@@ -125,19 +125,6 @@ final class TreasuryEntryModel extends Model
     }
 
     /**
-     * Whether its reversals undo it whole already. It asks nothing more of a row read
-     * withSum('reversals', 'amount_cents'), and never minds whether the rest of the row makes sense.
-     */
-    public function isUndone(): bool
-    {
-        $undone = $this->hasAttribute('reversals_sum_amount_cents')
-            ? $this->getAttribute('reversals_sum_amount_cents')
-            : $this->reversals()->sum('amount_cents');
-
-        return (int) $undone >= $this->amount_cents;
-    }
-
-    /**
      * @return HasMany<TreasuryVoucherModel, $this>
      */
     public function vouchers(): HasMany

@@ -17,11 +17,13 @@ use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\SavesEntry;
+use Modules\Treasury\Filament\Support\TellsWhenGone;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
 final class EditTreasuryEntry extends EditRecord
 {
     use SavesEntry;
+    use TellsWhenGone;
 
     protected static string $resource = TreasuryEntryResource::class;
 
@@ -78,7 +80,7 @@ final class EditTreasuryEntry extends EditRecord
             EntryForm::read($data, $record instanceof TreasuryEntryModel ? $record : null),
             $this->read,
             $actorId,
-        ));
+        ), $record instanceof TreasuryEntryModel ? [$record->account_id, $record->to_account_id, $record->category_id] : []);
 
         return $record->refresh();
     }
@@ -86,5 +88,10 @@ final class EditTreasuryEntry extends EditRecord
     protected function getRedirectUrl(): string
     {
         return TreasuryEntryResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    protected function goneText(): string
+    {
+        return 'entries.gone';
     }
 }

@@ -292,6 +292,15 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         $page->call('save')->assertNotified('La partida ya no existe: alguien la ha borrado.');
     }
 
+    public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_list(): void
+    {
+        $record = $this->named('Ventas');
+        $page = Livewire::test(EditTreasuryCategory::class, ['record' => $record->id])->fillForm(['name' => 'Otro']);
+        TreasuryCategoryModel::query()->whereKey($record->id)->delete();
+
+        $page->call('save')->assertRedirect(TreasuryCategoryResource::getUrl())->assertNotified('La partida ya no existe: alguien la ha borrado.');
+    }
+
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void
     {
         $sales = $this->named('Ventas');

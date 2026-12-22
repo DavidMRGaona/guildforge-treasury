@@ -11,6 +11,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
@@ -241,6 +242,44 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         Livewire::test(ListTreasuryEntries::class)->assertDontSee('se queda en');
     }
 
+    public function test_the_cash_box_an_entry_leaves_is_told_about_too(): void
+    {
+        $income = $this->anEntry(EntryKind::Income, 10_000, '2026-02-01', $this->cash->id);
+        $this->anEntry(cents: 12_000, on: '2026-02-02', accountId: $this->cash->id);
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $income->id])
+            ->fillForm(['account_id' => $this->bank->id])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified('La caja «Caja» se queda en -70,00 € el 02/02/2026.');
+    }
+
+    public function test_a_reversal_takes_from_the_totals_of_the_year_it_is_in(): void
+    {
+        $loan = $this->anEquityCategory();
+        $undone = [
+            $this->anEntry(cents: 5_000, on: '2025-02-01'),
+            $this->anEntry(EntryKind::Income, 2_000, '2025-02-01'),
+            $this->anEntry(EntryKind::Transfer, 700, '2025-02-01', toAccountId: $this->cash->id),
+            $this->anEntry(EntryKind::Equity, 900, '2025-02-01', categoryId: $loan->id, movement: EquityMovement::LoanReceived),
+        ];
+        $this->approved($this->year);
+        $this->anEntry(cents: 8_000, on: '2026-02-01');
+
+        foreach ($undone as $entry) {
+            $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-02'), Money::fromCents(500), 'Contraasiento', 'De más'));
+        }
+
+        // 80 € less 5 € of expenses, and 5 € less of income; the transfer and the loan add nothing
+        Livewire::test(ListTreasuryEntries::class)
+            ->assertSee('Ingresos: -5,00 € · Gastos: 75,00 € · Diferencia: -80,00 €.')
+            ->filterTable('category_id', $loan->id)
+            ->assertSee('Ingresos: 0,00 € · Gastos: 0,00 €')
+            ->resetTableFilters()
+            ->filterTable('fiscal_year_id', $this->year->id)
+            ->assertSee('Ingresos: 20,00 € · Gastos: 50,00 €');
+    }
+
     public function test_the_ledger_is_filtered_and_added_up(): void
     {
         $before = $this->model($this->anEntry(cents: 7_000, on: '2025-02-01', concept: 'Del año pasado'));
@@ -303,6 +342,56 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
             ->mountAction(ChangeHistory::ENTRY)
             ->assertMountedActionModalSee(['Entrada modificada', 'Importe: 10,00 € → 12,50 €', 'Fecha: 01/02/2026 → 30/12/2025', 'Entrada apuntada']);
+    }
+
+    public function test_the_history_tells_long_texts_whole(): void
+    {
+        $url = 'https://example.com/'.str_repeat('carpeta/', 30).'final.pdf';
+        $notes = str_repeat('Una nota muy larga. ', 20);
+        $entry = $this->anEntry(on: '2026-02-01', vouchers: [new Voucher(null, $url)]);
+        $this->editEntry($entry->id, $this->entryData(on: '2026-02-01', notes: $notes.'Principio.'));
+        $this->editEntry($entry->id, $this->entryData(on: '2026-02-01', notes: $notes.'Desenlace.'));
+        $vouchers = app(VoucherServiceInterface::class);
+        $vouchers->save($entry->id, new VoucherList, $vouchers->of($entry->id)->fingerprint(), null);
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->mountAction(ChangeHistory::ENTRY)
+            ->assertMountedActionModalSee(['Antes', 'Después', $notes.'Principio.', $notes.'Desenlace.', $url])
+            // Folded, it tells where they start to differ
+            ->assertMountedActionModalSee('Notas: …rga. Una nota muy larga. Principio. → …rga. Una nota muy larga. Desenlace.');
+    }
+
+    public function test_a_deleted_reversal_reads_as_what_it_was(): void
+    {
+        $entry = $this->anEntry(cents: 5_000, on: '2025-02-01', concept: 'Imprenta');
+        $this->approved($this->year);
+        $reversal = $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-02'), Money::fromCents(500), 'Devuelto', 'De más'));
+        app(EntryServiceInterface::class)->delete($reversal->id, null);
+
+        Livewire::test(ListTreasuryEntries::class)
+            ->mountAction(ChangeHistory::DELETED_ENTRIES)
+            ->assertMountedActionModalSee(['Contraasiento borrado', 'Fecha de la entrada que deshacía: 01/02/2025 → nada', 'Concepto de la entrada que deshacía: Imprenta → nada'])
+            ->assertMountedActionModalDontSee('Entrada borrada');
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function meanwhileUndone(): array
+    {
+        return ['in part' => [1_000], 'whole' => [5_000]];
+    }
+
+    #[DataProvider('meanwhileUndone')]
+    public function test_a_reversal_entered_with_the_dialog_open_is_told(int $cents): void
+    {
+        $entry = $this->anEntry(cents: 5_000, on: '2025-02-01');
+        $this->approved($this->year);
+        $page = Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(EntryActions::REVERSE)->fillForm(['amount' => '10', 'notes' => 'De más']);
+        $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-02'), Money::fromCents($cents), 'Contraasiento', 'De más'));
+
+        $page->call('callMountedAction')->assertNotified('Alguien ha apuntado, cambiado o borrado otro contraasiento de esta entrada mientras tenías el diálogo abierto, y no se ha guardado nada. Vuelve a abrirlo para ver lo que queda.');
+        $this->assertDatabaseCount('treasury_entries', 2);
     }
 
     public function test_a_page_left_open_undoes_nothing_and_says_when_the_year_was_closed(): void
@@ -389,12 +478,14 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
             ->assertHasNoFormErrors();
         $this->assertSame(2_000, $reversal->refresh()->effect_cents);
 
-        // Undone whole: neither its page nor its row offers it any more
-        app(EntryServiceInterface::class)->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-06-15'), Money::fromCents(3_000), 'El resto', 'Era menos'), null);
-        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertActionDisabled(EntryActions::REVERSE);
+        // Undone whole: its page and its row say so
+        $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-06-15'), Money::fromCents(3_000), 'El resto', 'Era menos'));
+        $told = EntryActions::refusal(EntryRefusal::NothingLeft);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(EntryActions::REVERSE)->assertNotified($told)->assertActionNotMounted(EntryActions::REVERSE);
         Livewire::test(ListTreasuryEntries::class)
             ->filterTable('fiscal_year_id', $this->year->id)
-            ->assertActionDisabled(TestAction::make(EntryActions::REVERSE)->table($this->model($entry)));
+            ->mountAction(TestAction::make(EntryActions::REVERSE)->table($this->model($entry)))
+            ->assertNotified($told);
     }
 
     public function test_what_was_switched_off_is_kept_and_not_offered(): void
@@ -499,6 +590,37 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         }));
 
         $page->call('save')->assertNotified('La entrada ya no existe: alguien la ha borrado.');
+    }
+
+    public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_ledger(): void
+    {
+        $gone = 'La entrada ya no existe: alguien la ha borrado.';
+        $pages = [
+            'saving' => [EditTreasuryEntry::class, static fn ($page) => $page->fillForm(['amount' => '1']), static fn ($page) => $page->call('save')],
+            'typing' => [EditTreasuryEntry::class, static fn ($page) => $page, static fn ($page) => $page->set('data.amount', '2')],
+            'vouchers' => [ViewTreasuryEntry::class, static fn ($page) => $page->mountAction(EntryActions::VOUCHERS), static fn ($page) => $page->call('callMountedAction')],
+        ];
+
+        foreach ($pages as [$class, $before, $after]) {
+            $entry = $this->anEntry(on: '2026-02-01');
+            $page = $before(Livewire::test($class, ['record' => $entry->id]));
+            app(EntryServiceInterface::class)->delete($entry->id, null);
+
+            $after($page)->assertRedirect(TreasuryEntryResource::getUrl());
+            Notification::assertNotified($gone);
+        }
+
+        // One that was never there is still not found
+        Livewire::test(EditTreasuryEntry::class, ['record' => '019b0000-0000-7000-8000-000000000000'])->assertNotFound();
+    }
+
+    public function test_one_deleted_with_the_dialog_of_its_row_open_is_told(): void
+    {
+        $entry = $this->model($this->anEntry(on: '2026-02-01'));
+        $page = Livewire::test(ListTreasuryEntries::class)->mountAction(TestAction::make(EntryActions::VOUCHERS)->table($entry));
+        app(EntryServiceInterface::class)->delete($entry->id, null);
+
+        $page->call('callMountedAction')->assertNotified('La entrada ya no existe: alguien la ha borrado.');
     }
 
     public function test_one_row_that_makes_no_sense_does_not_take_the_ledger_down(): void

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
@@ -148,6 +149,17 @@ trait CreatesTreasury
     protected function editEntry(string $id, EntryDataDTO $data, ?string $actorId = null): Entry
     {
         return app(EntryServiceInterface::class)->update($id, $data, app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
+     * Undoes an entry having read what is left of it now
+     */
+    protected function reverse(string $id, ReversalDataDTO $data, ?string $actorId = null): Entry
+    {
+        $entries = app(EntryRepositoryInterface::class);
+        $left = $entries->find($id)?->amount->minus($entries->reversedOf($id)) ?? Money::zero();
+
+        return app(EntryServiceInterface::class)->reverse($id, $data, $left, $actorId);
     }
 
     /**

@@ -12,6 +12,7 @@ use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 
 /**
@@ -50,13 +51,17 @@ interface EntryServiceInterface
     public function delete(string $id, ?string $actorId): void;
 
     /**
-     * Undoes an entry of an approved year, whole or in part, with another in the oldest open year
+     * Undoes an entry of an approved year, whole or in part, with another in the oldest open year.
+     * It is refused when what was left of it is not what was read any more: two people would
+     * undo the same part twice.
+     *
+     * @param  Money  $left  what was left to undo when it was read (reversalOptions())
      *
      * @throws EntryNotFoundException
      * @throws EntryRefusedException
      * @throws InvalidArgumentException as create()
      */
-    public function reverse(string $id, ReversalDataDTO $data, ?string $actorId): Entry;
+    public function reverse(string $id, ReversalDataDTO $data, Money $left, ?string $actorId): Entry;
 
     /**
      * Why it cannot be reversed, if it cannot

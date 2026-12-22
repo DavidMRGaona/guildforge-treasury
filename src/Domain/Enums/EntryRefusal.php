@@ -36,6 +36,9 @@ enum EntryRefusal: string
     /** Reversals of an entry never add up to more than it */
     case ReversedTooMuch = 'reversed_too_much';
 
+    /** Its reversals undo it whole already */
+    case NothingLeft = 'nothing_left';
+
     /** A reversal goes to the oldest open fiscal year */
     case NotInOldestOpenYear = 'not_in_oldest_open_year';
 

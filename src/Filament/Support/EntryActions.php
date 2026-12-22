@@ -75,13 +75,12 @@ final class EntryActions
             ->icon('heroicon-o-arrow-uturn-left')
             ->color('gray')
             ->authorize('reverse')
-            ->disabled(static fn (TreasuryEntryModel $record): bool => $record->isUndone())
-            ->tooltip(static fn (TreasuryEntryModel $record): ?string => $record->isUndone() ? self::refusal(EntryRefusal::ReversedTooMuch) : null)
             ->modalHeading(self::text('reversal.heading'))
             ->modalDescription(self::text('reversal.description'))
             ->fillForm(static function (Action $action, TreasuryEntryModel $record): array {
                 $options = null;
-                // Anything else that keeps it from being undone is told instead of opening the dialog
+                // What keeps it from being undone is told instead of opening the dialog. Never by switching
+                // the button off: with the dialog open already, it would be closed without a word
                 self::attempt($action, static function () use ($record, &$options): void {
                     $entries = app(EntryServiceInterface::class);
                     $refusal = $entries->reversalRefusal($record->id);
@@ -94,12 +93,16 @@ final class EntryActions
                 });
 
                 return [
+                    'left' => (string) $options?->left->cents,
                     'occurred_on' => $options?->to->format('Y-m-d'),
                     'amount' => $options instanceof ReversalOptionsDTO ? MoneyInput::write($options->left) : null,
                     'concept' => Str::limit(self::text('reversal.concept', ['concept' => $record->concept]), Entry::CONCEPT_MAX_LENGTH - 1, '…'),
                 ];
             })
             ->schema([
+                // What was left when it was opened: the service refuses to undo the same part twice
+                Hidden::make('left'),
+
                 TextEntry::make('of')
                     ->label(self::text('reversal.of'))
                     ->state(static fn (TreasuryEntryModel $record): string => $record->occurred_on->format('d/m/Y').' · '.$record->concept.' · '.TreasuryTexts::money(Money::fromCents($record->amount_cents))),
@@ -139,8 +142,8 @@ final class EntryActions
                         MoneyInput::read($data['amount'] ?? null) ?? throw new InvalidArgumentException('Not an amount'),
                         $text('concept'),
                         $text('notes'),
-                    ), self::actor()));
-                });
+                    ), Money::fromCents((int) $text('left')), self::actor()));
+                }, self::text('reversal.changed_meanwhile'));
             });
     }
 
@@ -175,7 +178,7 @@ final class EntryActions
             EntryRefusal::AccountUnavailable => 'account_id',
             EntryRefusal::CategoryUnavailable => 'category_id',
             EntryRefusal::ReversedTooMuch => 'amount',
-            EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal => null,
+            EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }
 

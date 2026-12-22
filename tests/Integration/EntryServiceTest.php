@@ -11,6 +11,7 @@ use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\AccountType;
@@ -24,6 +25,7 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 
@@ -211,7 +213,7 @@ final class EntryServiceTest extends ModuleTestCase
         $this->editAccount($this->cash->id, new AccountDataDTO('Caja', AccountType::Cash, isActive: false));
         $actor = UserModel::factory()->create();
 
-        $reversal = $this->entries()->reverse($entry->id, $this->reversal(1_000), $actor->id);
+        $reversal = $this->reverse($entry->id, $this->reversal(1_000), $actor->id);
 
         // The same account and category, switched off or not, with the money the other way round
         $this->assertDatabaseHas('treasury_entries', [
@@ -231,8 +233,8 @@ final class EntryServiceTest extends ModuleTestCase
         $borrowed = $this->anEntry(EntryKind::Equity, categoryId: $loan->id, movement: EquityMovement::LoanReceived);
         $this->approve($first);
 
-        $this->assertSame(1_000, $this->entries()->reverse($transfer->id, $this->reversal(1_000), null)->effect()->cents);
-        $this->assertSame(-1_000, $this->entries()->reverse($borrowed->id, $this->reversal(1_000), null)->effect()->cents);
+        $this->assertSame(1_000, $this->reverse($transfer->id, $this->reversal(1_000))->effect()->cents);
+        $this->assertSame(-1_000, $this->reverse($borrowed->id, $this->reversal(1_000))->effect()->cents);
     }
 
     public function test_reversals_never_add_up_to_more_than_the_entry(): void
@@ -241,13 +243,13 @@ final class EntryServiceTest extends ModuleTestCase
         $entry = $this->anEntry(cents: 5_000);
         $this->approve($first);
 
-        $this->assertRefused(EntryRefusal::ReversedTooMuch, fn () => $this->entries()->reverse($entry->id, $this->reversal(5_001), null));
-        $one = $this->entries()->reverse($entry->id, $this->reversal(3_000), null);
-        $this->assertRefused(EntryRefusal::ReversedTooMuch, fn () => $this->entries()->reverse($entry->id, $this->reversal(2_001), null));
+        $this->assertRefused(EntryRefusal::ReversedTooMuch, fn () => $this->reverse($entry->id, $this->reversal(5_001)));
+        $one = $this->reverse($entry->id, $this->reversal(3_000));
+        $this->assertRefused(EntryRefusal::ReversedTooMuch, fn () => $this->reverse($entry->id, $this->reversal(2_001)));
         $this->assertRefused(EntryRefusal::ReversedTooMuch, fn () => $this->editEntry($one->id, $this->entryData(cents: 5_001, on: '2027-03-01', notes: 'Error')));
         $this->editEntry($one->id, $this->entryData(cents: 5_000, on: '2027-03-01', notes: 'Error'));
 
-        $this->assertSame(EntryRefusal::ReversedTooMuch, $this->entries()->reversalRefusal($entry->id));
+        $this->assertSame(EntryRefusal::NothingLeft, $this->entries()->reversalRefusal($entry->id));
         $this->assertNull($this->entries()->reversalOptions($entry->id));
         // Deleted like any other of an open year, and then there is something left again
         $this->entries()->delete($one->id, null);
@@ -259,7 +261,7 @@ final class EntryServiceTest extends ModuleTestCase
         [$first] = $this->twoYears();
         $entry = $this->anEntry();
         $this->approve($first);
-        $reversal = $this->entries()->reverse($entry->id, $this->reversal(1_000), null);
+        $reversal = $this->reverse($entry->id, $this->reversal(1_000));
 
         $this->editEntry($reversal->id, $this->entryData(EntryKind::Income, 500, '2027-04-01', $this->cash->id, concept: 'Corregido', notes: 'Era menos'));
 
@@ -269,29 +271,106 @@ final class EntryServiceTest extends ModuleTestCase
         ]);
     }
 
+    public function test_a_reversal_is_changed_in_its_own_year_though_an_earlier_one_was_reopened(): void
+    {
+        [$first, $second] = $this->twoYears();
+        $entry = $this->anEntry();
+        $this->approve($first);
+        $years = app(FiscalYearServiceInterface::class);
+        $years->close($second);
+        $this->travelTo('2028-02-01 10:00:00');
+        $third = $years->openNext(null)->id;
+        $reversal = $this->reverse($entry->id, $this->reversal(400, '2028-01-10'));
+        $years->reopen($second);
+
+        $this->editEntry($reversal->id, $this->entryData(cents: 500, on: '2028-01-11', notes: 'Era más'));
+        $this->assertDatabaseHas('treasury_entries', ['id' => $reversal->id, 'fiscal_year_id' => $third, 'amount_cents' => 500]);
+
+        // Moved to the oldest open one, it does not come back
+        $this->editEntry($reversal->id, $this->entryData(cents: 500, on: '2027-05-01', notes: 'Era más'));
+        $this->assertRefused(EntryRefusal::NotInOldestOpenYear, fn () => $this->editEntry($reversal->id, $this->entryData(cents: 500, on: '2028-01-11', notes: 'Era más')));
+    }
+
+    public function test_the_same_partial_reversal_is_not_entered_twice(): void
+    {
+        [$first] = $this->twoYears();
+        $entry = $this->anEntry(cents: 5_000);
+        $this->approve($first);
+        $left = $this->entries()->reversalOptions($entry->id)->left ?? Money::zero();
+        $this->entries()->reverse($entry->id, $this->reversal(1_000), $left, null);
+
+        // Both opened the dialog when 50 € were left
+        $this->assertRefused(EntryRefusal::ChangedMeanwhile, fn () => $this->entries()->reverse($entry->id, $this->reversal(1_000), $left, null));
+        $this->assertDatabaseCount('treasury_entries', 2);
+    }
+
+    public function test_a_deleted_reversal_leaves_word_of_what_it_undid(): void
+    {
+        [$first] = $this->twoYears();
+        $entry = $this->anEntry(on: '2026-03-01', concept: 'Imprenta');
+        $this->approve($first);
+        $reversal = $this->reverse($entry->id, $this->reversal(400));
+
+        $this->entries()->delete($reversal->id, null);
+
+        $changes = $this->history(ChangeSubject::Entry, $reversal->id)[1][2];
+        $this->assertSame(['reverses_occurred_on: 2026-03-01 → -', 'reverses_concept: Imprenta → -'], array_slice($changes, 0, 2));
+        $plain = $this->anEntry(on: '2027-02-01');
+        $this->entries()->delete($plain->id, null);
+        $this->assertStringNotContainsString('reverses', implode(' ', $this->history(ChangeSubject::Entry, $plain->id)[1][2]));
+    }
+
+    /**
+     * @return iterable<string, array{EquityMovement, int}>
+     */
+    public static function equityMovements(): iterable
+    {
+        foreach (EquityMovement::cases() as $movement) {
+            yield $movement->value => [$movement, $movement->isMoneyIn() ? 1_000 : -1_000];
+        }
+    }
+
+    #[DataProvider('equityMovements')]
+    public function test_every_movement_of_equity_is_undone_leaving_all_as_it_was(EquityMovement $movement, int $effect): void
+    {
+        [$first] = $this->twoYears();
+        $category = $this->anEquityCategory('Movida', $movement->kind())->id;
+        $entry = $this->anEntry(EntryKind::Equity, categoryId: $category, movement: $movement);
+        $this->approve($first);
+        $balances = app(TreasuryBalancesInterface::class);
+        // What is left of it goes up when it is received, collected or given as a deposit
+        $left = $movement->kind()->isOwed() ? $effect : -$effect;
+        $this->assertSame([100_000 + $effect, $left], [$balances->accounts()[$this->bank->id]->cents, $balances->equity()[$category]->cents]);
+
+        $reversal = $this->reverse($entry->id, $this->reversal(1_000));
+
+        $this->assertSame([-$effect, $movement], [$reversal->effect()->cents, $reversal->movement]);
+        $this->assertSame([100_000, 0], [$balances->accounts()[$this->bank->id]->cents, $balances->equity()[$category]->cents]);
+    }
+
     public function test_only_what_needs_a_reversal_has_one(): void
     {
         [$first, $second] = $this->twoYears();
         $entry = $this->anEntry();
         $this->assertSame(EntryRefusal::NotApproved, $this->entries()->reversalRefusal($entry->id));
-        $this->assertRefused(EntryRefusal::NotApproved, fn () => $this->entries()->reverse($entry->id, $this->reversal(1), null));
+        $this->assertRefused(EntryRefusal::NotApproved, fn () => $this->reverse($entry->id, $this->reversal(1)));
 
         $this->approve($first);
-        $this->assertRefused(EntryRefusal::YearApproved, fn () => $this->entries()->reverse($entry->id, $this->reversal(1, '2026-03-01'), null));
-        $this->assertRefused(EntryRefusal::FutureDate, fn () => $this->entries()->reverse($entry->id, $this->reversal(1, '2027-06-16'), null));
-        $reversal = $this->entries()->reverse($entry->id, $this->reversal(400), null);
+        $this->assertRefused(EntryRefusal::YearApproved, fn () => $this->reverse($entry->id, $this->reversal(1, '2026-03-01')));
+        $this->assertRefused(EntryRefusal::FutureDate, fn () => $this->reverse($entry->id, $this->reversal(1, '2027-06-16')));
+        $reversal = $this->reverse($entry->id, $this->reversal(400));
 
         $this->approve($second);
         $this->assertSame(EntryRefusal::NoFiscalYear, $this->entries()->reversalRefusal($entry->id));
         $this->travelTo('2028-02-01 10:00:00');
         app(FiscalYearServiceInterface::class)->openNext(null);
         $this->assertSame(EntryRefusal::IsReversal, $this->entries()->reversalRefusal($reversal->id));
-        $this->assertRefused(EntryRefusal::IsReversal, fn () => $this->entries()->reverse($reversal->id, $this->reversal(1, '2028-01-02'), null));
+        $this->assertRefused(EntryRefusal::IsReversal, fn () => $this->reverse($reversal->id, $this->reversal(1, '2028-01-02')));
 
         // With two open, only the oldest
         $this->travelTo('2029-02-01 10:00:00');
         app(FiscalYearServiceInterface::class)->openNext(null);
-        $this->assertRefused(EntryRefusal::NotInOldestOpenYear, fn () => $this->entries()->reverse($entry->id, $this->reversal(1, '2029-01-02'), null));
+        $this->assertRefused(EntryRefusal::NotInOldestOpenYear, fn () => $this->reverse($entry->id, $this->reversal(1, '2029-01-02')));
         $options = $this->entries()->reversalOptions($entry->id);
         $this->assertSame(['2028-01-01', '2028-12-31', 600], [$options?->from->format('Y-m-d'), $options?->to->format('Y-m-d'), $options?->left->cents]);
     }

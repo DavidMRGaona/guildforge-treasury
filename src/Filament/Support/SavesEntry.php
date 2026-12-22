@@ -21,8 +21,9 @@ trait SavesEntry
 {
     /**
      * @param  Closure(?string): Entry  $save  given who saves it
+     * @param  list<string|null>  $before  the accounts and the category it had
      */
-    protected function saveEntry(Closure $save): Entry
+    protected function saveEntry(Closure $save, array $before = []): Entry
     {
         try {
             $entry = $save(EntryActions::actor());
@@ -48,7 +49,7 @@ trait SavesEntry
             throw ValidationException::withMessages(['data.concept' => TreasuryTexts::text('validation.not_saved')]);
         }
 
-        Shortfalls::warnAbout($entry);
+        Shortfalls::warnAbout($entry, $before);
 
         return $entry;
     }

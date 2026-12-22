@@ -24,12 +24,15 @@ final class Shortfalls
     }
 
     /**
-     * Once an entry is saved, about its accounts and its category alone
+     * Once an entry is saved, about its accounts and its category alone, those it had included:
+     * taken out of a cash box, an income may leave it short
+     *
+     * @param  list<string|null>  $before  the accounts and the category it had
      */
-    public static function warnAbout(Entry $entry): void
+    public static function warnAbout(Entry $entry, array $before = []): void
     {
         foreach (app(TreasuryBalancesInterface::class)->shortfalls() as $shortfall) {
-            if (in_array($shortfall->id, [$entry->accountId, $entry->toAccountId, $entry->categoryId], true)) {
+            if (in_array($shortfall->id, [$entry->accountId, $entry->toAccountId, $entry->categoryId, ...$before], true)) {
                 Notification::make()->warning()->title(self::tell($shortfall))->body(TreasuryTexts::text('entries.shortfalls.why'))->persistent()->send();
             }
         }

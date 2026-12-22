@@ -212,6 +212,15 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
         $page->call('save')->assertNotified('La cuenta ya no existe: alguien la ha borrado.');
     }
 
+    public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_list(): void
+    {
+        $record = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $record->id])->fillForm(['name' => 'Otro']);
+        TreasuryAccountModel::query()->whereKey($record->id)->delete();
+
+        $page->call('save')->assertRedirect(TreasuryAccountResource::getUrl())->assertNotified('La cuenta ya no existe: alguien la ha borrado.');
+    }
+
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void
     {
         $bank = $this->anAccount();

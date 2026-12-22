@@ -29,6 +29,8 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
@@ -67,7 +69,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse($this->stateRefusal($this->yearOf($before)));
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $after = $this->entry($id, $before->isReversal() ? $this->keepingWhatItUndoes($before, $data) : $data, $this->openYearOf($data->occurredOn), $before->reversesEntryId, $before->createdBy);
-            $this->refuse($before->reversesEntryId === null ? $this->placesRefusal($after, $before) : $this->reversalFits($after, $before->reversesEntryId));
+            $this->refuse($before->reversesEntryId === null ? $this->placesRefusal($after, $before) : $this->reversalFits($after, $before->reversesEntryId, $before->fiscalYearId));
             $changes = $before->changesTo($after, $this->names());
 
             // Saved as it was: nothing to tell
@@ -86,19 +88,20 @@ final readonly class EntryService implements EntryServiceInterface
             $this->lock->share();
             $entry = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
-            $changes = [...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
+            $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
             $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Deleted, $changes, $actorId);
         });
     }
 
-    public function reverse(string $id, ReversalDataDTO $data, ?string $actorId): Entry
+    public function reverse(string $id, ReversalDataDTO $data, Money $left, ?string $actorId): Entry
     {
-        return DB::transaction(function () use ($id, $data, $actorId): Entry {
+        return DB::transaction(function () use ($id, $data, $left, $actorId): Entry {
             $this->lock->share();
             // Two reversals of the same entry wait for each other, so they never add up to too much
             $original = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
+            $this->refuse($this->leftOf($original)->cents === $left->cents ? null : EntryRefusal::ChangedMeanwhile);
             $this->refuse($this->reversalRefusalOf($original));
             $reversal = $this->entry(Str::uuid7()->toString(), $this->keepingWhatItUndoes($original, new EntryDataDTO(
                 kind: $original->kind,
@@ -131,7 +134,7 @@ final readonly class EntryService implements EntryServiceInterface
             return null;
         }
 
-        return new ReversalOptionsDTO($entry->amount->minus($this->entries->reversedOf($id)), $year->startsOn, min($year->endsOn, $this->today()));
+        return new ReversalOptionsDTO($this->leftOf($entry), $year->startsOn, min($year->endsOn, $this->today()));
     }
 
     private function reversalRefusalOf(Entry $entry): ?EntryRefusal
@@ -141,21 +144,47 @@ final readonly class EntryService implements EntryServiceInterface
         return match (true) {
             $entry->isReversal() => EntryRefusal::IsReversal,
             $this->yearOf($entry)->status !== FiscalYearStatus::Approved => EntryRefusal::NotApproved,
-            ! $entry->amount->minus($this->entries->reversedOf($entry->id))->isPositive() => EntryRefusal::ReversedTooMuch,
+            ! $this->leftOf($entry)->isPositive() => EntryRefusal::NothingLeft,
             ! $year instanceof FiscalYear || $year->startsOn > $this->today() => EntryRefusal::NoFiscalYear,
             default => null,
         };
     }
 
     /**
-     * What only a reversal has to hold, once its day is in an open year
+     * What is still to be undone of it
      */
-    private function reversalFits(Entry $reversal, string $originalId): ?EntryRefusal
+    private function leftOf(Entry $entry): Money
+    {
+        return $entry->amount->minus($this->entries->reversedOf($entry->id));
+    }
+
+    /**
+     * What a deleted reversal undid, for the history: without it, one of an expense reads as an
+     * expense
+     *
+     * @return list<FieldChange>
+     */
+    private function undoneBy(Entry $entry): array
+    {
+        $undone = $entry->reversesEntryId === null ? null : $this->entries->find($entry->reversesEntryId);
+
+        return $undone instanceof Entry
+            ? [new FieldChange('reverses_occurred_on', $undone->occurredOn->format('Y-m-d'), null), new FieldChange('reverses_concept', $undone->concept, null)]
+            : [];
+    }
+
+    /**
+     * What only a reversal has to hold, once its day is in an open year
+     *
+     * @param  string|null  $yearId  the one it is in already: it may stay there though an earlier
+     *                               one has been reopened since
+     */
+    private function reversalFits(Entry $reversal, string $originalId, ?string $yearId = null): ?EntryRefusal
     {
         $original = $this->entries->lock($originalId) ?? throw EntryNotFoundException::withId($originalId);
 
         return match (true) {
-            $this->years->oldestOpen()?->id !== $reversal->fiscalYearId => EntryRefusal::NotInOldestOpenYear,
+            $reversal->fiscalYearId !== $yearId && $this->years->oldestOpen()?->id !== $reversal->fiscalYearId => EntryRefusal::NotInOldestOpenYear,
             $this->entries->reversedOf($originalId, $reversal->id)->plus($reversal->amount)->cents > $original->amount->cents => EntryRefusal::ReversedTooMuch,
             default => null,
         };

@@ -350,6 +350,7 @@ return [
             'why' => 'Motivo',
             'submit' => 'Apuntar el contraasiento',
             'done' => 'Contraasiento apuntado',
+            'changed_meanwhile' => 'Alguien ha apuntado, cambiado o borrado otro contraasiento de esta entrada mientras tenías el diálogo abierto, y no se ha guardado nada. Vuelve a abrirlo para ver lo que queda.',
             'fixed' => 'Es un contraasiento: el tipo, la cuenta y la partida son los de la entrada que deshace.',
         ],
         'delete_description' => 'La entrada se borrará con sus justificantes. En el historial quedará qué decía, quién la borró y cuándo.',
@@ -364,6 +365,7 @@ return [
             'not_approved' => 'El ejercicio no está aprobado: corrige la entrada en vez de hacer un contraasiento.',
             'is_reversal' => 'Un contraasiento no se deshace con otro: apunta de nuevo la entrada.',
             'reversed_too_much' => 'Los contraasientos no pueden sumar más que la entrada que deshacen.',
+            'nothing_left' => 'Esta entrada ya está deshecha entera.',
             'not_in_oldest_open_year' => 'Un contraasiento va al ejercicio abierto más antiguo.',
             'changed_meanwhile' => 'Alguien ha cambiado la entrada mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
@@ -404,6 +406,8 @@ return [
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
         'nothing' => 'nada',
+        'from' => 'Antes',
+        'to' => 'Después',
         'actions' => [
             'opening' => [
                 'created' => 'Apertura guardada por primera vez',
@@ -415,6 +419,7 @@ return [
                 'updated' => 'Entrada modificada',
                 'deleted' => 'Entrada borrada',
                 'vouchers_updated' => 'Justificantes modificados',
+                'reversal_deleted' => 'Contraasiento borrado',
             ],
         ],
         'fields' => [
@@ -435,6 +440,8 @@ return [
             'concept' => 'Concepto',
             'counterparty' => 'Proveedor o pagador',
             'notes' => 'Notas',
+            'reverses_occurred_on' => 'Fecha de la entrada que deshacía',
+            'reverses_concept' => 'Concepto de la entrada que deshacía',
             'voucher_url' => 'Enlace del justificante :name',
             'voucher_document_number' => 'Número del justificante :name',
             'voucher_issued_on' => 'Emisión del justificante :name',

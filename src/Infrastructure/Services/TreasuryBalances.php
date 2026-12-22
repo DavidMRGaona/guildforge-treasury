@@ -10,10 +10,12 @@ use Modules\Treasury\Application\DTOs\ShortfallDTO;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EquityKind;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryOpeningBalanceModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryOpeningEquityModel;
 
@@ -61,16 +63,7 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
 
     public function shortfalls(): array
     {
-        $shortfalls = [];
-
-        foreach (TreasuryAccountModel::query()->where('type', AccountType::Cash->value)->orderBy('sort')->get() as $cash) {
-            $shortfall = $this->shortfallOf($cash);
-
-            if ($shortfall instanceof ShortfallDTO) {
-                $shortfalls[] = $shortfall;
-            }
-        }
-
+        $shortfalls = $this->cashShortfalls();
         $left = $this->equity();
 
         foreach (TreasuryCategoryModel::query()->whereIn('equity_kind', [EquityKind::Loan->value, EquityKind::Deposit->value])->orderBy('name')->get() as $category) {
@@ -83,9 +76,29 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
     }
 
     /**
-     * Day by day, as it was at the end of each: the entries of one day have no order
+     * @return list<ShortfallDTO>
      */
-    private function shortfallOf(TreasuryAccountModel $cash): ?ShortfallDTO
+    private function cashShortfalls(): array
+    {
+        // Years are approved in order, so what comes after this day may still be put right
+        $year = TreasuryFiscalYearModel::query()->where('status', '!=', FiscalYearStatus::Approved->value)->orderBy('position')->first();
+
+        if (! $year instanceof TreasuryFiscalYearModel) {
+            return [];
+        }
+
+        $from = new DateTimeImmutable($year->starts_on->format('Y-m-d'));
+        $boxes = TreasuryAccountModel::query()->where('type', AccountType::Cash->value)->orderBy('sort')->get();
+
+        return array_values(array_filter($boxes->map(fn (TreasuryAccountModel $cash): ?ShortfallDTO => $this->shortfallOf($cash, $from))->all()));
+    }
+
+    /**
+     * Day by day from the opening, as it was at the end of each: the entries of one day have no
+     * order. Only the days from the one given count. What was already short by then does too, until
+     * an entry moves it: it may be put right with one.
+     */
+    private function shortfallOf(TreasuryAccountModel $cash, DateTimeImmutable $from): ?ShortfallDTO
     {
         $days = [];
 
@@ -109,12 +122,12 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         foreach ($days as $day => $cents) {
             $balance += $cents;
 
-            if ($balance < 0) {
+            if ($balance < 0 && $day >= $from->format('Y-m-d')) {
                 return new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), new DateTimeImmutable($day));
             }
         }
 
-        return null;
+        return $balance < 0 ? new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), $from) : null;
     }
 
     /**

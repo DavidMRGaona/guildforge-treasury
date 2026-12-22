@@ -31,7 +31,8 @@ interface TreasuryBalancesInterface
 
     /**
      * The cash boxes some day ends below zero, and the loans and deposits with less than nothing
-     * left. Money held for others is left out: it may be handed over before it is collected.
+     * left. Money held for others is left out: it may be handed over before it is collected. The
+     * days of an approved year are not told: nothing can be done about them.
      *
      * @return list<ShortfallDTO>
      */

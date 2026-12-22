@@ -350,6 +350,7 @@ return [
             'why' => 'Reason',
             'submit' => 'Enter the reversal',
             'done' => 'Reversal entered',
+            'changed_meanwhile' => 'Somebody has entered, changed or deleted another reversal of this entry while you had the dialog open, and nothing has been saved. Open it again to see what is left.',
             'fixed' => 'This is a reversal: its kind, account and category are those of the entry it undoes.',
         ],
         'delete_description' => 'The entry will be deleted with its vouchers. The history will keep what it said, who deleted it and when.',
@@ -364,6 +365,7 @@ return [
             'not_approved' => 'The fiscal year is not approved: correct the entry instead of reversing it.',
             'is_reversal' => 'A reversal is not undone with another: enter the entry again.',
             'reversed_too_much' => 'Reversals cannot add up to more than the entry they undo.',
+            'nothing_left' => 'This entry is undone whole already.',
             'not_in_oldest_open_year' => 'A reversal goes to the oldest open fiscal year.',
             'changed_meanwhile' => 'Somebody changed the entry while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
@@ -404,6 +406,8 @@ return [
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
         'nothing' => 'nothing',
+        'from' => 'Before',
+        'to' => 'After',
         'actions' => [
             'opening' => [
                 'created' => 'Opening saved for the first time',
@@ -415,6 +419,7 @@ return [
                 'updated' => 'Entry changed',
                 'deleted' => 'Entry deleted',
                 'vouchers_updated' => 'Vouchers changed',
+                'reversal_deleted' => 'Reversal deleted',
             ],
         ],
         'fields' => [
@@ -435,6 +440,8 @@ return [
             'concept' => 'Concept',
             'counterparty' => 'Supplier or payer',
             'notes' => 'Notes',
+            'reverses_occurred_on' => 'Date of the entry it undid',
+            'reverses_concept' => 'Concept of the entry it undid',
             'voucher_url' => 'Link of voucher :name',
             'voucher_document_number' => 'Number of voucher :name',
             'voucher_issued_on' => 'Issue date of voucher :name',

@@ -35,8 +35,11 @@ final class ChangeHistory
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
 
-    /** Longer texts are cut in the history */
+    /** Longer texts are folded in the history, and told whole when unfolded */
     private const int TEXT_LIMIT = 120;
+
+    /** What a folded text shows before the part that changed */
+    private const int BEFORE_THE_CHANGE = 25;
 
     /**
      * «Historial de la apertura», of every first year there has been: one deleted leaves its trace
@@ -94,7 +97,7 @@ final class ChangeHistory
 
     /**
      * @param  Builder<TreasuryChangeModel>  $changes
-     * @return list<array{title: string, lines: list<string>, by: string}>
+     * @return list<array{title: string, lines: list<array{text: string, whole: array{from: string, to: string}|null}>, by: string}>
      */
     private static function entries(Builder $changes): array
     {
@@ -106,7 +109,7 @@ final class ChangeHistory
             ->orderByDesc('id')
             ->get()
             ->map(static fn (TreasuryChangeModel $change): array => [
-                'title' => self::text('actions.'.$change->subject_type.'.'.$change->action),
+                'title' => self::title($change),
                 'lines' => array_map(self::line(...), $change->changes),
                 'by' => self::text('by', [
                     'who' => TreasuryTexts::person($change->actor),
@@ -116,18 +119,50 @@ final class ChangeHistory
             ->all());
     }
 
+    private static function title(TreasuryChangeModel $change): string
+    {
+        $isReversalDeleted = $change->action === ChangeAction::Deleted->value && in_array('reverses_concept', array_column($change->changes, 'field'), true);
+
+        return self::text('actions.'.$change->subject_type.'.'.($isReversalDeleted ? 'reversal_deleted' : $change->action));
+    }
+
     /**
-     * «Saldo inicial de Banco: 100,00 € → 250,00 €»
+     * «Saldo inicial de Banco: 100,00 € → 250,00 €», with both texts whole beside it when any is long
      *
      * @param  array{field: string, name: string|null, from: string|null, to: string|null}  $change
+     * @return array{text: string, whole: array{from: string, to: string}|null}
      */
-    private static function line(array $change): string
+    private static function line(array $change): array
     {
-        return self::text('change', [
-            'field' => self::text('fields.'.$change['field'], ['name' => $change['name'] ?? '']),
-            'from' => self::value($change['field'], $change['from']),
-            'to' => self::value($change['field'], $change['to']),
-        ]);
+        $from = self::value($change['field'], $change['from']);
+        $to = self::value($change['field'], $change['to']);
+        $start = self::whereTheyDiffer($from, $to);
+
+        return [
+            'text' => self::text('change', [
+                'field' => self::text('fields.'.$change['field'], ['name' => $change['name'] ?? '']),
+                'from' => self::excerpt($from, $start),
+                'to' => self::excerpt($to, $start),
+            ]),
+            'whole' => max(mb_strlen($from), mb_strlen($to)) > self::TEXT_LIMIT ? ['from' => $from, 'to' => $to] : null,
+        ];
+    }
+
+    /**
+     * Where to start telling two texts for the change to be seen: at the beginning, unless they say
+     * the same for so long that it would be cut
+     */
+    private static function whereTheyDiffer(string $from, string $to): int
+    {
+        // Whole characters of the bytes both start with
+        $same = mb_strlen(mb_strcut($from, 0, strspn($from ^ $to, "\0")));
+
+        return $same > self::TEXT_LIMIT - self::BEFORE_THE_CHANGE ? $same - self::BEFORE_THE_CHANGE : 0;
+    }
+
+    private static function excerpt(string $text, int $start): string
+    {
+        return ($start > 0 ? '…' : '').Str::limit(mb_substr($text, $start), self::TEXT_LIMIT, '…');
     }
 
     /**
@@ -145,8 +180,8 @@ final class ChangeHistory
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
-            'occurred_on', 'voucher_issued_on' => implode('/', array_reverse(explode('-', $value))),
-            default => Str::limit($value, self::TEXT_LIMIT),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on' => implode('/', array_reverse(explode('-', $value))),
+            default => $value,
         };
     }
 

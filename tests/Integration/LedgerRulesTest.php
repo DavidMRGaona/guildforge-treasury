@@ -6,6 +6,8 @@ namespace Modules\Treasury\Tests\Integration;
 
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
+use Modules\Treasury\Application\DTOs\ShortfallDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
@@ -102,9 +104,58 @@ final class LedgerRulesTest extends ModuleTestCase
         // A bank may be overdrawn; more repaid than was lent cannot be
         $this->anEntry(EntryKind::Equity, 50, categoryId: $loan, movement: EquityMovement::LoanRepaid);
 
-        $told = array_map(static fn ($shortfall): array => [$shortfall->name, $shortfall->amount->cents, $shortfall->since?->format('Y-m-d')], $this->balances()->shortfalls());
+        $this->assertSame([['Caja', -1_200, '2026-02-02'], ['Préstamo', -50, null]], $this->told());
+    }
 
-        $this->assertSame([['Caja', -1_200, '2026-02-02'], ['Préstamo', -50, null]], $told);
+    public function test_a_cash_box_is_told_only_while_it_may_still_be_put_right(): void
+    {
+        $first = $this->firstYear('2025-01-01', $this->opening([$this->bank->id => 0, $this->cash->id => 5_000]));
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->anEntry(cents: 7_000, on: '2025-02-01', accountId: $this->cash->id);
+        $this->assertSame([['Caja', -2_000, '2025-02-01']], $this->told());
+
+        // Approved as it is, and not touched since: told from the first day it may be put right
+        $this->approved($first);
+        $this->assertSame([['Caja', -2_000, '2026-01-01']], $this->told());
+
+        $this->anEntry(EntryKind::Income, 2_500, '2026-02-01', $this->cash->id);
+        $this->assertSame([], $this->told());
+
+        // And the one of the approved year does not hide another
+        $this->anEntry(cents: 600, on: '2026-03-01', accountId: $this->cash->id);
+        $this->anEntry(EntryKind::Income, 9_000, '2026-03-02', $this->cash->id);
+        $this->assertSame([['Caja', -100, '2026-03-01']], $this->told());
+    }
+
+    public function test_a_transfer_counts_for_the_cash_box_it_leaves_and_for_the_one_it_goes_to(): void
+    {
+        $other = $this->anAccount('Hucha', AccountType::Cash);
+        $this->firstYear(opening: $this->opening([$this->bank->id => 0, $this->cash->id => 5_000, $other->id => 0]));
+        $this->anEntry(EntryKind::Transfer, 6_000, '2026-02-02', $this->cash->id, $other->id);
+        // Before the money got there, and more than what got there
+        $this->anEntry(cents: 100, on: '2026-02-01', accountId: $other->id);
+        $this->assertSame([['Caja', -1_000, '2026-02-02'], ['Hucha', -100, '2026-02-01']], $this->told());
+
+        $this->anEntry(EntryKind::Income, 1_000, '2026-01-31', $this->cash->id);
+        $this->anEntry(EntryKind::Income, 100, '2026-01-31', $other->id);
+        $this->assertSame([], $this->told());
+        $this->anEntry(cents: 6_001, on: '2026-02-03', accountId: $other->id);
+        $this->assertSame([['Hucha', -1, '2026-02-03']], $this->told());
+    }
+
+    public function test_a_transfer_undone_leaves_both_accounts_as_they_were(): void
+    {
+        $first = $this->firstYear('2025-01-01', $this->opening([$this->bank->id => 10_000, $this->cash->id => 0]));
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $transfer = $this->anEntry(EntryKind::Transfer, 3_000, '2025-02-01', $this->bank->id, $this->cash->id);
+        $this->approved($first);
+        $held = fn (): array => array_map(static fn (Money $balance): int => $balance->cents, array_values($this->balances()->accounts()));
+        $this->assertEqualsCanonicalizing([7_000, 3_000], $held());
+
+        $this->reverse($transfer->id, new ReversalDataDTO(new \DateTimeImmutable('2026-02-01'), Money::fromCents(3_000), 'Contraasiento', 'No se hizo'));
+
+        $this->assertSame([10_000, 0], [$this->balances()->accounts()[$this->bank->id]->cents, $this->balances()->accounts()[$this->cash->id]->cents]);
+        $this->assertSame(3_000, $this->balances()->accounts(new \DateTimeImmutable('2025-12-31'))[$this->cash->id]->cents);
     }
 
     public function test_an_account_with_entries_is_not_deleted(): void
@@ -202,6 +253,14 @@ final class LedgerRulesTest extends ModuleTestCase
 
         $this->assertSame('https://example.com/a', $this->vouchers()->of($one->id)->vouchers[0]->url);
         $this->assertNotSame($foreign, $this->vouchers()->of($two->id)->vouchers[0]->id);
+    }
+
+    /**
+     * @return list<array{string, int, string|null}>
+     */
+    private function told(): array
+    {
+        return array_map(static fn (ShortfallDTO $shortfall): array => [$shortfall->name, $shortfall->amount->cents, $shortfall->since?->format('Y-m-d')], $this->balances()->shortfalls());
     }
 
     private function balances(): TreasuryBalancesInterface
