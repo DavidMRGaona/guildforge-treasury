@@ -220,7 +220,7 @@ final class BalanceChecksTest extends ModuleTestCase
             ->assertSee('Última comprobación sin diferencia: 02/03/2026.')
             ->assertCanSeeTableRecords([$second, $first, $squared], inOrder: true)
             ->assertTableColumnStateSet('difference', 'Sin diferencia', $squared)
-            ->assertTableColumnHasDescription('difference', 'Hay otra posterior de ese día', $first)
+            ->assertTableColumnHasDescription('difference', 'Hay otra más reciente de ese día', $first)
             ->assertDontSee('Al comprobarlo');
 
         app(EntryServiceInterface::class)->delete($entry->id, null);
@@ -229,7 +229,7 @@ final class BalanceChecksTest extends ModuleTestCase
             ->assertSee('Ninguna comprobación cuadra con el libro.')
             ->assertTableColumnStateSet('book', '50,00 €', $squared)
             ->assertTableColumnStateSet('difference', '-10,00 €', $squared)
-            ->assertTableColumnHasDescription('difference', 'Al comprobarlo: Sin diferencia', $squared);
+            ->assertTableColumnHasDescription('difference', 'Al comprobarlo: sin diferencia', $squared);
     }
 
     public function test_the_accounts_tell_a_difference_found_after_the_last_day_that_squared(): void
@@ -250,7 +250,7 @@ final class BalanceChecksTest extends ModuleTestCase
         $group = $table->getRecordActions()[0];
 
         $this->assertSame(
-            ['checked_on' => null, 'real' => null, 'book' => 'md', 'difference' => null, 'checked_by' => 'xl', 'note' => '2xl', 'created_at' => '2xl'],
+            ['checked_on' => 'sm', 'real' => null, 'book' => 'md', 'difference' => null, 'checked_by' => 'xl', 'note' => '2xl', 'created_at' => '2xl'],
             array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns()),
         );
         $this->assertCount(1, $table->getRecordActions());
@@ -287,7 +287,7 @@ final class BalanceChecksTest extends ModuleTestCase
             ->callAction($row, ['confirmation' => true])
             // The one before it of the day counts again
             ->assertSee('Última comprobación sin diferencia: 01/03/2026.')
-            ->assertDontSee('Hay otra posterior de ese día')
+            ->assertDontSee('Hay otra más reciente de ese día')
             ->assertCanSeeTableRecords([$older])
             ->mountAction(ChangeHistory::DELETED_BALANCE_CHECKS)
             ->assertMountedActionModalSee(['Comprobación borrada', 'Día: 01/03/2026', 'Saldo real: 46,50 €', 'En el libro al comprobarlo: 50,00 €', 'Falta un tique', 'Marta']);

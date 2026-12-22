@@ -421,7 +421,7 @@ return [
             'squared' => 'Última comprobación sin diferencia: :day.',
         ],
         'then' => 'Al comprobarlo: :difference',
-        'superseded' => 'Hay otra posterior de ese día',
+        'superseded' => 'Hay otra más reciente de ese día',
         'entries' => 'Ver las entradas',
         'empty' => [
             'heading' => 'No hay comprobaciones',

@@ -421,7 +421,7 @@ return [
             'squared' => 'Last check with no difference: :day.',
         ],
         'then' => 'When checked: :difference',
-        'superseded' => 'There is a later one of that day',
+        'superseded' => 'There is a more recent one of that day',
         'entries' => 'See the entries',
         'empty' => [
             'heading' => 'There are no checks',

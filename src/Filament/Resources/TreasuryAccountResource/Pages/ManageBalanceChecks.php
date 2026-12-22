@@ -12,6 +12,7 @@ use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\DTOs\AccountChecksDTO;
 use Modules\Treasury\Application\DTOs\BalanceCheckStandingDTO;
 use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
@@ -75,11 +76,14 @@ final class ManageBalanceChecks extends ManageRelatedRecords
             ->columns([
                 TextColumn::make('checked_on')
                     ->label($this->text('fields.checked_on'))
-                    ->date('d/m/Y'),
+                    ->date('d/m/Y')
+                    ->visibleFrom('sm'),
 
                 TextColumn::make('real')
                     ->label($this->text('fields.real'))
                     ->state(static fn (TreasuryBalanceCheckModel $record): string => TreasuryTexts::money(Money::fromCents($record->real_cents)))
+                    // On phones the day goes here: its column would push the actions out
+                    ->description(static fn (TreasuryBalanceCheckModel $record): HtmlString => new HtmlString('<span class="sm:hidden">'.$record->checked_on->format('d/m/Y').'</span>'))
                     ->alignment(Alignment::End),
 
                 TextColumn::make('book')
@@ -168,7 +172,7 @@ final class ManageBalanceChecks extends ManageRelatedRecords
         $then = Money::fromCents($check->real_cents - $check->book_cents);
 
         $asides = array_filter([
-            $then->cents === $standing->difference->cents ? null : $this->text('then', ['difference' => $this->shortly($then)]),
+            $then->cents === $standing->difference->cents ? null : $this->text('then', ['difference' => mb_lcfirst($this->shortly($then))]),
             $standing->counts ? null : $this->text('superseded'),
         ]);
 
