@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
+use Illuminate\Database\Eloquent\Collection;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EquityKind;
@@ -18,6 +19,11 @@ final readonly class EloquentCategoryRepository implements CategoryRepositoryInt
     public function find(string $id): ?Category
     {
         return $this->toEntity(TreasuryCategoryModel::query()->find($id));
+    }
+
+    public function named(CatalogueName $name): ?Category
+    {
+        return $this->toEntity($this->withName($name)->first());
     }
 
     public function reserved(ReservedCategory $reserved): ?Category
@@ -44,15 +50,19 @@ final readonly class EloquentCategoryRepository implements CategoryRepositoryInt
         TreasuryCategoryModel::query()->whereKey($id)->delete();
     }
 
-    /**
-     * Compared in PHP: lower() in SQLite only folds ASCII, and the list is short
-     */
     public function nameTaken(CatalogueName $name, ?string $exceptId = null): bool
     {
-        return TreasuryCategoryModel::query()
-            ->when($exceptId !== null, static fn ($query) => $query->whereKeyNot($exceptId))
-            ->pluck('name')
-            ->contains(static fn (string $other): bool => mb_strtolower($other) === $name->comparisonKey());
+        return $this->withName($name)->contains(static fn (TreasuryCategoryModel $category): bool => $category->id !== $exceptId);
+    }
+
+    /**
+     * Compared in PHP: lower() in SQLite only folds ASCII, and the list is short
+     *
+     * @return Collection<int, TreasuryCategoryModel>
+     */
+    private function withName(CatalogueName $name): Collection
+    {
+        return TreasuryCategoryModel::query()->get()->filter(static fn (TreasuryCategoryModel $category): bool => mb_strtolower($category->name) === $name->comparisonKey());
     }
 
     private function toEntity(?TreasuryCategoryModel $model): ?Category

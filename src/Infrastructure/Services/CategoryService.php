@@ -9,14 +9,20 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Domain\Entities\Category;
+use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\CategoryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 final readonly class CategoryService implements CategoryServiceInterface
@@ -24,6 +30,8 @@ final readonly class CategoryService implements CategoryServiceInterface
     public function __construct(
         private CategoryRepositoryInterface $categories,
         private OpeningRepositoryInterface $openings,
+        private FiscalYearRepositoryInterface $years,
+        private ChangeLogInterface $changes,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -36,9 +44,9 @@ final readonly class CategoryService implements CategoryServiceInterface
         });
     }
 
-    public function update(string $id, CategoryDataDTO $data, string $read): Category
+    public function update(string $id, CategoryDataDTO $data, string $read, ?string $actorId): Category
     {
-        return DB::transaction(function () use ($id, $data, $read): Category {
+        return DB::transaction(function () use ($id, $data, $read, $actorId): Category {
             $this->lock->acquire();
             $before = $this->find($id);
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : CategoryRefusal::ChangedMeanwhile);
@@ -54,7 +62,10 @@ final readonly class CategoryService implements CategoryServiceInterface
                 $this->refuse($this->typeRefusal($id));
             }
 
-            return $this->save($after, $id);
+            $this->save($after, $id);
+            $this->tellTheOpening($before, $after, $actorId);
+
+            return $after;
         });
     }
 
@@ -79,6 +90,19 @@ final readonly class CategoryService implements CategoryServiceInterface
             $this->openings->hasCategory($id) => CategoryRefusal::InOpening,
             default => null,
         };
+    }
+
+    /**
+     * The opening says the names of its loans, deposits and funds, so its history tells this change
+     */
+    private function tellTheOpening(Category $before, Category $after, ?string $actorId): void
+    {
+        $name = new FieldChange('equity_name', $before->name->value, $after->name->value, $before->name->value);
+        $year = $this->years->first();
+
+        if ($name->from !== $name->to && $year instanceof FiscalYear && $this->openings->hasCategory($after->id)) {
+            $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Updated, [$name], $actorId);
+        }
     }
 
     private function category(string $id, CategoryDataDTO $data, ?ReservedCategory $reserved): Category

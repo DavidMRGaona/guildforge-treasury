@@ -15,6 +15,7 @@ use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Exceptions\CategoryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 
@@ -52,6 +53,11 @@ trait SavesCategory
             }
 
             throw ValidationException::withMessages([$refused->reason === CategoryRefusal::NameTaken ? 'data.name' : 'data.type' => $message]);
+        } catch (CategoryNotFoundException $gone) {
+            // Deleted while this change waited for its turn
+            Notification::make()->danger()->title(TreasuryTexts::text('categories.gone'))->persistent()->send();
+
+            throw new Halt($gone->getMessage(), $gone->getCode(), $gone);
         } catch (InvalidArgumentException) {
             // The fields refuse it first; what slips past them is still no error page
             throw ValidationException::withMessages(['data.name' => TreasuryTexts::text('validation.not_saved')]);

@@ -60,7 +60,8 @@ final class EditTreasuryCategory extends EditRecord
      */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        $saved = $this->saveCategory($data, fn (CategoryDataDTO $category): Category => app(CategoryServiceInterface::class)->update((string) $record->getKey(), $category, $this->read));
+        $actor = auth()->id();
+        $saved = $this->saveCategory($data, fn (CategoryDataDTO $category): Category => app(CategoryServiceInterface::class)->update((string) $record->getKey(), $category, $this->read, is_string($actor) ? $actor : null));
         // The page stays open: the next change is made on this one
         $this->read = $saved->fingerprint();
 

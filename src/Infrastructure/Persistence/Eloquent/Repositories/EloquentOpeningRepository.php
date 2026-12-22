@@ -76,29 +76,6 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         return TreasuryOpeningEquityModel::query()->where('category_id', $categoryId)->exists();
     }
 
-    public function nameTakenElsewhere(EquityPosition $position, ?string $fiscalYearId): bool
-    {
-        $own = TreasuryOpeningEquityModel::query()->where('fiscal_year_id', $fiscalYearId)->pluck('category_id');
-        $keepsItsOwn = $position->categoryId !== null && $own->contains($position->categoryId);
-
-        return $this->named($position->name, $own->all())
-            ->contains(static fn (TreasuryCategoryModel $other): bool => $keepsItsOwn || $other->equity_kind !== $position->kind->value);
-    }
-
-    /**
-     * Those with the name, compared in PHP: lower() in SQLite only folds ASCII, and the list is short
-     *
-     * @param  array<array-key, mixed>  $except
-     * @return Collection<int, TreasuryCategoryModel>
-     */
-    private function named(CatalogueName $name, array $except): Collection
-    {
-        return TreasuryCategoryModel::query()
-            ->whereNotIn('id', $except)
-            ->get()
-            ->filter(static fn (TreasuryCategoryModel $category): bool => mb_strtolower($category->name) === $name->comparisonKey());
-    }
-
     /**
      * An account that held nothing keeps no row: nothing holds it back from being deleted
      *
@@ -131,10 +108,8 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         $stored = TreasuryOpeningEquityModel::query()->with('category')->where('fiscal_year_id', $fiscalYearId)->get()->toBase()->keyBy('category_id');
         $given = array_filter(array_map(static fn (EquityPosition $position): ?string => $position->categoryId, $positions));
 
-        foreach ($stored->except($given) as $row) {
-            $row->delete();
-            $row->category->delete();
-        }
+        // Only what was left of it goes: the category is of the catalogue, where it is deleted
+        $stored->except($given)->each(static fn (TreasuryOpeningEquityModel $row): ?bool => $row->delete());
 
         $stored = $stored->only($given);
 
@@ -148,7 +123,7 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
             $row = $position->categoryId === null ? null : $stored->pull($position->categoryId);
             $category = $row instanceof TreasuryOpeningEquityModel
                 ? $row->category
-                : $this->named($position->name, [])->firstWhere('equity_kind', $position->kind->value) ?? new TreasuryCategoryModel;
+                : $this->inCatalogue($position) ?? new TreasuryCategoryModel;
             $category->fill([
                 'name' => $position->name->value,
                 'type' => CategoryType::Equity->value,
@@ -162,6 +137,18 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
                 'sort' => $sort,
             ])->save();
         }
+    }
+
+    /**
+     * The category there already is of its kind and name. Compared in PHP: lower() in SQLite only
+     * folds ASCII, and the list is short
+     */
+    private function inCatalogue(EquityPosition $position): ?TreasuryCategoryModel
+    {
+        return TreasuryCategoryModel::query()
+            ->where('equity_kind', $position->kind->value)
+            ->get()
+            ->first(static fn (TreasuryCategoryModel $category): bool => mb_strtolower($category->name) === $position->name->comparisonKey());
     }
 
     /**

@@ -125,6 +125,21 @@ final class FiscalYearResourceTest extends ModuleTestCase
             ->assertMountedActionModalSee(['Ejercicio eliminado con su apertura', 'Saldo inicial de «Banco»: 1.234,56 € → 0,00 €']);
     }
 
+    public function test_the_history_is_not_read_once_the_permission_is_gone(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 10_000]));
+        $user = $this->userWith(TreasuryPermissions::MANAGE);
+        $this->actingAs($user);
+        $pages = [Livewire::test(ListFiscalYears::class), Livewire::test(ViewFiscalYear::class, ['record' => $year->id])];
+
+        $this->stopManaging($user);
+
+        foreach ($pages as $page) {
+            $page->call('mountAction', ChangeHistory::OPENING)->assertForbidden();
+        }
+    }
+
     public function test_without_accounts_whoever_opens_the_first_year_is_sent_to_add_them(): void
     {
         Livewire::test(OpenFirstFiscalYear::class)

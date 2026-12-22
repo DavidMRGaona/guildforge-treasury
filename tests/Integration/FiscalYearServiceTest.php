@@ -151,7 +151,8 @@ final class FiscalYearServiceTest extends ModuleTestCase
         foreach (['treasury_fiscal_years', 'treasury_opening_balances', 'treasury_opening_equity', 'treasury_pendings'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
-        $this->assertDatabaseMissing('treasury_categories', ['type' => 'equity']);
+        // The loan is only of the catalogue again, and opening with it once more takes it over
+        $this->assertDatabaseHas('treasury_categories', ['name' => 'Préstamo', 'type' => 'equity']);
         $this->assertDatabaseCount('treasury_accounts', 1);
         $this->assertSame([
             ['created', null, []],

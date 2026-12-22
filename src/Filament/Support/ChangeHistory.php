@@ -9,10 +9,12 @@ use App\Filament\Impersonation\ReadOnlyActions;
 use Filament\Actions\Action;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
  * How the history reads in the panel: newest first, each change with who made it, when, and what
@@ -43,6 +45,7 @@ final class ChangeHistory
             ->label($label)
             ->icon('heroicon-o-clock')
             ->color('gray')
+            ->authorize(static fn (): bool => Gate::allows('viewAny', TreasuryFiscalYearModel::class))
             ->visible(static fn (): bool => $which(TreasuryChangeModel::query())->exists())
             ->slideOver()
             ->modalHeading($label)

@@ -22,6 +22,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
@@ -164,6 +165,7 @@ final class TreasuryCategoryResource extends BaseResource
                 TextColumn::make('line')
                     ->label(self::text('fields.model_line'))
                     ->state(self::line(...))
+                    ->placeholder('—')
                     ->wrap()
                     ->visibleFrom('md'),
 
@@ -177,6 +179,7 @@ final class TreasuryCategoryResource extends BaseResource
                     ->boolean()
                     ->visibleFrom('xl'),
             ])
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists('opening'))
             ->filters([
                 SelectFilter::make('type')
                     ->label(self::text('fields.type'))
@@ -208,13 +211,7 @@ final class TreasuryCategoryResource extends BaseResource
 
             return null;
         })
-            ->hidden(static function (TreasuryCategoryModel $record): bool {
-                try {
-                    return app(CategoryServiceInterface::class)->deletionRefusal($record->id) instanceof CategoryRefusal;
-                } catch (CategoryNotFoundException) {
-                    return true;
-                }
-            })
+            ->hidden(static fn (TreasuryCategoryModel $record): bool => ! $record->mayBeDeleted())
             ->modalDescription(self::text('delete_description'));
     }
 
@@ -259,11 +256,16 @@ final class TreasuryCategoryResource extends BaseResource
     /**
      * Its line, or its kind of equity
      */
-    private static function line(TreasuryCategoryModel $record): string
+    private static function line(TreasuryCategoryModel $record): ?string
     {
         $line = ModelLine::tryFrom((string) $record->model_line);
+        $kind = EquityKind::tryFrom((string) $record->equity_kind);
 
-        return $line instanceof ModelLine ? self::lineName($line) : self::text('equity_kinds.'.$record->equity_kind);
+        return match (true) {
+            $line instanceof ModelLine => self::lineName($line),
+            $kind instanceof EquityKind => self::text('equity_kinds.'.$kind->value),
+            default => null,
+        };
     }
 
     private static function typeRefusal(?TreasuryCategoryModel $record): ?CategoryRefusal

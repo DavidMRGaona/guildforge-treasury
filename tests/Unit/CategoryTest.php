@@ -67,6 +67,16 @@ final class CategoryTest extends TestCase
         ] as $other) {
             $this->assertNotSame($category->fingerprint(), $other->fingerprint());
         }
+
+        // The type alone, on the one line both take, and the kind of equity alone
+        $this->assertNotSame(
+            $this->category(CategoryType::Expense, ModelLine::Exceptional)->fingerprint(),
+            $this->category(CategoryType::Income, ModelLine::Exceptional)->fingerprint(),
+        );
+        $this->assertNotSame(
+            $this->category(CategoryType::Equity, null, EquityKind::Loan)->fingerprint(),
+            $this->category(CategoryType::Equity, null, EquityKind::Deposit)->fingerprint(),
+        );
     }
 
     public function test_the_reserved_ones_are_income_on_the_lines_of_the_model(): void

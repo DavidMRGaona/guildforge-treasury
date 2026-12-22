@@ -13,6 +13,11 @@ interface CategoryRepositoryInterface
     public function find(string $id): ?Category;
 
     /**
+     * The one with the name, ignoring capitals
+     */
+    public function named(CatalogueName $name): ?Category;
+
+    /**
      * Null only while the usual categories have not been created
      */
     public function reserved(ReservedCategory $reserved): ?Category;

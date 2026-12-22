@@ -92,7 +92,7 @@ return [
         'delete' => [
             'heading' => 'Delete the fiscal year :label?',
             'description' => 'Only for a fiscal year opened by mistake.',
-            'description_first' => 'Only for a fiscal year opened by mistake. Its opening goes too: the opening balances, the loans, deposits and money held for others, and what was pending.',
+            'description_first' => 'Only for a fiscal year opened by mistake. Its opening goes too: the opening balances, what was left of the loans, deposits and money held for others, and what was pending. The categories stay in Catalogues → Treasury categories.',
             'done' => 'Fiscal year deleted',
         ],
         'refusals' => [
@@ -117,7 +117,7 @@ return [
             'balances' => 'Opening balances',
             'balances_description' => 'What there was in each account when the first day started. Write 0 when there was nothing; an overdrawn bank account takes a minus in front.',
             'equity' => 'Loans, deposits and money held for others',
-            'equity_description' => 'Optional: those still alive that day, with what was left to pay back, recover or hand over.',
+            'equity_description' => 'Optional: those still alive that day, with what was left to pay back, recover or hand over. When one is taken out of here, its category stays in Catalogues → Treasury categories.',
             'pendings' => 'To be collected and paid',
             'pendings_description' => 'Optional: what was still to be collected or paid from before. It will not count as income or expense when it is.',
             'fund' => 'Opening social fund',
@@ -137,7 +137,8 @@ return [
         ],
         'helpers' => [
             'starts_on' => 'Twelve months in a row. The starting month is chosen in Settings → Treasury, before opening the first one.',
-            'name' => 'For example, “Loan from the federation” or “Deposit for the premises”.',
+            'name' => 'For example, “Loan from the federation” or “Deposit for the premises”. Do not write names of people: the history keeps them.',
+            'concept' => 'Do not write names of people: the history keeps them.',
         ],
         'kinds' => [
             'loan' => 'Loan to pay back',
@@ -156,6 +157,7 @@ return [
             'balance_missing' => 'The balance of an account is missing. Reload the page: one may have been added.',
             'account_unknown' => 'An account does not exist or is not active any more. Reload the page.',
             'cash_overdrawn' => 'A cash box cannot start below zero.',
+            'category_inactive' => 'There is already a category of that kind and name, but it is switched off. Switch it on first in Catalogues → Treasury categories, or use another name.',
             'name_taken' => 'Two of them have the same name, or there is already a category called that.',
             'changed_meanwhile' => 'Somebody changed the opening while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
@@ -191,6 +193,7 @@ return [
             'opening_overdrawn' => 'The first fiscal year opened with this account below zero, and a cash box cannot be.',
             'changed_meanwhile' => 'Somebody changed the account while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
+        'gone' => 'The account is no longer there: somebody has deleted it.',
         'delete_description' => 'The account will be deleted for good.',
     ],
 
@@ -255,6 +258,7 @@ return [
             'in_opening' => 'The first fiscal year opened with this category: it cannot be deleted, and its kind is changed in the opening.',
             'changed_meanwhile' => 'Somebody changed the category while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
+        'gone' => 'The category is no longer there: somebody has deleted it.',
         'delete_description' => 'The category will be deleted for good.',
     ],
 

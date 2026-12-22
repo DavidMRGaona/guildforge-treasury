@@ -13,16 +13,20 @@ use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
+use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\CreateTreasuryCategory;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\EditTreasuryCategory;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -60,6 +64,19 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
     {
         foreach (ModelLine::cases() as $line) {
             $this->assertStringNotContainsString('treasury::', TreasuryCategoryResource::lineName($line));
+        }
+
+        $texts = [
+            ...array_map(static fn (CategoryType $type): string => 'categories.types.'.$type->value, CategoryType::cases()),
+            ...array_map(static fn (EquityKind $kind): string => 'categories.equity_kinds.'.$kind->value, EquityKind::cases()),
+            ...array_map(static fn (CategoryRefusal $refusal): string => 'categories.refusals.'.$refusal->value, CategoryRefusal::cases()),
+            ...array_map(static fn (OpeningRefusal $refusal): string => 'opening.refusals.'.$refusal->value, OpeningRefusal::cases()),
+        ];
+
+        foreach (['es', 'en'] as $locale) {
+            foreach ($texts as $text) {
+                $this->assertTrue(app('translator')->hasForLocale('treasury::messages.'.$text, $locale), $locale.' '.$text);
+            }
         }
 
         $this->assertSame('9. Otros gastos de la actividad', TreasuryCategoryResource::lineName(ModelLine::OtherCosts));
@@ -196,6 +213,53 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         $page->call('save')->assertNotified('Alguien ha cambiado la partida mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.');
 
         $this->assertSame('Barra', $sales->refresh()->name);
+    }
+
+    public function test_whoever_stops_managing_with_the_deletion_open_deletes_nothing(): void
+    {
+        $sales = $this->named('Ventas');
+        $row = TestAction::make(DeleteAction::class)->table($sales);
+
+        foreach ([
+            [fn () => Livewire::test(ListTreasuryCategories::class), $row],
+            [fn () => Livewire::test(EditTreasuryCategory::class, ['record' => $sales->id]), DeleteAction::class],
+        ] as [$open, $action]) {
+            $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+            $this->actingAs($user);
+            $page = $open()->mountAction($action)->fillForm(['confirmation' => true]);
+
+            $this->stopManaging($user);
+            $this->assertTrue(TreasuryCategoryResource::canViewAny());
+
+            // What the browser sends when the dialog is confirmed
+            $page->call('callMountedAction');
+            $this->assertDatabaseHas('treasury_categories', ['id' => $sales->id]);
+        }
+
+        // The same dialog, by somebody who still manages them
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
+        Livewire::test(ListTreasuryCategories::class)->mountAction($row)->fillForm(['confirmation' => true])->call('callMountedAction');
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $sales->id]);
+    }
+
+    public function test_one_row_that_makes_no_sense_does_not_take_the_list_down(): void
+    {
+        $sales = $this->named('Ventas');
+        // Written around the module: an expense on a line of income
+        TreasuryCategoryModel::query()->whereKey($sales->id)->update(['type' => 'expense', 'model_line' => null]);
+
+        Livewire::test(ListTreasuryCategories::class)->searchTable('Ventas')->assertCanSeeTableRecords([$sales->refresh()]);
+    }
+
+    public function test_one_deleted_while_its_change_waits_is_told(): void
+    {
+        $sales = $this->named('Ventas');
+        $page = Livewire::test(EditTreasuryCategory::class, ['record' => $sales->id])->fillForm(['name' => 'Tienda']);
+        $this->app->instance(TreasuryWriteLock::class, new MeanwhileWriteLock(static function () use ($sales): void {
+            TreasuryCategoryModel::query()->whereKey($sales->id)->delete();
+        }));
+
+        $page->call('save')->assertNotified('La partida ya no existe: alguien la ha borrado.');
     }
 
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void

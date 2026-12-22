@@ -7,6 +7,7 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +37,27 @@ final class TreasuryCategoryModel extends Model
      * @var list<string>
      */
     protected $fillable = ['name', 'type', 'equity_kind', 'model_line', 'is_prize', 'is_active', 'reserved'];
+
+    /**
+     * What was left of it when the first fiscal year started
+     *
+     * @return HasOne<TreasuryOpeningEquityModel, $this>
+     */
+    public function opening(): HasOne
+    {
+        return $this->hasOne(TreasuryOpeningEquityModel::class, 'category_id');
+    }
+
+    /**
+     * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
+     * a row read withExists('opening'), and never minds whether the rest of the row makes sense.
+     */
+    public function mayBeDeleted(): bool
+    {
+        $held = $this->hasAttribute('opening_exists') ? (bool) $this->getAttribute('opening_exists') : $this->opening()->exists();
+
+        return $this->reserved === null && ! $held;
+    }
 
     /**
      * @return array<string, string>

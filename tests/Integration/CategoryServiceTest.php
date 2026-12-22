@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
@@ -121,14 +125,22 @@ final class CategoryServiceTest extends ModuleTestCase
     public function test_one_of_the_opening_keeps_its_type_and_is_not_deleted(): void
     {
         $bank = $this->anAccount();
-        $this->firstYear(opening: $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)]));
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)]));
         $loan = TreasuryCategoryModel::query()->where('type', 'equity')->sole();
 
         $this->assertRefused(CategoryRefusal::InOpening, fn () => $this->categories()->delete($loan->id));
         $this->assertRefused(CategoryRefusal::InOpening, fn () => $this->editCategory($loan->id, new CategoryDataDTO('Préstamo', CategoryType::Equity, equityKind: EquityKind::Deposit)));
-        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo de la federación', CategoryType::Equity, equityKind: EquityKind::Loan));
+        $actor = UserModel::factory()->create();
+        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo de la federación', CategoryType::Equity, equityKind: EquityKind::Loan), $actor->id);
+        // Saved with the same name: nothing of the opening changes
+        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo de la federación', CategoryType::Equity, equityKind: EquityKind::Loan, isActive: false), $actor->id);
 
         $this->assertSame('Préstamo de la federación', $loan->refresh()->name);
+        // The opening says that name too, so its history tells who changed it
+        $this->assertSame([
+            ['created', null, []],
+            ['updated', $actor->id, ['equity_name Préstamo: Préstamo → Préstamo de la federación']],
+        ], $this->history(ChangeSubject::Opening, $year->id));
     }
 
     public function test_a_change_made_on_an_older_reading_undoes_nothing(): void
@@ -136,9 +148,26 @@ final class CategoryServiceTest extends ModuleTestCase
         $category = $this->aCategory('Local');
         $this->editCategory($category->id, new CategoryDataDTO('Local', CategoryType::Expense, ModelLine::Supplies));
 
-        $this->assertRefused(CategoryRefusal::ChangedMeanwhile, fn () => $this->categories()->update($category->id, new CategoryDataDTO('Sede', CategoryType::Expense, ModelLine::OtherCosts), $category->fingerprint()));
+        $this->assertRefused(CategoryRefusal::ChangedMeanwhile, fn () => $this->categories()->update($category->id, new CategoryDataDTO('Sede', CategoryType::Expense, ModelLine::OtherCosts), $category->fingerprint(), null));
 
         $this->assertDatabaseHas('treasury_categories', ['id' => $category->id, 'name' => 'Local', 'model_line' => 'supplies']);
+    }
+
+    public function test_what_the_first_version_stored_is_kept_as_it_was(): void
+    {
+        // As the table was: only categories of equity, with no line nor marks
+        $migration = require __DIR__.'/../../database/migrations/2026_12_23_000001_add_ledger_fields_to_treasury_categories_table.php';
+        TreasuryCategoryModel::query()->delete();
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('treasury_categories', 'model_line'));
+        DB::table('treasury_categories')->insert(['id' => '019b0000-0000-7000-8000-000000000001', 'name' => 'Fianza del local', 'type' => 'equity', 'equity_kind' => 'deposit']);
+
+        $migration->up();
+
+        $deposit = app(CategoryRepositoryInterface::class)->find('019b0000-0000-7000-8000-000000000001');
+        $this->assertSame(['Fianza del local', EquityKind::Deposit, null, false, true, null], [$deposit?->name->value, $deposit?->equityKind, $deposit?->line, $deposit?->isPrize, $deposit?->isActive, $deposit?->reserved]);
+        app(UsualCategories::class)->create();
+        $this->assertSame(24, TreasuryCategoryModel::query()->count());
     }
 
     private function categories(): CategoryServiceInterface

@@ -92,7 +92,7 @@ return [
         'delete' => [
             'heading' => '¿Eliminar el ejercicio :label?',
             'description' => 'Solo para un ejercicio abierto por error.',
-            'description_first' => 'Solo para un ejercicio abierto por error. Se borrará también su apertura: los saldos iniciales, los préstamos, fianzas y fondos de terceros, y los pendientes de cobro y pago.',
+            'description_first' => 'Solo para un ejercicio abierto por error. Se borrará también su apertura: los saldos iniciales, lo que quedaba de los préstamos, fianzas y fondos de terceros, y los pendientes de cobro y pago. Las partidas siguen en Catálogos → Partidas de tesorería.',
             'done' => 'Ejercicio eliminado',
         ],
         'refusals' => [
@@ -117,7 +117,7 @@ return [
             'balances' => 'Saldos iniciales',
             'balances_description' => 'Lo que había en cada cuenta al empezar el primer día. Escribe 0 si no había nada; un banco en descubierto va con un menos delante.',
             'equity' => 'Préstamos, fianzas y fondos de terceros',
-            'equity_description' => 'Opcional: los que seguían vivos ese día, con lo que quedaba por devolver, recuperar o entregar.',
+            'equity_description' => 'Opcional: los que seguían vivos ese día, con lo que quedaba por devolver, recuperar o entregar. Al quitar uno de aquí, su partida sigue en Catálogos → Partidas de tesorería.',
             'pendings' => 'Pendientes de cobro y de pago',
             'pendings_description' => 'Opcional: lo que quedaba por cobrar o por pagar de antes. No contará como ingreso ni gasto cuando se cobre o se pague.',
             'fund' => 'Fondo social inicial',
@@ -137,7 +137,8 @@ return [
         ],
         'helpers' => [
             'starts_on' => 'Son doce meses seguidos. El mes de inicio se elige en Configuración → Tesorería, antes de abrir el primero.',
-            'name' => 'Por ejemplo, «Préstamo de la federación» o «Fianza del local».',
+            'name' => 'Por ejemplo, «Préstamo de la federación» o «Fianza del local». No escribas nombres de personas: el historial los guarda.',
+            'concept' => 'No escribas nombres de personas: el historial los guarda.',
         ],
         'kinds' => [
             'loan' => 'Préstamo por devolver',
@@ -156,6 +157,7 @@ return [
             'balance_missing' => 'Falta el saldo de alguna cuenta. Recarga la página: puede que se haya añadido una.',
             'account_unknown' => 'Alguna cuenta ya no existe o no está activa. Recarga la página.',
             'cash_overdrawn' => 'Una caja no puede empezar en negativo.',
+            'category_inactive' => 'Ya hay una partida de ese tipo y nombre, pero está desactivada. Actívala antes en Catálogos → Partidas de tesorería, o usa otro nombre.',
             'name_taken' => 'Hay dos con el mismo nombre, o ya existe una partida que se llama así.',
             'changed_meanwhile' => 'Alguien ha cambiado la apertura mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
@@ -191,6 +193,7 @@ return [
             'opening_overdrawn' => 'El primer ejercicio se abrió con esta cuenta en negativo, y una caja no puede estarlo.',
             'changed_meanwhile' => 'Alguien ha cambiado la cuenta mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
+        'gone' => 'La cuenta ya no existe: alguien la ha borrado.',
         'delete_description' => 'La cuenta se borrará para siempre.',
     ],
 
@@ -255,6 +258,7 @@ return [
             'in_opening' => 'El primer ejercicio se abrió con esta partida: no se puede borrar, y su tipo se cambia en la apertura.',
             'changed_meanwhile' => 'Alguien ha cambiado la partida mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
+        'gone' => 'La partida ya no existe: alguien la ha borrado.',
         'delete_description' => 'La partida se borrará para siempre.',
     ],
 

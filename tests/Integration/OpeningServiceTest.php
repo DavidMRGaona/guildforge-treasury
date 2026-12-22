@@ -7,9 +7,13 @@ namespace Modules\Treasury\Tests\Integration;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\CategoryDataDTO;
+use Modules\Treasury\Application\Services\CategoryServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
@@ -162,8 +166,9 @@ final class OpeningServiceTest extends ModuleTestCase
         $this->assertCount(1, $after->pendings);
         $this->assertSame($light, $after->pendings[0]->id);
         $this->assertSame(PendingDirection::Receivable, $after->pendings[0]->direction);
-        // Nothing left behind of what went
-        $this->assertSame(3, TreasuryCategoryModel::query()->where('type', 'equity')->count());
+        // What went is of the opening no more, and its category stays in the catalogue
+        $this->assertDatabaseHas('treasury_categories', ['name' => 'Tres', 'equity_kind' => 'loan']);
+        $this->assertDatabaseCount('treasury_opening_equity', 3);
         $this->assertSame(1, TreasuryPendingModel::query()->count());
     }
 
@@ -180,6 +185,42 @@ final class OpeningServiceTest extends ModuleTestCase
         // One of the opening keeps its own category: it cannot be called as another
         $this->assertChangeRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Otro', 10, $loan->id)]));
         $this->assertDatabaseHas('treasury_categories', ['id' => $other->id, 'name' => 'Otro']);
+    }
+
+    public function test_a_loan_taken_over_and_taken_out_stays_in_the_catalogue(): void
+    {
+        $bank = $this->anAccount();
+        $loan = $this->anEquityCategory('Préstamo');
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)]));
+
+        $this->correct($this->opening([$bank->id => 0]));
+        $this->assertDatabaseHas('treasury_categories', ['id' => $loan->id, 'name' => 'Préstamo']);
+        $this->assertSame([], $this->current()->equity);
+
+        // Its name is still its own: nothing of another kind takes it, not even in the same change
+        $this->correct($this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 20)]));
+        $this->assertChangeRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Deposit, 'Préstamo', 20)]));
+
+        app(FiscalYearServiceInterface::class)->delete($year->id, null);
+        $this->assertDatabaseHas('treasury_categories', ['id' => $loan->id]);
+        app(CategoryServiceInterface::class)->delete($loan->id);
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $loan->id]);
+    }
+
+    public function test_one_switched_off_is_not_taken_over(): void
+    {
+        $bank = $this->anAccount();
+        $loan = $this->anEquityCategory('Préstamo');
+        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo', CategoryType::Equity, equityKind: EquityKind::Loan, isActive: false));
+
+        $this->assertOpeningRefused(OpeningRefusal::CategoryInactive, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'préstamo', 10)]));
+
+        // One it already has may be switched off later, and is still corrected
+        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo', CategoryType::Equity, equityKind: EquityKind::Loan));
+        $this->firstYear(opening: $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)]));
+        $this->editCategory($loan->id, new CategoryDataDTO('Préstamo', CategoryType::Equity, equityKind: EquityKind::Loan, isActive: false));
+        $this->correct($this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 30, $loan->id)]));
+        $this->assertSame(30, $this->current()->equity[0]->amount->cents);
     }
 
     public function test_who_opened_it_and_corrected_it_and_what_is_kept(): void

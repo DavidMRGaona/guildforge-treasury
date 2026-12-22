@@ -64,9 +64,9 @@ trait CreatesTreasury
     /**
      * Edits a category having read it as it is now
      */
-    protected function editCategory(string $id, CategoryDataDTO $data): Category
+    protected function editCategory(string $id, CategoryDataDTO $data, ?string $actorId = null): Category
     {
-        return app(CategoryServiceInterface::class)->update($id, $data, app(CategoryRepositoryInterface::class)->find($id)?->fingerprint() ?? '');
+        return app(CategoryServiceInterface::class)->update($id, $data, app(CategoryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
     }
 
     /**

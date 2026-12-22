@@ -25,7 +25,8 @@ interface CategoryServiceInterface
     public function create(CategoryDataDTO $data): Category;
 
     /**
-     * Saves all its data, so it is refused when the category is not the one that was read any more
+     * Saves all its data, so it is refused when the category is not the one that was read any more.
+     * The opening says the names of its own: renaming one of them is told in its history.
      *
      * @param  string  $read  the fingerprint of the category the change was made on
      *
@@ -33,7 +34,7 @@ interface CategoryServiceInterface
      * @throws CategoryRefusedException
      * @throws InvalidArgumentException as create()
      */
-    public function update(string $id, CategoryDataDTO $data, string $read): Category;
+    public function update(string $id, CategoryDataDTO $data, string $read, ?string $actorId): Category;
 
     /**
      * @throws CategoryNotFoundException
