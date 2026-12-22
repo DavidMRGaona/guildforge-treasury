@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Feature\Filament;
+
+use App\Filament\Actions\RowDetailsAction;
+use Filament\Actions\ActionGroup;
+use Filament\Tables\Columns\Column;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Livewire\Livewire;
+use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Filament\AssertsGlobalSearchConvention;
+use Tests\Support\Modules\InteractsWithModulePanel;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * The tables fit the panel at 375, 768, 1024 and 1280 px with the sidebar open (core#383): row
+ * actions in one ⋯ menu headed by «Ver detalles», and the secondary columns only from the width
+ * where they fit. The panel search finds every resource.
+ */
+final class PanelTablesTest extends ModuleTestCase
+{
+    use AssertsGlobalSearchConvention;
+    use InteractsWithModulePanel;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class]);
+        $this->actingAsPanelAdmin();
+    }
+
+    /**
+     * @return array<string, array{class-string<HasTable>, array<string, string|null>, list<string>}>
+     */
+    public static function tables(): array
+    {
+        return [
+            'fiscal years' => [
+                ListFiscalYears::class,
+                ['label' => null, 'status' => null, 'period' => 'sm', 'opened_by' => 'xl'],
+                ['view', 'edit', 'delete'],
+            ],
+            'accounts' => [
+                ListTreasuryAccounts::class,
+                ['name' => null, 'type' => null, 'iban' => 'sm', 'is_active' => 'sm', 'updated_at' => 'xl'],
+                ['edit', 'delete'],
+            ],
+        ];
+    }
+
+    /**
+     * @param  class-string<HasTable>  $page
+     * @param  array<string, string|null>  $columns
+     * @param  list<string>  $actions
+     */
+    #[DataProvider('tables')]
+    public function test_it_fits(string $page, array $columns, array $actions): void
+    {
+        $component = Livewire::test($page)->instance();
+        $this->assertInstanceOf(HasTable::class, $component);
+        $table = $component->getTable();
+
+        $this->assertSame($columns, $this->breakpoints($table));
+        $this->assertCount(1, $table->getRecordActions());
+        $group = $table->getRecordActions()[0];
+        $this->assertInstanceOf(ActionGroup::class, $group);
+        $this->assertSame([RowDetailsAction::NAME, ...$actions], array_keys($group->getFlatActions()));
+    }
+
+    public function test_every_resource_says_how_the_panel_search_finds_it(): void
+    {
+        $this->assertPanelResourcesDeclareGlobalSearch('Modules\\Treasury\\');
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private function breakpoints(Table $table): array
+    {
+        return array_map(static fn (Column $column): ?string => $column->getVisibleFrom(), $table->getColumns());
+    }
+}

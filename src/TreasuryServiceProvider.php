@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury;
+
+use App\Application\Modules\DTOs\PermissionDTO;
+use App\Modules\ModuleServiceProvider;
+use Filament\Pages\Page;
+use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentFiscalYearRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentOpeningRepository;
+use Modules\Treasury\Infrastructure\Services\AccountService;
+use Modules\Treasury\Infrastructure\Services\FiscalYearService;
+use Modules\Treasury\Infrastructure\Services\OpeningService;
+use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
+use Modules\Treasury\Policies\TreasuryAccountPolicy;
+use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
+
+/**
+ * Treasury («Tesorería»): the accounts every association has to keep and its general assembly
+ * approves each year (LO 1/2002, art. 14). A panel tool for the board; resources are discovered
+ * from src/Filament/Resources.
+ */
+final class TreasuryServiceProvider extends ModuleServiceProvider
+{
+    public function moduleName(): string
+    {
+        return 'treasury';
+    }
+
+    public function register(): void
+    {
+        parent::register();
+
+        $this->app->bind(AccountRepositoryInterface::class, EloquentAccountRepository::class);
+        $this->app->bind(FiscalYearRepositoryInterface::class, EloquentFiscalYearRepository::class);
+        $this->app->bind(OpeningRepositoryInterface::class, EloquentOpeningRepository::class);
+        $this->app->bind(AccountServiceInterface::class, AccountService::class);
+        $this->app->bind(FiscalYearServiceInterface::class, FiscalYearService::class);
+        $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
+        $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
+    }
+
+    /**
+     * @return array<class-string, class-string>
+     */
+    public function registerPolicies(): array
+    {
+        return [
+            TreasuryFiscalYearModel::class => TreasuryFiscalYearPolicy::class,
+            TreasuryAccountModel::class => TreasuryAccountPolicy::class,
+        ];
+    }
+
+    /**
+     * @return array<class-string<Page>>
+     */
+    public function registerFilamentPages(): array
+    {
+        return [TreasurySettingsPage::class];
+    }
+
+    public function getSettingsPage(): string
+    {
+        return TreasurySettingsPage::class;
+    }
+
+    /**
+     * None is suggested for any role: an administrator gives them to the roles of the board
+     *
+     * @return array<PermissionDTO>
+     */
+    public function registerPermissions(): array
+    {
+        $permissions = [];
+
+        foreach (['view_any', 'manage', 'close'] as $action) {
+            $permissions[] = new PermissionDTO(
+                name: 'treasury.'.$action,
+                label: __('treasury::messages.permissions.'.$action),
+                group: __('treasury::messages.title'),
+                description: __('treasury::messages.permissions.'.$action.'_description'),
+                module: $this->moduleName(),
+            );
+        }
+
+        return $permissions;
+    }
+}

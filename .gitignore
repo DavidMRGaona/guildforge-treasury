@@ -3,3 +3,5 @@
 /dist/
 .phpunit.result.cache
 .DS_Store
+/public/build/
+.tsconfig.quality-specs.json
