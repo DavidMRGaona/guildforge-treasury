@@ -403,7 +403,7 @@ return [
         ],
         'check' => [
             'label' => 'Comprobar saldo',
-            'heading' => 'Comprobar el saldo de «:name»',
+            'heading' => 'Comprobar el saldo de ":name"',
             'description' => 'Compara lo que hay de verdad con lo que dice el libro. No apunta nada: solo guarda la comprobación.',
             'submit' => 'Guardar la comprobación',
             'squares' => 'Comprobación guardada: el saldo cuadra con el libro',
@@ -428,7 +428,7 @@ return [
             'description' => 'Aquí queda cada vez que se compara lo que hay en la cuenta con lo que dice el libro.',
         ],
         'gone' => 'La comprobación ya no existe: alguien la ha borrado.',
-        'delete_description' => 'La comprobación se borrará para siempre. En «Comprobaciones borradas» quedará qué decía, quién la borró y cuándo.',
+        'delete_description' => 'La comprobación se borrará para siempre. En "Comprobaciones borradas" quedará qué decía, quién la borró y cuándo.',
         'refusals' => [
             'future_date' => 'El día no puede ser posterior a hoy.',
             'no_fiscal_year' => 'No hay ningún ejercicio para ese día. Ábrelo antes en Tesorería → Ejercicios.',

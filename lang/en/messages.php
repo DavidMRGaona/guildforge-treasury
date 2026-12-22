@@ -403,7 +403,7 @@ return [
         ],
         'check' => [
             'label' => 'Check balance',
-            'heading' => 'Check the balance of “:name”',
+            'heading' => 'Check the balance of ":name"',
             'description' => 'Compares what there really is with what the ledger says. It enters nothing: it only keeps the check.',
             'submit' => 'Save the check',
             'squares' => 'Check saved: the balance squares with the ledger',
@@ -428,7 +428,7 @@ return [
             'description' => 'Every time what the account holds is compared with what the ledger says is kept here.',
         ],
         'gone' => 'The check is no longer there: somebody has deleted it.',
-        'delete_description' => 'The check will be deleted for good. “Deleted checks” will keep what it said, who deleted it and when.',
+        'delete_description' => 'The check will be deleted for good. "Deleted checks" will keep what it said, who deleted it and when.',
         'refusals' => [
             'future_date' => 'The day cannot be after today.',
             'no_fiscal_year' => 'There is no fiscal year for that day. Open it first in Treasury → Fiscal years.',
