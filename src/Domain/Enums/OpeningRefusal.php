@@ -27,6 +27,9 @@ enum OpeningRefusal: string
     /** There is already one of that kind and name in the catalogue, switched off */
     case CategoryInactive = 'category_inactive';
 
+    /** A loan, a deposit or a fund with entries in the ledger stays what it is */
+    case KindFixed = 'kind_fixed';
+
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

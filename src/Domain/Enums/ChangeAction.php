@@ -11,4 +11,7 @@ enum ChangeAction: string
     case Updated = 'updated';
 
     case Deleted = 'deleted';
+
+    /** Only its vouchers, which change in any fiscal year */
+    case VouchersUpdated = 'vouchers_updated';
 }

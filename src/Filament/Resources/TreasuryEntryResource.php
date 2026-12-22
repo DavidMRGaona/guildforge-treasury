@@ -1,0 +1,337 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Filament\Resources;
+
+use App\Application\Services\TimezoneServiceInterface;
+use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Resources\BaseResource;
+use App\Filament\Support\PanelNavigationGroup;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\EditTreasuryEntry;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasuryEntry;
+use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Filament\Support\EntryForm;
+use Modules\Treasury\Filament\Support\TreasuryTexts;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+
+/**
+ * «Asociación → Tesorería»: the ledger, the module's main entry. Seen with any treasury permission,
+ * written with `treasury.manage` (TreasuryEntryPolicy), always through EntryServiceInterface and
+ * VoucherServiceInterface.
+ */
+final class TreasuryEntryResource extends BaseResource
+{
+    protected static ?string $model = TreasuryEntryModel::class;
+
+    protected static ?string $recordTitleAttribute = 'concept';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
+
+    /** The module's slot in «Asociación» (core, docs/modules/README.md → Navigation groups) */
+    protected static ?int $navigationSort = 50;
+
+    protected static ?string $slug = 'tesoreria';
+
+    public static function getNavigationGroup(): string
+    {
+        return PanelNavigationGroup::Association->getLabel();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return self::text('navigation');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return self::text('model.singular');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return self::text('model.plural');
+    }
+
+    /**
+     * There is somewhere to enter it: a year that is open
+     */
+    public static function canCreate(): bool
+    {
+        return parent::canCreate() && app(FiscalYearRepositoryInterface::class)->oldestOpen() !== null;
+    }
+
+    /**
+     * The panel search leads to the entry itself, whether it may still be changed or not
+     */
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return self::canView($record) ? self::getUrl('view', ['record' => $record]) : null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        return $record instanceof TreasuryEntryModel
+            ? [self::text('fields.occurred_on') => $record->occurred_on->format('d/m/Y'), self::text('fields.amount') => self::amount($record)]
+            : [];
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->columns(1)->components(EntryForm::sections());
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        /** @var view-string $vouchers */
+        $vouchers = 'treasury::filament.vouchers';
+
+        return $schema->columns(1)->components([
+            Section::make()
+                ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
+                ->schema([
+                    TextEntry::make('occurred_on')
+                        ->label(self::text('fields.occurred_on'))
+                        ->date('d/m/Y'),
+                    TextEntry::make('kind')
+                        ->label(self::text('fields.kind'))
+                        ->badge()
+                        ->color('gray')
+                        ->state(static fn (TreasuryEntryModel $record): string => self::text($record->movement === null ? 'kinds.'.$record->kind : 'movements.'.$record->movement)),
+                    TextEntry::make('amount')
+                        ->label(self::text('fields.amount'))
+                        ->state(self::amount(...))
+                        ->color(self::amountColour(...)),
+                    TextEntry::make('year')
+                        ->label(TreasuryTexts::text('years.fields.label'))
+                        ->state(static fn (TreasuryEntryModel $record): string => $record->fiscalYear->label.' · '.TreasuryTexts::text('years.statuses.'.$record->fiscalYear->status)),
+                    TextEntry::make('account')
+                        ->label(self::text('fields.account'))
+                        ->state(self::account(...)),
+                    TextEntry::make('category')
+                        ->label(self::text('fields.category'))
+                        ->state(static fn (TreasuryEntryModel $record): ?string => $record->category?->name)
+                        ->placeholder('—'),
+                    TextEntry::make('counterparty')
+                        ->label(self::text('fields.counterparty'))
+                        ->placeholder('—'),
+                    TextEntry::make('created_by')
+                        ->label(self::text('fields.created_by'))
+                        ->state(static fn (TreasuryEntryModel $record): string => TreasuryTexts::person($record->creator)),
+                    TextEntry::make('concept')
+                        ->label(self::text('fields.concept'))
+                        ->columnSpanFull(),
+                    TextEntry::make('notes')
+                        ->label(self::text('fields.notes'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->notes !== null)
+                        ->columnSpanFull(),
+                    TextEntry::make('reverses')
+                        ->label(self::text('reversal.of'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->reversed !== null)
+                        ->state(static fn (TreasuryEntryModel $record): string => $record->reversed === null ? '' : self::summary($record->reversed))
+                        ->url(static fn (TreasuryEntryModel $record): ?string => $record->reversed === null ? null : self::getUrl('view', ['record' => $record->reversed]))
+                        ->columnSpanFull(),
+                    TextEntry::make('reversals')
+                        ->label(self::text('reversal.plural'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->reversals->isNotEmpty())
+                        ->state(static fn (TreasuryEntryModel $record): array => array_values($record->reversals->map(self::summary(...))->all()))
+                        ->listWithLineBreaks()
+                        ->columnSpanFull(),
+                ]),
+
+            Section::make(TreasuryTexts::text('vouchers.title'))
+                ->schema([
+                    View::make($vouchers)
+                        ->viewData(static fn (TreasuryEntryModel $record): array => ['vouchers' => $record->vouchers]),
+                ]),
+        ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('occurred_on')
+                    ->label(self::text('fields.occurred_on'))
+                    ->date('d/m/Y')
+                    ->sortable()
+                    ->visibleFrom('sm'),
+
+                TextColumn::make('concept')
+                    ->label(self::text('fields.concept'))
+                    // On phones the day goes here: its column would push the actions out
+                    ->description(static fn (TreasuryEntryModel $record): HtmlString => new HtmlString('<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'))
+                    ->searchable()
+                    ->wrap(),
+
+                TextColumn::make('category')
+                    ->label(self::text('fields.category'))
+                    ->state(static fn (TreasuryEntryModel $record): ?string => $record->category?->name)
+                    ->placeholder('—')
+                    ->wrap()
+                    ->visibleFrom('md'),
+
+                TextColumn::make('account')
+                    ->label(self::text('fields.account'))
+                    ->state(self::account(...))
+                    ->wrap()
+                    ->visibleFrom('xl'),
+
+                TextColumn::make('amount')
+                    ->label(self::text('fields.amount'))
+                    ->state(self::amount(...))
+                    ->color(self::amountColour(...))
+                    ->alignment(Alignment::End),
+            ])
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category']))
+            ->description(static fn (ListTreasuryEntries $livewire): string => $livewire->totals())
+            ->filters([
+                SelectFilter::make('fiscal_year_id')
+                    ->label(self::text('filters.year'))
+                    ->options(static fn (): array => TreasuryFiscalYearModel::query()->orderByDesc('position')->pluck('label', 'id')->all())
+                    ->default(self::yearNow(...)),
+
+                SelectFilter::make('account')
+                    ->label(self::text('filters.account'))
+                    ->options(static fn (): array => TreasuryAccountModel::query()->orderBy('sort')->pluck('name', 'id')->all())
+                    ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
+                        ? $query->where(static fn (Builder $query): Builder => $query->where('account_id', $data['value'])->orWhere('to_account_id', $data['value']))
+                        : $query),
+
+                SelectFilter::make('category_id')
+                    ->label(self::text('filters.category'))
+                    ->options(static fn (): array => TreasuryCategoryModel::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable(),
+
+                SelectFilter::make('notice')
+                    ->label(self::text('filters.notice'))
+                    ->options([
+                        'unclassified' => self::text('filters.notices.unclassified'),
+                        'big_prize' => self::text('filters.notices.big_prize'),
+                    ])
+                    ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'unclassified' => self::unclassified($query),
+                        'big_prize' => $query->where('amount_cents', '>', EntryForm::PRIZE_NOTICE_CENTS)
+                            ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('is_prize', true)),
+                        default => $query,
+                    }),
+            ])
+            ->recordActions([
+                ActionGroup::make([
+                    RowDetailsAction::make(),
+                    ViewAction::make(),
+                    EditAction::make(),
+                    EntryActions::vouchers(),
+                    EntryActions::reverse(),
+                    ChangeHistory::entry(),
+                    EntryActions::delete(),
+                ]),
+            ])
+            ->emptyStateHeading(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year' : 'empty.heading'))
+            ->emptyStateDescription(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year_description' : 'empty.description'))
+            ->defaultSort(static fn (Builder $query): Builder => $query->orderByDesc('occurred_on')->orderByDesc('id'));
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListTreasuryEntries::route('/'),
+            'create' => CreateTreasuryEntry::route('/create'),
+            'view' => ViewTreasuryEntry::route('/{record}'),
+            'edit' => EditTreasuryEntry::route('/{record}/edit'),
+        ];
+    }
+
+    /**
+     * What it does to its account; a transfer, which only moves money, has no sign
+     */
+    private static function amount(TreasuryEntryModel $record): string
+    {
+        return $record->kind === EntryKind::Transfer->value
+            ? TreasuryTexts::money(Money::fromCents($record->amount_cents))
+            : TreasuryTexts::signedMoney(Money::fromCents($record->effect_cents));
+    }
+
+    private static function amountColour(TreasuryEntryModel $record): string
+    {
+        return match (true) {
+            $record->kind === EntryKind::Transfer->value => 'gray',
+            $record->effect_cents > 0 => 'success',
+            default => 'danger',
+        };
+    }
+
+    /**
+     * «Banco», or «Banco → Caja» for a transfer; the other way round when it is reversed
+     */
+    private static function account(TreasuryEntryModel $record): string
+    {
+        $to = $record->toAccount;
+
+        if (! $to instanceof TreasuryAccountModel) {
+            return $record->account->name;
+        }
+
+        return $record->effect_cents < 0 ? $record->account->name.' → '.$to->name : $to->name.' → '.$record->account->name;
+    }
+
+    private static function summary(TreasuryEntryModel $record): string
+    {
+        return $record->occurred_on->format('d/m/Y').' · '.$record->concept.' · '.self::amount($record);
+    }
+
+    /**
+     * The year under way, or the last one there is
+     */
+    private static function yearNow(): ?string
+    {
+        $years = app(FiscalYearRepositoryInterface::class);
+
+        return ($years->containing(app(TimezoneServiceInterface::class)->today()) ?? $years->last())?->id;
+    }
+
+    /**
+     * Those of the account the settings keep for payments not yet looked at; none without one
+     *
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    private static function unclassified(Builder $query): Builder
+    {
+        $account = app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId;
+
+        return $account === null ? $query->whereRaw('1 = 0') : $query->where('account_id', $account);
+    }
+
+    private static function text(string $key): string
+    {
+        return TreasuryTexts::text('entries.'.$key);
+    }
+}

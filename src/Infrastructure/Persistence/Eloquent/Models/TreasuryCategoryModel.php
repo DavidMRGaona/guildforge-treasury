@@ -7,6 +7,7 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -49,14 +50,25 @@ final class TreasuryCategoryModel extends Model
     }
 
     /**
+     * @return HasMany<TreasuryEntryModel, $this>
+     */
+    public function entries(): HasMany
+    {
+        return $this->hasMany(TreasuryEntryModel::class, 'category_id');
+    }
+
+    /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
-     * a row read withExists('opening'), and never minds whether the rest of the row makes sense.
+     * a row read withExists(['opening', 'entries']), and never minds whether the rest of the row
+     * makes sense.
      */
     public function mayBeDeleted(): bool
     {
-        $held = $this->hasAttribute('opening_exists') ? (bool) $this->getAttribute('opening_exists') : $this->opening()->exists();
+        $isHeld = $this->hasAttribute('opening_exists') && $this->hasAttribute('entries_exists')
+            ? $this->getAttribute('opening_exists') || $this->getAttribute('entries_exists')
+            : $this->opening()->exists() || $this->entries()->exists();
 
-        return $this->reserved === null && ! $held;
+        return $this->reserved === null && ! $isHeld;
     }
 
     /**

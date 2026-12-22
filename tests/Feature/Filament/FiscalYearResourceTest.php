@@ -35,7 +35,7 @@ use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
- * «Asociación → Tesorería»: the fiscal years and the opening of the first one
+ * «Asociación → Tesorería → Ejercicios»: the fiscal years and the opening of the first one
  */
 final class FiscalYearResourceTest extends ModuleTestCase
 {
@@ -56,11 +56,11 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
     }
 
-    public function test_it_sits_in_the_association_group_in_its_own_slot(): void
+    public function test_it_sits_under_the_ledger(): void
     {
         $this->assertSame(PanelNavigationGroup::Association->getLabel(), FiscalYearResource::getNavigationGroup());
-        $this->assertSame(50, FiscalYearResource::getNavigationSort());
-        $this->assertSame('Tesorería', FiscalYearResource::getNavigationLabel());
+        $this->assertSame('Tesorería', FiscalYearResource::getNavigationParentItem());
+        $this->assertSame('Ejercicios', FiscalYearResource::getNavigationLabel());
     }
 
     public function test_without_a_permission_it_stays_out_of_reach(): void

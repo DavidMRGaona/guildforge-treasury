@@ -6,11 +6,14 @@ namespace Modules\Treasury\Filament\Support;
 
 use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Impersonation\ReadOnlyActions;
+use Closure;
 use Filament\Actions\Action;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
@@ -25,8 +28,18 @@ final class ChangeHistory
 {
     public const string OPENING = 'openingHistory';
 
-    /** Longer texts are cut in the history */
+    public const string ENTRY = 'entryHistory';
+
+    public const string DELETED_ENTRIES = 'deletedEntries';
+
+    /** Deletions shown at once */
+    private const int DELETED_SHOWN = 200;
+
+    /** Longer texts are folded in the history, and told whole when unfolded */
     private const int TEXT_LIMIT = 120;
+
+    /** What a folded text shows before the part that changed */
+    private const int BEFORE_THE_CHANGE = 25;
 
     /**
      * «Historial de la apertura», of every first year there has been: one deleted leaves its trace
@@ -37,23 +50,46 @@ final class ChangeHistory
     }
 
     /**
-     * @param  \Closure(Builder<TreasuryChangeModel>): Builder<TreasuryChangeModel>  $which
+     * «Historial» of an entry, its vouchers included
      */
-    private static function action(string $name, string $label, \Closure $which): Action
+    public static function entry(): Action
+    {
+        return self::action(self::ENTRY, self::text('entry'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', ChangeSubject::Entry->value)
+            ->where('subject_id', (string) $record?->getKey()));
+    }
+
+    /**
+     * «Entradas borradas»: the last ones, with all they said, who deleted them and when
+     */
+    public static function deletedEntries(): Action
+    {
+        return self::action(self::DELETED_ENTRIES, self::text('deleted_entries'), static fn (Builder $query): Builder => $query
+            ->where('subject_type', ChangeSubject::Entry->value)
+            ->where('action', ChangeAction::Deleted->value)
+            ->limit(self::DELETED_SHOWN))
+            ->modalDescription(self::text('deleted_entries_description', ['count' => (string) self::DELETED_SHOWN]));
+    }
+
+    /**
+     * @param  Closure(Builder<TreasuryChangeModel>, Model|null): Builder<TreasuryChangeModel>  $which  given the record it is of, if any
+     */
+    private static function action(string $name, string $label, Closure $which): Action
     {
         return ReadOnlyActions::allow(Action::make($name)
             ->label($label)
             ->icon('heroicon-o-clock')
             ->color('gray')
             ->authorize(static fn (): bool => Gate::allows('viewAny', TreasuryFiscalYearModel::class))
-            ->visible(static fn (): bool => $which(TreasuryChangeModel::query())->exists())
+            // An entry always has one, so its row asks nothing
+            ->visible(static fn (?Model $record): bool => $name === self::ENTRY || $which(TreasuryChangeModel::query(), $record)->exists())
             ->slideOver()
             ->modalHeading($label)
-            ->modalContent(static function () use ($which): View {
+            ->modalContent(static function (?Model $record) use ($which): View {
                 /** @var view-string $view */
                 $view = 'treasury::filament.change-history';
 
-                return view($view, ['entries' => self::entries($which(TreasuryChangeModel::query()))]);
+                return view($view, ['entries' => self::entries($which(TreasuryChangeModel::query(), $record))]);
             })
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(self::text('close')));
@@ -61,7 +97,7 @@ final class ChangeHistory
 
     /**
      * @param  Builder<TreasuryChangeModel>  $changes
-     * @return list<array{title: string, lines: list<string>, by: string}>
+     * @return list<array{title: string, lines: list<array{text: string, whole: array{from: string, to: string}|null}>, by: string}>
      */
     private static function entries(Builder $changes): array
     {
@@ -73,7 +109,7 @@ final class ChangeHistory
             ->orderByDesc('id')
             ->get()
             ->map(static fn (TreasuryChangeModel $change): array => [
-                'title' => self::text('actions.'.$change->subject_type.'.'.$change->action),
+                'title' => self::title($change),
                 'lines' => array_map(self::line(...), $change->changes),
                 'by' => self::text('by', [
                     'who' => TreasuryTexts::person($change->actor),
@@ -83,18 +119,51 @@ final class ChangeHistory
             ->all());
     }
 
+    private static function title(TreasuryChangeModel $change): string
+    {
+        $isReversalDeleted = $change->action === ChangeAction::Deleted->value && in_array('reverses_concept', array_column($change->changes, 'field'), true);
+
+        return self::text('actions.'.$change->subject_type.'.'.($isReversalDeleted ? 'reversal_deleted' : $change->action));
+    }
+
     /**
-     * «Saldo inicial de Banco: 100,00 € → 250,00 €»
+     * «Saldo inicial de Banco: 100,00 € → 250,00 €», with both texts whole beside it when any is cut
      *
      * @param  array{field: string, name: string|null, from: string|null, to: string|null}  $change
+     * @return array{text: string, whole: array{from: string, to: string}|null}
      */
-    private static function line(array $change): string
+    private static function line(array $change): array
     {
-        return self::text('change', [
-            'field' => self::text('fields.'.$change['field'], ['name' => $change['name'] ?? '']),
-            'from' => self::value($change['field'], $change['from']),
-            'to' => self::value($change['field'], $change['to']),
-        ]);
+        $from = self::value($change['field'], $change['from']);
+        $to = self::value($change['field'], $change['to']);
+        $start = self::whereTheyDiffer($from, $to);
+        $excerpts = ['from' => self::excerpt($from, $start), 'to' => self::excerpt($to, $start)];
+        $whole = ['from' => $from, 'to' => $to];
+
+        return [
+            'text' => self::text('change', [
+                'field' => self::text('fields.'.$change['field'], ['name' => $change['name'] ?? '']),
+                ...$excerpts,
+            ]),
+            'whole' => $excerpts === $whole ? null : $whole,
+        ];
+    }
+
+    /**
+     * Where to start telling two texts for the change to be seen: at the beginning, unless they say
+     * the same for so long that it would be cut
+     */
+    private static function whereTheyDiffer(string $from, string $to): int
+    {
+        // Whole characters of the bytes both start with
+        $same = mb_strlen(mb_strcut($from, 0, strspn($from ^ $to, "\0")));
+
+        return $same > self::TEXT_LIMIT - self::BEFORE_THE_CHANGE ? $same - self::BEFORE_THE_CHANGE : 0;
+    }
+
+    private static function excerpt(string $text, int $start): string
+    {
+        return ($start > 0 ? '…' : '').Str::limit(mb_substr($text, $start), self::TEXT_LIMIT, '…');
     }
 
     /**
@@ -107,10 +176,13 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
-            default => Str::limit($value, self::TEXT_LIMIT),
+            'kind' => TreasuryTexts::text('entries.kinds.'.$value),
+            'movement' => TreasuryTexts::text('entries.movements.'.$value),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on' => implode('/', array_reverse(explode('-', $value))),
+            default => $value,
         };
     }
 

@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Domain\Enums;
+
+/**
+ * Why a change to the ledger is refused
+ */
+enum EntryRefusal: string
+{
+    /** Nothing is entered before it happens */
+    case FutureDate = 'future_date';
+
+    /** No fiscal year has that day: it is before the first one, or the year is not open yet */
+    case NoFiscalYear = 'no_fiscal_year';
+
+    /** The year of that day, or the one the entry is in, is closed waiting for approval */
+    case YearClosed = 'year_closed';
+
+    /** The year of that day, or the one the entry is in, is approved: corrected with a reversal */
+    case YearApproved = 'year_approved';
+
+    /** The account does not exist or is switched off */
+    case AccountUnavailable = 'account_unavailable';
+
+    /** The category does not exist, is switched off or is not for this kind of entry */
+    case CategoryUnavailable = 'category_unavailable';
+
+    /** Only an entry of an approved year is reversed: any other is corrected or deleted */
+    case NotApproved = 'not_approved';
+
+    /** A reversal is not reversed: what it undid is entered again */
+    case IsReversal = 'is_reversal';
+
+    /** Reversals of an entry never add up to more than it */
+    case ReversedTooMuch = 'reversed_too_much';
+
+    /** Its reversals undo it whole already */
+    case NothingLeft = 'nothing_left';
+
+    /** A reversal goes to the oldest open fiscal year */
+    case NotInOldestOpenYear = 'not_in_oldest_open_year';
+
+    /** Somebody changed it since it was read: saving would undo what they did */
+    case ChangedMeanwhile = 'changed_meanwhile';
+}

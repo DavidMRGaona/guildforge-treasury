@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Policies;
+
+use App\Infrastructure\Authorization\Policies\AuthorizesWithPermissions;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+
+/**
+ * The ledger is seen with any treasury permission and written with `treasury.manage`, one entry at
+ * a time: there is no bulk deletion. The service checks the state of the fiscal year again on
+ * every write.
+ */
+final class TreasuryEntryPolicy
+{
+    use AuthorizesWithPermissions;
+
+    public function viewAny(UserModel $user): bool
+    {
+        return $this->authorizeAny($user, TreasuryPermissions::ANY);
+    }
+
+    public function view(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return $this->viewAny($user);
+    }
+
+    public function create(UserModel $user): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::MANAGE);
+    }
+
+    public function update(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return $entry->fiscalYear->isOpen() && $this->create($user);
+    }
+
+    public function delete(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return $this->update($user, $entry);
+    }
+
+    /**
+     * «Contraasiento»: for an entry of an approved year, which is neither changed nor deleted
+     */
+    public function reverse(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return $entry->fiscalYear->isApproved() && $entry->reverses_entry_id === null && $this->create($user);
+    }
+
+    /**
+     * They change no figure, so they are written whatever the state of the year
+     */
+    public function changeVouchers(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return $this->create($user);
+    }
+
+    public function deleteAny(UserModel $user): bool
+    {
+        return false;
+    }
+
+    public function forceDelete(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return false;
+    }
+
+    public function restore(UserModel $user, TreasuryEntryModel $entry): bool
+    {
+        return false;
+    }
+}

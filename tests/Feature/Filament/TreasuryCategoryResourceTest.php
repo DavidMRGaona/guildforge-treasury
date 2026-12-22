@@ -27,6 +27,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Modules\Treasury\Tests\Support\ReadsNotices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -39,6 +40,7 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsNotices;
 
     protected ?string $moduleName = 'treasury';
 
@@ -236,10 +238,23 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
             $this->assertDatabaseHas('treasury_categories', ['id' => $sales->id]);
         }
 
-        // The same dialog, by somebody who still manages them
+        // The same dialogs, by somebody who still manages them
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
         Livewire::test(ListTreasuryCategories::class)->mountAction($row)->fillForm(['confirmation' => true])->call('callMountedAction');
         $this->assertDatabaseMissing('treasury_categories', ['id' => $sales->id]);
+        $insurance = $this->named('Seguros');
+        Livewire::test(EditTreasuryCategory::class, ['record' => $insurance->id])->mountAction(DeleteAction::class)->fillForm(['confirmation' => true])->call('callMountedAction');
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $insurance->id]);
+    }
+
+    public function test_only_what_the_history_may_tell_asks_for_no_names_of_people(): void
+    {
+        $hint = 'No escribas nombres de personas: el historial los guarda.';
+
+        Livewire::test(CreateTreasuryCategory::class)
+            ->assertDontSee($hint)
+            ->fillForm(['type' => 'equity'])
+            ->assertSee($hint);
     }
 
     public function test_one_row_that_makes_no_sense_does_not_take_the_list_down(): void
@@ -249,6 +264,23 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         TreasuryCategoryModel::query()->whereKey($sales->id)->update(['type' => 'expense', 'model_line' => null]);
 
         Livewire::test(ListTreasuryCategories::class)->searchTable('Ventas')->assertCanSeeTableRecords([$sales->refresh()]);
+
+        // And one of a kind of equity there is not
+        TreasuryCategoryModel::query()->whereKey($sales->id)->update(['type' => 'equity', 'equity_kind' => 'shares']);
+        Livewire::test(ListTreasuryCategories::class)->searchTable('Ventas')->assertCanSeeTableRecords([$sales->refresh()]);
+    }
+
+    public function test_one_with_entries_is_not_offered_to_be_deleted(): void
+    {
+        $this->firstYear('2026-01-01', $this->opening([$this->anAccount()->id => 100_000]));
+        $rent = $this->named('Alquiler del local');
+        $row = TestAction::make(DeleteAction::class)->table($rent);
+        Livewire::test(ListTreasuryCategories::class)->searchTable($rent->name)->assertActionVisible($row);
+
+        $this->anEntry(on: '2026-02-01', categoryId: $rent->id);
+
+        Livewire::test(ListTreasuryCategories::class)->searchTable($rent->name)->assertActionHidden($row);
+        Livewire::test(EditTreasuryCategory::class, ['record' => $rent->id])->assertActionHidden(DeleteAction::class);
     }
 
     public function test_one_deleted_while_its_change_waits_is_told(): void
@@ -260,6 +292,26 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         }));
 
         $page->call('save')->assertNotified('La partida ya no existe: alguien la ha borrado.');
+    }
+
+    public function test_whoever_deletes_one_from_its_page_is_not_told_that_somebody_did(): void
+    {
+        $record = $this->named('Ventas');
+
+        Livewire::test(EditTreasuryCategory::class, ['record' => $record->id])
+            ->callAction(DeleteAction::class, ['confirmation' => true])
+            ->assertRedirect(TreasuryCategoryResource::getUrl());
+        $this->assertSame([__('filament-actions::delete.single.notifications.deleted.title')], $this->notices());
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $record->id]);
+    }
+
+    public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_list(): void
+    {
+        $record = $this->named('Ventas');
+        $page = Livewire::test(EditTreasuryCategory::class, ['record' => $record->id])->fillForm(['name' => 'Otro']);
+        TreasuryCategoryModel::query()->whereKey($record->id)->delete();
+
+        $page->call('save')->assertRedirect(TreasuryCategoryResource::getUrl())->assertNotified('La partida ya no existe: alguien la ha borrado.');
     }
 
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void

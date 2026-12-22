@@ -36,29 +36,32 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
- * «Asociación → Tesorería»: the fiscal years, and the opening of the first one. Seen with any
+ * «Asociación → Tesorería → Ejercicios»: the fiscal years, and the opening of the first one. Seen with any
  * treasury permission, opened, corrected and deleted with `treasury.manage`
  * (TreasuryFiscalYearPolicy), always through FiscalYearServiceInterface and
- * OpeningServiceInterface. It holds the module's main entry until the ledger takes it.
+ * OpeningServiceInterface.
  */
 final class FiscalYearResource extends BaseResource
 {
-    /** The module's slot in «Asociación» (core, docs/modules/README.md → Navigation groups) */
-    public const int NAVIGATION_SLOT = 50;
-
     protected static ?string $model = TreasuryFiscalYearModel::class;
 
     protected static ?string $recordTitleAttribute = 'label';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
 
-    protected static ?int $navigationSort = self::NAVIGATION_SLOT;
+    /** Among the entries under «Tesorería» */
+    protected static ?int $navigationSort = 60;
 
     protected static ?string $slug = 'ejercicios-de-tesoreria';
 
     public static function getNavigationGroup(): string
     {
         return PanelNavigationGroup::Association->getLabel();
+    }
+
+    public static function getNavigationParentItem(): string
+    {
+        return TreasuryEntryResource::getNavigationLabel();
     }
 
     public static function getNavigationLabel(): string

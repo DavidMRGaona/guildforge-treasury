@@ -31,6 +31,17 @@ final readonly class EloquentCategoryRepository implements CategoryRepositoryInt
         return $this->toEntity(TreasuryCategoryModel::query()->where('reserved', $reserved->value)->first());
     }
 
+    public function names(): array
+    {
+        $names = [];
+
+        foreach (TreasuryCategoryModel::query()->get(['id', 'name']) as $category) {
+            $names[$category->id] = $category->name;
+        }
+
+        return $names;
+    }
+
     public function save(Category $category): void
     {
         $model = TreasuryCategoryModel::query()->find($category->id) ?? (new TreasuryCategoryModel)->forceFill(['id' => $category->id]);

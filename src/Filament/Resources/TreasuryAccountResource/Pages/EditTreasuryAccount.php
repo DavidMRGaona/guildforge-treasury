@@ -14,10 +14,12 @@ use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\SavesAccount;
+use Modules\Treasury\Filament\Support\TellsWhenGone;
 
 final class EditTreasuryAccount extends EditRecord
 {
     use SavesAccount;
+    use TellsWhenGone;
 
     protected static string $resource = TreasuryAccountResource::class;
 
@@ -63,5 +65,10 @@ final class EditTreasuryAccount extends EditRecord
         $this->read = $saved->fingerprint();
 
         return $record->refresh();
+    }
+
+    protected function goneText(): string
+    {
+        return 'accounts.gone';
     }
 }

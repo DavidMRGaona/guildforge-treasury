@@ -17,6 +17,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -130,11 +131,16 @@ final class TreasuryAccountResource extends BaseResource
                     ->color('gray')
                     ->formatStateUsing(static fn (mixed $state): string => is_string($state) ? self::text('types.'.$state) : ''),
 
+                TextColumn::make('balance')
+                    ->label(self::text('fields.balance'))
+                    ->state(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): string => TreasuryTexts::money($livewire->balanceOf($record->id)))
+                    ->alignment(Alignment::End),
+
                 TextColumn::make('iban')
                     ->label(self::text('fields.iban'))
                     ->state(static fn (TreasuryAccountModel $record): ?string => $record->iban !== null && Iban::isValid($record->iban) ? Iban::fromString($record->iban)->masked() : null)
                     ->placeholder('—')
-                    ->visibleFrom('sm'),
+                    ->visibleFrom('md'),
 
                 IconColumn::make('is_active')
                     ->label(self::text('fields.is_active'))

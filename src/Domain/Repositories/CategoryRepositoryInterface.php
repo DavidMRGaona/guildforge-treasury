@@ -22,6 +22,13 @@ interface CategoryRepositoryInterface
      */
     public function reserved(ReservedCategory $reserved): ?Category;
 
+    /**
+     * What each one is called, by id
+     *
+     * @return array<string, string>
+     */
+    public function names(): array;
+
     public function save(Category $category): void;
 
     public function delete(string $id): void;

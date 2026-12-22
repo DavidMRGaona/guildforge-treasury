@@ -22,8 +22,11 @@ use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\CreateTrea
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\EditTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Modules\Treasury\Tests\Support\ReadsNotices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -36,6 +39,7 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsNotices;
 
     private const string IBAN = 'ES9121000418450200051332';
 
@@ -197,6 +201,37 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
             ->fillForm(['name' => 'Dos'])->call('save')->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'name' => 'Dos', 'sort' => 7]);
+    }
+
+    public function test_one_deleted_while_its_change_waits_is_told(): void
+    {
+        $account = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $account->id])->fillForm(['name' => 'Otro']);
+        $this->app->instance(TreasuryWriteLock::class, new MeanwhileWriteLock(static function () use ($account): void {
+            TreasuryAccountModel::query()->whereKey($account->id)->delete();
+        }));
+
+        $page->call('save')->assertNotified('La cuenta ya no existe: alguien la ha borrado.');
+    }
+
+    public function test_whoever_deletes_one_from_its_page_is_not_told_that_somebody_did(): void
+    {
+        $record = $this->anAccount();
+
+        Livewire::test(EditTreasuryAccount::class, ['record' => $record->id])
+            ->callAction(DeleteAction::class, ['confirmation' => true])
+            ->assertRedirect(TreasuryAccountResource::getUrl());
+        $this->assertSame([__('filament-actions::delete.single.notifications.deleted.title')], $this->notices());
+        $this->assertDatabaseMissing('treasury_accounts', ['id' => $record->id]);
+    }
+
+    public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_list(): void
+    {
+        $record = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $record->id])->fillForm(['name' => 'Otro']);
+        TreasuryAccountModel::query()->whereKey($record->id)->delete();
+
+        $page->call('save')->assertRedirect(TreasuryAccountResource::getUrl())->assertNotified('La cuenta ya no existe: alguien la ha borrado.');
     }
 
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void
