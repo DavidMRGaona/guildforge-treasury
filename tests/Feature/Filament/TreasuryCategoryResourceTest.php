@@ -27,6 +27,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Modules\Treasury\Tests\Support\ReadsNotices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -39,6 +40,7 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsNotices;
 
     protected ?string $moduleName = 'treasury';
 
@@ -290,6 +292,17 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         }));
 
         $page->call('save')->assertNotified('La partida ya no existe: alguien la ha borrado.');
+    }
+
+    public function test_whoever_deletes_one_from_its_page_is_not_told_that_somebody_did(): void
+    {
+        $record = $this->named('Ventas');
+
+        Livewire::test(EditTreasuryCategory::class, ['record' => $record->id])
+            ->callAction(DeleteAction::class, ['confirmation' => true])
+            ->assertRedirect(TreasuryCategoryResource::getUrl());
+        $this->assertSame([__('filament-actions::delete.single.notifications.deleted.title')], $this->notices());
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $record->id]);
     }
 
     public function test_one_deleted_while_its_page_was_open_is_told_and_leads_to_the_list(): void

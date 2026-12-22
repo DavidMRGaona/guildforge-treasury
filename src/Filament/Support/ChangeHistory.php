@@ -127,7 +127,7 @@ final class ChangeHistory
     }
 
     /**
-     * «Saldo inicial de Banco: 100,00 € → 250,00 €», with both texts whole beside it when any is long
+     * «Saldo inicial de Banco: 100,00 € → 250,00 €», with both texts whole beside it when any is cut
      *
      * @param  array{field: string, name: string|null, from: string|null, to: string|null}  $change
      * @return array{text: string, whole: array{from: string, to: string}|null}
@@ -137,14 +137,15 @@ final class ChangeHistory
         $from = self::value($change['field'], $change['from']);
         $to = self::value($change['field'], $change['to']);
         $start = self::whereTheyDiffer($from, $to);
+        $excerpts = ['from' => self::excerpt($from, $start), 'to' => self::excerpt($to, $start)];
+        $whole = ['from' => $from, 'to' => $to];
 
         return [
             'text' => self::text('change', [
                 'field' => self::text('fields.'.$change['field'], ['name' => $change['name'] ?? '']),
-                'from' => self::excerpt($from, $start),
-                'to' => self::excerpt($to, $start),
+                ...$excerpts,
             ]),
-            'whole' => max(mb_strlen($from), mb_strlen($to)) > self::TEXT_LIMIT ? ['from' => $from, 'to' => $to] : null,
+            'whole' => $excerpts === $whole ? null : $whole,
         ];
     }
 

@@ -50,6 +50,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Modules\Treasury\Tests\Support\ReadsNotices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -62,6 +63,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsNotices;
 
     protected ?string $moduleName = 'treasury';
 
@@ -359,6 +361,43 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
             ->assertMountedActionModalSee(['Antes', 'Después', $notes.'Principio.', $notes.'Desenlace.', $url])
             // Folded, it tells where they start to differ
             ->assertMountedActionModalSee('Notas: …rga. Una nota muy larga. Principio. → …rga. Una nota muy larga. Desenlace.');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function barelyCut(): array
+    {
+        return [
+            // Short enough to be told whole, had both not started the same for so long
+            'cut at the start' => [str_repeat('Material de la sala. ', 5)],
+            // Few characters, and wider than they are many
+            'cut at the end' => [str_repeat('🎲', 70)],
+        ];
+    }
+
+    #[DataProvider('barelyCut')]
+    public function test_whatever_the_history_cuts_can_be_read_whole(string $start): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01', concept: $start.'Uno');
+        $this->editEntry($entry->id, $this->entryData(on: '2026-02-01', concept: $start.'Dos'));
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->mountAction(ChangeHistory::ENTRY)
+            ->assertMountedActionModalSee(['Antes', $start.'Uno', 'Después', $start.'Dos']);
+    }
+
+    public function test_whoever_deletes_one_is_not_told_that_somebody_did(): void
+    {
+        foreach ([ViewTreasuryEntry::class, EditTreasuryEntry::class] as $page) {
+            $entry = $this->anEntry(on: '2026-02-01');
+
+            Livewire::test($page, ['record' => $entry->id])
+                ->callAction(DeleteAction::class, ['confirmation' => true])
+                ->assertRedirect(TreasuryEntryResource::getUrl());
+            $this->assertSame([__('filament-actions::delete.single.notifications.deleted.title')], $this->notices());
+            $this->assertDatabaseMissing('treasury_entries', ['id' => $entry->id]);
+        }
     }
 
     public function test_a_deleted_reversal_reads_as_what_it_was(): void
@@ -659,6 +698,8 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
     public function test_a_read_only_impersonation_reads_the_history_and_changes_nothing(): void
     {
+        $approved = $this->anEntry(on: '2025-02-01');
+        $this->approved($this->year);
         $entry = $this->model($this->anEntry(on: '2026-02-01'));
         $actor = $this->userWith(TreasuryPermissions::MANAGE);
         $actor->forceFill(['name' => 'Marta Ejemplo', 'display_name' => 'Marta'])->save();
@@ -670,8 +711,10 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1'])->call('save')->assertNotified($refused);
         Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->callAction(EntryActions::VOUCHERS, ['vouchers' => [['url' => 'https://example.com']]])->assertNotified($refused);
         Livewire::test(ListTreasuryEntries::class)->callAction(TestAction::make(DeleteAction::class)->table($entry), ['confirmation' => true])->assertNotified($refused);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $approved->id])->callAction(EntryActions::REVERSE, ['notes' => 'De más'])->assertNotified($refused);
         Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(ChangeHistory::ENTRY)->assertMountedActionModalSee('Entrada apuntada');
 
+        $this->assertDatabaseCount('treasury_entries', 2);
         $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 1_000]);
         $this->assertDatabaseCount('treasury_vouchers', 0);
     }
