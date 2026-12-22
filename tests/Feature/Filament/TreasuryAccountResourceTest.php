@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
-use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
@@ -130,7 +132,7 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
     public function test_one_the_settings_use_is_not_switched_off(): void
     {
         $bank = $this->anAccount();
-        app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['card' => $bank->id], null));
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['card' => $bank->id], null));
 
         Livewire::test(EditTreasuryAccount::class, ['record' => $bank->id])
             ->fillForm(['is_active' => false])
@@ -155,6 +157,41 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
         Livewire::test(ListTreasuryAccounts::class)
             ->callAction(TestAction::make(DeleteAction::class)->table($this->model($cash)), ['confirmation' => true]);
         $this->assertSame(['Banco'], TreasuryAccountModel::query()->pluck('name')->all());
+    }
+
+    public function test_only_whoever_manages_them_changes_their_order(): void
+    {
+        $first = $this->anAccount('Banco');
+        $second = $this->anAccount('Caja', AccountType::Cash);
+        $order = static fn (): array => TreasuryAccountModel::query()->orderBy('sort')->pluck('name')->all();
+
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY, TreasuryPermissions::CLOSE));
+        Livewire::test(ListTreasuryAccounts::class)->call('reorderTable', [$second->id, $first->id]);
+        $this->assertSame(['Banco', 'Caja'], $order());
+
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
+        Livewire::test(ListTreasuryAccounts::class)->call('reorderTable', [$second->id, $first->id]);
+        $this->assertSame(['Caja', 'Banco'], $order());
+    }
+
+    public function test_a_read_only_impersonation_changes_nothing(): void
+    {
+        $first = $this->anAccount('Banco');
+        $second = $this->anAccount('Caja', AccountType::Cash);
+        $actor = $this->userWith(TreasuryPermissions::MANAGE);
+        $actor->forceFill(['name' => 'Marta Ejemplo', 'display_name' => 'Marta'])->save();
+        $this->actingAs($actor);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $actor, ImpersonationMode::ReadOnly, 'log-id');
+        $refused = __('filament.impersonation_read_only.refused', ['name' => 'Marta']);
+
+        Livewire::test(CreateTreasuryAccount::class)->fillForm(['name' => 'Otra'])->call('create')->assertNotified($refused);
+        Livewire::test(EditTreasuryAccount::class, ['record' => $first->id])->fillForm(['name' => 'Otra'])->call('save')->assertNotified($refused);
+        Livewire::test(ListTreasuryAccounts::class)->call('reorderTable', [$second->id, $first->id])->assertNotified($refused);
+        Livewire::test(ListTreasuryAccounts::class)
+            ->callAction(TestAction::make(DeleteAction::class)->table($this->model($first)), ['confirmation' => true])
+            ->assertNotified($refused);
+
+        $this->assertSame(['Banco', 'Caja'], TreasuryAccountModel::query()->orderBy('sort')->pluck('name')->all());
     }
 
     private function model(Account $account): TreasuryAccountModel

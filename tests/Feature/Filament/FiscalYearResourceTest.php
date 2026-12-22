@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
@@ -125,7 +128,9 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $this->assertSame(107_100, $opening->socialFund()->cents);
         $this->assertSame(auth()->id(), TreasuryFiscalYearModel::query()->sole()->opened_by);
         // The others follow it: there is no second form
-        Livewire::test(OpenFirstFiscalYear::class)->assertForbidden();
+        Livewire::test(OpenFirstFiscalYear::class)
+            ->assertNotified('Ya hay un primer ejercicio abierto.')
+            ->assertRedirect(FiscalYearResource::getUrl());
     }
 
     public function test_what_is_not_valid_is_said_beside_its_field(): void
@@ -213,8 +218,7 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $page = Livewire::test(EditOpening::class, ['record' => $year->id])->fillForm(['balances' => [$bank->id => '5']]);
         $this->closed($year);
 
-        // Whether the page or the service refuses it, nothing changes
-        $page->call('save');
+        $page->call('save')->assertNotified('El ejercicio ya no está abierto.');
 
         $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
     }
@@ -261,6 +265,75 @@ final class FiscalYearResourceTest extends ModuleTestCase
             ->callAction(DeleteAction::class, ['confirmation' => true])
             ->assertRedirect(FiscalYearResource::getUrl());
         $this->assertDatabaseCount('treasury_fiscal_years', 0);
+    }
+
+    public function test_a_page_left_open_undoes_nothing_somebody_else_corrected_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 100]));
+        $page = Livewire::test(EditOpening::class, ['record' => $year->id])->fillForm(['balances' => [$bank->id => '5']]);
+        $this->correct($this->opening([$bank->id => 200], [$this->equity(EquityKind::Loan, 'Préstamo', 50)]));
+
+        $page->call('save')->assertNotified('Alguien ha cambiado la apertura mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.');
+
+        $opening = app(OpeningServiceInterface::class)->current();
+        $this->assertSame(200, $opening?->balanceOf($bank->id)->cents);
+        $this->assertCount(1, $opening->equity);
+    }
+
+    public function test_whoever_fills_the_form_while_the_first_year_is_opened_is_told(): void
+    {
+        $bank = $this->anAccount();
+        $page = Livewire::test(OpenFirstFiscalYear::class)->fillForm(['balances' => [$bank->id => '5']]);
+        $this->firstYear(opening: $this->opening([$bank->id => 100]));
+
+        $page->call('create')->assertNotified('Ya hay un primer ejercicio abierto.');
+
+        $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
+    }
+
+    public function test_the_panel_search_leads_to_the_year_and_not_to_its_form(): void
+    {
+        $year = $this->model($this->firstYear());
+
+        $this->assertTrue(FiscalYearResource::canEdit($year));
+        $this->assertSame(FiscalYearResource::getUrl('view', ['record' => $year]), FiscalYearResource::getGlobalSearchResultUrl($year));
+        $this->actingAs($this->userWith());
+        $this->assertNull(FiscalYearResource::getGlobalSearchResultUrl($year));
+    }
+
+    public function test_a_year_no_longer_open_shows_only_the_accounts_it_opened_with(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 100]));
+        $this->anAccount('Añadida después');
+
+        Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertSee('Añadida después');
+        $this->closed($year);
+        Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertSee('Banco')->assertDontSee('Añadida después');
+    }
+
+    public function test_a_read_only_impersonation_changes_nothing(): void
+    {
+        $bank = $this->anAccount();
+        $actor = $this->userWith(TreasuryPermissions::MANAGE);
+        $actor->forceFill(['name' => 'Marta Ejemplo', 'display_name' => 'Marta'])->save();
+        $this->actingAs($actor);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $actor, ImpersonationMode::ReadOnly, 'log-id');
+        $refused = __('filament.impersonation_read_only.refused', ['name' => 'Marta']);
+
+        Livewire::test(OpenFirstFiscalYear::class)->fillForm(['balances' => [$bank->id => '5']])->call('create')->assertNotified($refused);
+        $this->assertDatabaseCount('treasury_fiscal_years', 0);
+
+        $year = $this->model($this->firstYear(opening: $this->opening([$bank->id => 100])));
+        Livewire::test(EditOpening::class, ['record' => $year->id])->fillForm(['balances' => [$bank->id => '5']])->call('save')->assertNotified($refused);
+        Livewire::test(ListFiscalYears::class)->callAction(FiscalYearActions::OPEN_NEXT)->assertNotified($refused);
+        Livewire::test(ListFiscalYears::class)
+            ->callAction(TestAction::make(DeleteAction::class)->table($year), ['confirmation' => true])
+            ->assertNotified($refused);
+
+        $this->assertDatabaseCount('treasury_fiscal_years', 1);
+        $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
     }
 
     private function model(FiscalYear $year): TreasuryFiscalYearModel

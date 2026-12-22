@@ -62,6 +62,11 @@ final readonly class TreasurySettings
         ];
     }
 
+    public function equals(self $other): bool
+    {
+        return $this->toStored() === $other->toStored();
+    }
+
     public function accountFor(PaymentMethod $method): ?string
     {
         return $this->paymentAccounts[$method->value];

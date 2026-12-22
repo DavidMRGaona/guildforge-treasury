@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The fiscal years, one after another. `position` numbers them from 1 and, with the unique start,
  * keeps two people from opening the same one. `unapproved` is true while a closed year waits for
- * the general assembly and null otherwise: its unique index keeps one such year at most, in both
- * databases, whatever writes to the table.
+ * the general assembly and null otherwise, so its unique index keeps one such year at most, in both
+ * databases. The model fills it in whenever it is saved (TreasuryFiscalYearModel): a status written
+ * around the model has to write the mark too.
  */
 return new class extends Migration
 {

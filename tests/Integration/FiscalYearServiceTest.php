@@ -6,6 +6,8 @@ namespace Modules\Treasury\Tests\Integration;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -122,14 +124,14 @@ final class FiscalYearServiceTest extends ModuleTestCase
         $second = $this->years()->openNext(null);
 
         $this->assertSame(FiscalYearRefusal::NotLast, $this->years()->deletionRefusal($first->id));
-        $this->assertRefused(FiscalYearRefusal::NotLast, fn () => $this->years()->delete($first->id));
-        $this->years()->delete($second->id);
+        $this->assertRefused(FiscalYearRefusal::NotLast, fn () => $this->years()->delete($first->id, null));
+        $this->years()->delete($second->id, null);
         $this->assertSame(['2025'], TreasuryFiscalYearModel::query()->pluck('label')->all());
 
         $this->closed($first);
-        $this->assertRefused(FiscalYearRefusal::NotOpen, fn () => $this->years()->delete($first->id));
+        $this->assertRefused(FiscalYearRefusal::NotOpen, fn () => $this->years()->delete($first->id, null));
         $this->years()->approve($first->id);
-        $this->assertRefused(FiscalYearRefusal::Approved, fn () => $this->years()->delete($first->id));
+        $this->assertRefused(FiscalYearRefusal::Approved, fn () => $this->years()->delete($first->id, null));
     }
 
     public function test_the_first_year_goes_with_all_it_opened_with_and_may_be_opened_again(): void
@@ -142,7 +144,7 @@ final class FiscalYearServiceTest extends ModuleTestCase
         );
         $year = $this->firstYear('2025-01-01', $opening);
 
-        $this->years()->delete($year->id);
+        $this->years()->delete($year->id, null);
 
         foreach (['treasury_fiscal_years', 'treasury_opening_balances', 'treasury_opening_equity', 'treasury_categories', 'treasury_pendings'] as $table) {
             $this->assertDatabaseCount($table, 0);
@@ -150,6 +152,51 @@ final class FiscalYearServiceTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_accounts', 1);
         $this->assertNotSame([], app(OpeningServiceInterface::class)->startChoices());
         $this->assertSame('2026', $this->firstYear('2026-01-01', $opening)->label);
+    }
+
+    public function test_a_year_deleted_leaves_who_did_it_in_the_log_and_nothing_else(): void
+    {
+        $actor = UserModel::factory()->create();
+        $year = $this->firstYear('2025-01-01');
+        $log = Log::spy();
+
+        $this->years()->delete($year->id, $actor->id);
+
+        $log->shouldHaveReceived('info')->once()->with('Treasury fiscal year deleted', ['actor_id' => $actor->id, 'fiscal_year_id' => $year->id]);
+    }
+
+    public function test_a_refused_deletion_leaves_nothing_in_the_log(): void
+    {
+        $first = $this->firstYear('2025-01-01');
+        $this->years()->openNext(null);
+        $log = Log::spy();
+
+        $this->assertRefused(FiscalYearRefusal::NotLast, fn () => $this->years()->delete($first->id, null));
+
+        $log->shouldNotHaveReceived('info');
+    }
+
+    public function test_the_tables_themselves_keep_a_year_with_an_opening(): void
+    {
+        $bank = $this->anAccount();
+        $openings = [
+            'balances' => $this->opening([$bank->id => 100]),
+            'equity' => $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)]),
+            'pendings' => $this->opening([$bank->id => 0], [], [$this->pending(PendingDirection::Payable, 'Luz', 5)]),
+        ];
+
+        foreach ($openings as $what => $opening) {
+            $year = $this->firstYear('2025-01-01', $opening);
+
+            try {
+                DB::transaction(static fn () => TreasuryFiscalYearModel::query()->whereKey($year->id)->delete());
+                $this->fail($what.' should keep it');
+            } catch (QueryException $e) {
+                $this->assertStringStartsWith('23', (string) $e->getCode(), $what);
+            }
+
+            $this->years()->delete($year->id, null);
+        }
     }
 
     public function test_a_year_that_does_not_exist_is_not_found(): void

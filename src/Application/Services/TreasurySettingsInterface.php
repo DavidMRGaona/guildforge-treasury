@@ -20,7 +20,11 @@ interface TreasurySettingsInterface
     public function canChangeStartMonth(): bool;
 
     /**
+     * Saves them all, so it is refused when they are not the ones that were read any more
+     *
+     * @param  TreasurySettings  $read  the settings the change was made on
+     *
      * @throws SettingsRefusedException
      */
-    public function save(TreasurySettings $settings): void;
+    public function save(TreasurySettings $settings, TreasurySettings $read): void;
 }

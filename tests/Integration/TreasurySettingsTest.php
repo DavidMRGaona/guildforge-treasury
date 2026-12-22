@@ -46,7 +46,7 @@ final class TreasurySettingsTest extends ModuleTestCase
         $bank = $this->anAccount();
         $doubts = $this->anAccount('Pendiente de clasificar', AccountType::Cash);
 
-        $this->settings()->save(new TreasurySettings(StartMonth::of(9), ['transfer' => $bank->id, 'card' => $bank->id], $doubts->id));
+        $this->saveSettings(new TreasurySettings(StartMonth::of(9), ['transfer' => $bank->id, 'card' => $bank->id], $doubts->id));
 
         $current = $this->settings()->current();
         $this->assertSame(9, $current->startMonth->value);
@@ -67,11 +67,11 @@ final class TreasurySettingsTest extends ModuleTestCase
         $this->assertFalse($this->settings()->canChangeStartMonth());
         $this->assertRefused(SettingsRefusal::StartMonthFixed, new TreasurySettings(StartMonth::of(9), [], null));
         // The rest may still change
-        $this->settings()->save(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
         $this->assertSame($bank->id, $this->settings()->current()->accountFor(PaymentMethod::Transfer));
 
-        app(FiscalYearServiceInterface::class)->delete($year->id);
-        $this->settings()->save(new TreasurySettings(StartMonth::of(9), [], null));
+        app(FiscalYearServiceInterface::class)->delete($year->id, null);
+        $this->saveSettings(new TreasurySettings(StartMonth::of(9), [], null));
         $this->assertSame(9, $this->settings()->current()->startMonth->value);
     }
 
@@ -90,6 +90,23 @@ final class TreasurySettingsTest extends ModuleTestCase
         $this->assertRefused(SettingsRefusal::UnclassifiedAccountShared, new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], $bank->id));
     }
 
+    public function test_settings_that_read_older_ones_undo_nothing(): void
+    {
+        $bank = $this->anAccount();
+        $read = $this->settings()->current();
+        $this->saveSettings(new TreasurySettings(StartMonth::of(9), ['transfer' => $bank->id], null));
+
+        try {
+            $this->settings()->save(new TreasurySettings(StartMonth::of(1), ['card' => $bank->id], null), $read);
+            $this->fail('It should be refused');
+        } catch (SettingsRefusedException $refused) {
+            $this->assertSame(SettingsRefusal::ChangedMeanwhile, $refused->reason);
+        }
+
+        $current = $this->settings()->current();
+        $this->assertSame([9, $bank->id, null], [$current->startMonth->value, $current->accountFor(PaymentMethod::Transfer), $current->accountFor(PaymentMethod::Card)]);
+    }
+
     private function settings(): TreasurySettingsInterface
     {
         return app(TreasurySettingsInterface::class);
@@ -100,7 +117,7 @@ final class TreasurySettingsTest extends ModuleTestCase
         $before = $this->settings()->current();
 
         try {
-            $this->settings()->save($settings);
+            $this->saveSettings($settings);
             $this->fail('It should be refused');
         } catch (SettingsRefusedException $refused) {
             $this->assertSame($reason, $refused->reason);

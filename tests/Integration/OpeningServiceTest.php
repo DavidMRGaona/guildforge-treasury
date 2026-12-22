@@ -9,7 +9,6 @@ use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
-use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EquityKind;
@@ -71,7 +70,7 @@ final class OpeningServiceTest extends ModuleTestCase
     public function test_the_first_year_starts_on_the_month_of_the_settings(): void
     {
         $bank = $this->anAccount();
-        app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(9), [], null));
+        $this->saveSettings(new TreasurySettings(StartMonth::of(9), [], null));
 
         $this->assertSame('2025-09-01', $this->openings()->yearUnderWay()->format('Y-m-d'));
         $choices = array_map(static fn (DateTimeImmutable $day): string => $day->format('Y-m-d'), $this->openings()->startChoices());
@@ -146,11 +145,11 @@ final class OpeningServiceTest extends ModuleTestCase
         $light = $before->pendings[0]->id;
 
         // Names swapped, one gone, one new, and a pending changed
-        $this->openings()->change($this->opening(
+        $this->correct($this->opening(
             [$bank->id => 200],
             [$this->equity(EquityKind::Loan, 'Dos', 11, $one), $this->equity(EquityKind::ThirdParty, 'Uno', 20, $two), $this->equity(EquityKind::Deposit, 'Cuatro', 40)],
             [$this->pending(PendingDirection::Receivable, 'Luz devuelta', 7, $light)],
-        ), null);
+        ));
 
         $after = $this->current();
         $this->assertSame(200, $after->balanceOf($bank->id)->cents);
@@ -184,11 +183,11 @@ final class OpeningServiceTest extends ModuleTestCase
         $opening = $this->current();
         [$category, $pending] = [$opening->equity[0]->categoryId, $opening->pendings[0]->id];
 
-        $this->openings()->change($this->opening(
+        $this->correct($this->opening(
             [$bank->id => 0],
             [$this->equity(EquityKind::Loan, 'Uno', 1, $category), $this->equity(EquityKind::Loan, 'Dos', 2, $category)],
             [$this->pending(PendingDirection::Payable, 'Luz', 1, $pending), $this->pending(PendingDirection::Payable, 'Agua', 2, $pending)],
-        ), null);
+        ));
 
         $this->assertCount(2, $this->current()->equity);
         $this->assertCount(2, $this->current()->pendings);
@@ -203,20 +202,44 @@ final class OpeningServiceTest extends ModuleTestCase
 
         $this->assertSame([$bank->id, $cash->id], array_map(static fn (Account $account): string => $account->id, $this->openings()->accounts()));
         $this->assertChangeRefused(OpeningRefusal::BalanceMissing, $this->opening([$bank->id => 100]));
-        $this->openings()->change($this->opening([$bank->id => 100, $cash->id => 60]), null);
+        $this->correct($this->opening([$bank->id => 100, $cash->id => 60]));
         $this->assertSame(160, $this->current()->socialFund()->cents);
     }
 
     public function test_it_changes_only_while_the_first_year_is_open(): void
     {
         $bank = $this->anAccount();
-        $this->assertYearRefused(FiscalYearRefusal::NotStarted, fn () => $this->openings()->change($this->opening([$bank->id => 1]), null));
+        $this->assertYearRefused(FiscalYearRefusal::NotStarted, fn () => $this->correct($this->opening([$bank->id => 1])));
         $this->assertNull($this->openings()->current());
 
         $this->closed($this->firstYear(opening: $this->opening([$bank->id => 1])));
 
-        $this->assertYearRefused(FiscalYearRefusal::NotOpen, fn () => $this->openings()->change($this->opening([$bank->id => 2]), null));
+        $this->assertYearRefused(FiscalYearRefusal::NotOpen, fn () => $this->correct($this->opening([$bank->id => 2])));
         $this->assertSame(1, $this->current()->balanceOf($bank->id)->cents);
+    }
+
+    public function test_a_correction_that_read_an_older_opening_undoes_nothing(): void
+    {
+        $bank = $this->anAccount();
+        $this->firstYear(opening: $this->opening([$bank->id => 100]));
+        $read = $this->current()->fingerprint();
+        $this->correct($this->opening([$bank->id => 200], [$this->equity(EquityKind::Loan, 'Préstamo', 50)]));
+
+        $this->assertRefusedBecause(OpeningRefusal::ChangedMeanwhile, fn () => $this->openings()->change($this->opening([$bank->id => 300]), $read, null));
+
+        $this->assertSame(200, $this->current()->balanceOf($bank->id)->cents);
+        $this->assertCount(1, $this->current()->equity);
+    }
+
+    public function test_the_year_under_way_is_the_display_zone_s(): void
+    {
+        $this->useUtcStorage();
+        // 23:30 UTC on New Year's Eve is already 2027 in Madrid
+        $this->travelTo('2026-12-31 23:30:00');
+
+        $this->assertSame('2027-01-01', $this->openings()->yearUnderWay()->format('Y-m-d'));
+        $choices = $this->openings()->startChoices();
+        $this->assertSame('2028-01-01', $choices[count($choices) - 1]->format('Y-m-d'));
     }
 
     private function openings(): OpeningServiceInterface
@@ -239,7 +262,7 @@ final class OpeningServiceTest extends ModuleTestCase
 
     private function assertChangeRefused(OpeningRefusal $reason, Opening $opening): void
     {
-        $this->assertRefusedBecause($reason, fn () => $this->openings()->change($opening, null));
+        $this->assertRefusedBecause($reason, fn () => $this->correct($opening));
     }
 
     private function assertRefusedBecause(OpeningRefusal $reason, callable $write): void

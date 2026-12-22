@@ -16,6 +16,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\PaymentMethod;
@@ -50,6 +51,14 @@ final class TreasurySettingsPage extends Page implements HasForms
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /**
+     * The settings the form was filled with: the service refuses to save over others
+     *
+     * @var array<string, mixed>
+     */
+    #[Locked]
+    public array $read = [];
+
     public static function getNavigationLabel(): string
     {
         return self::text('navigation');
@@ -67,7 +76,7 @@ final class TreasurySettingsPage extends Page implements HasForms
 
     public function mount(TreasurySettingsInterface $settings): void
     {
-        $this->form->fill($settings->current()->toStored());
+        $this->load($settings->current());
     }
 
     public function form(Schema $schema): Schema
@@ -85,6 +94,8 @@ final class TreasurySettingsPage extends Page implements HasForms
                             ->options($this->months())
                             ->selectablePlaceholder(false)
                             ->disabled($fixed)
+                            // Even so: a month chosen just before somebody opened a year is refused, not ignored
+                            ->dehydrated()
                             ->required(),
                     ]),
 
@@ -107,18 +118,22 @@ final class TreasurySettingsPage extends Page implements HasForms
         // Livewire methods can be called without the page's button
         abort_unless(self::canAccess(), 403);
 
-        // A month that cannot change is not in the form's state: the one in force stays
-        $data = [...$settings->current()->toStored(), ...$this->form->getState()];
+        $read = TreasurySettings::fromStored($this->read);
 
         try {
-            $settings->save(TreasurySettings::fromStored($data));
+            $settings->save(TreasurySettings::fromStored([...$this->read, ...$this->form->getState()]), $read);
         } catch (SettingsRefusedException $refused) {
             $message = self::text('refusals.'.$refused->reason->value);
             $field = match ($refused->reason) {
                 SettingsRefusal::StartMonthFixed => 'data.fiscal_year_start_month',
                 SettingsRefusal::UnclassifiedAccountShared => 'data.unclassified_account',
-                SettingsRefusal::AccountUnavailable => null,
+                SettingsRefusal::AccountUnavailable, SettingsRefusal::ChangedMeanwhile => null,
             };
+
+            if ($refused->reason === SettingsRefusal::StartMonthFixed) {
+                // The field cannot be changed any more: back to the month in force, so the rest can be saved
+                $this->data['fiscal_year_start_month'] = $read->startMonth->value;
+            }
 
             if ($field !== null) {
                 throw ValidationException::withMessages([$field => $message]);
@@ -129,7 +144,14 @@ final class TreasurySettingsPage extends Page implements HasForms
             return;
         }
 
+        $this->load($settings->current());
         Notification::make()->success()->title(self::text('saved'))->send();
+    }
+
+    private function load(TreasurySettings $settings): void
+    {
+        $this->read = $settings->toStored();
+        $this->form->fill($this->read);
     }
 
     /**

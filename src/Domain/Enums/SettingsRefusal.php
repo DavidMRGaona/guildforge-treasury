@@ -17,4 +17,7 @@ enum SettingsRefusal: string
 
     /** An account chosen does not exist or is not active any more */
     case AccountUnavailable = 'account_unavailable';
+
+    /** Somebody changed them since they were read: saving would undo what they did */
+    case ChangedMeanwhile = 'changed_meanwhile';
 }

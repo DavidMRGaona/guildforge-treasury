@@ -75,7 +75,8 @@ final class FiscalYearActions
     {
         return ConfirmedDeletion::configure(DeleteAction::make(), static function (string $id): ?string {
             try {
-                self::years()->delete($id);
+                $actor = auth()->id();
+                self::years()->delete($id, is_string($actor) ? $actor : null);
             } catch (FiscalYearRefusedException $refused) {
                 return self::refusal($refused->reason);
             } catch (FiscalYearNotFoundException) {

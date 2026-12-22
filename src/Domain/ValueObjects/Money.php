@@ -17,8 +17,11 @@ final readonly class Money
     /** The most one amount written by hand may be, either way: 999.999.999,99 € */
     public const int MAX_CENTS = 99_999_999_999;
 
-    /** Digits, alone or in thousands with points, and one or two decimals after a comma; or after a point */
-    private const string TYPED_PATTERN = '/^(-?)(?:(\d{1,10}|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?|(\d{1,10})\.(\d{1,2}))$/D';
+    /**
+     * Digits, alone or in thousands with points, and one or two decimals after a comma; or after a
+     * point. Thousands never start with a zero: "0.500" is no way to write 500
+     */
+    private const string TYPED_PATTERN = '/^(-?)(?:(\d{1,10}|[1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?|(\d{1,10})\.(\d{1,2}))$/D';
 
     private function __construct(public int $cents) {}
 

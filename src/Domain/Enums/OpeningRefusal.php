@@ -23,4 +23,7 @@ enum OpeningRefusal: string
 
     /** Two loans, deposits or funds with the same name, or one named as another category */
     case NameTaken = 'name_taken';
+
+    /** Somebody changed it since it was read: saving would undo what they did */
+    case ChangedMeanwhile = 'changed_meanwhile';
 }

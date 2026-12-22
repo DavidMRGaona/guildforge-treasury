@@ -6,6 +6,8 @@ namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -23,6 +25,26 @@ final class EditOpening extends EditRecord
     use SavesOpening;
 
     protected static string $resource = FiscalYearResource::class;
+
+    /** The opening the form was filled with: the service refuses to save over another one */
+    #[Locked]
+    public string $read = '';
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        abort_unless(FiscalYearResource::canEdit($this->getRecord()), 403);
+    }
+
+    /**
+     * Asked again when saving, about the person alone: when the year was closed meanwhile the
+     * service refuses it and says so, rather than an error page
+     */
+    protected function authorizeAccess(): void
+    {
+        abort_unless(Gate::allows('create', TreasuryFiscalYearModel::class), 403);
+    }
 
     public function getTitle(): string
     {
@@ -44,7 +66,10 @@ final class EditOpening extends EditRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return OpeningForm::fill(app(OpeningServiceInterface::class)->current() ?? new Opening([], [], []));
+        $opening = app(OpeningServiceInterface::class)->current() ?? new Opening([], [], []);
+        $this->read = $opening->fingerprint();
+
+        return OpeningForm::fill($opening);
     }
 
     /**
@@ -52,8 +77,8 @@ final class EditOpening extends EditRecord
      */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        $this->saveOpening($data, static function (Opening $opening, ?string $actorId): void {
-            app(OpeningServiceInterface::class)->change($opening, $actorId);
+        $this->saveOpening($data, function (Opening $opening, ?string $actorId): void {
+            app(OpeningServiceInterface::class)->change($opening, $this->read, $actorId);
         });
 
         return $record->refresh();

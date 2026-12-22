@@ -51,7 +51,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
     {
         $this->meanwhile(fn () => $this->firstYear('2027-01-01'));
 
-        $refused = $this->refusal(SettingsRefusedException::class, fn () => app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(9), [], null)));
+        $refused = $this->refusal(SettingsRefusedException::class, fn () => $this->saveSettings(new TreasurySettings(StartMonth::of(9), [], null)));
 
         $this->assertSame(SettingsRefusal::StartMonthFixed, $refused->reason);
         $this->assertSame(1, app(TreasurySettingsInterface::class)->current()->startMonth->value);
@@ -62,8 +62,8 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $bank = $this->anAccount();
         // Read before, as the page that offers the days does
         $this->assertCount(7, app(OpeningServiceInterface::class)->startChoices());
-        $this->meanwhile(static function (): void {
-            app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(9), [], null));
+        $this->meanwhile(function (): void {
+            $this->saveSettings(new TreasurySettings(StartMonth::of(9), [], null));
         });
 
         $refused = $this->refusal(FiscalYearRefusedException::class, fn () => $this->firstYear('2027-01-01', $this->opening([$bank->id => 0])));
@@ -122,7 +122,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $year = $this->firstYear('2026-01-01', $this->opening([$bank->id => 100]));
         $this->meanwhile(fn () => $this->closed($year));
 
-        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => app(OpeningServiceInterface::class)->change($this->opening([$bank->id => 200]), null));
+        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => $this->correct($this->opening([$bank->id => 200])));
 
         $this->assertSame(FiscalYearRefusal::NotOpen, $refused->reason);
         $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
@@ -131,8 +131,8 @@ final class SimultaneousWritesTest extends ModuleTestCase
     public function test_an_account_is_kept_when_the_settings_took_it_meanwhile(): void
     {
         $bank = $this->anAccount();
-        $save = static function () use ($bank): void {
-            app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
+        $save = function () use ($bank): void {
+            $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
         };
         $this->meanwhile($save);
         $deletion = $this->refusal(AccountRefusedException::class, static fn () => app(AccountServiceInterface::class)->delete($bank->id));
@@ -150,7 +150,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
             app(AccountServiceInterface::class)->delete($bank->id);
         });
 
-        $refused = $this->refusal(SettingsRefusedException::class, static fn () => app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['cash' => $bank->id], null)));
+        $refused = $this->refusal(SettingsRefusedException::class, fn () => $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['cash' => $bank->id], null)));
 
         $this->assertSame(SettingsRefusal::AccountUnavailable, $refused->reason);
     }

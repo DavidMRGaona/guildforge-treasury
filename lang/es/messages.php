@@ -157,6 +157,7 @@ return [
             'account_unknown' => 'Alguna cuenta ya no existe o no está activa. Recarga la página.',
             'cash_overdrawn' => 'Una caja no puede empezar en negativo.',
             'name_taken' => 'Hay dos con el mismo nombre, o ya existe una partida que se llama así.',
+            'changed_meanwhile' => 'Alguien ha cambiado la apertura mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
     ],
 
@@ -218,6 +219,7 @@ return [
             'start_month_fixed' => 'El mes de inicio ya no se puede cambiar: hay ejercicios.',
             'unclassified_account_shared' => 'Elige una cuenta que no sea la de ninguna forma de pago.',
             'account_unavailable' => 'Alguna cuenta elegida ya no existe o no está activa. Recarga la página.',
+            'changed_meanwhile' => 'Alguien ha cambiado los ajustes mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo están.',
         ],
     ],
 ];

@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -81,6 +82,15 @@ final class FiscalYearResource extends BaseResource
     public static function canCreate(): bool
     {
         return parent::canCreate() && ! app(FiscalYearServiceInterface::class)->hasYears();
+    }
+
+    /**
+     * The panel search leads to the year itself, never to «Corregir la apertura», which is its edit
+     * page: whoever looks for a year wants to see it
+     */
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return self::canView($record) ? self::getUrl('view', ['record' => $record]) : null;
     }
 
     public static function form(Schema $schema): Schema
@@ -180,16 +190,21 @@ final class FiscalYearResource extends BaseResource
 
         return [
             Section::make(TreasuryTexts::text('opening.sections.balances'))
-                ->visible($first)
+                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && ($record->isOpen() || self::opening()->balances !== []))
                 ->columns($columns)
-                ->schema(static function (): array {
+                ->schema(static function (TreasuryFiscalYearModel $record): array {
                     $opening = self::opening();
+                    // Once it is not open, only what it opened with: an account added later says nothing of it
+                    $accounts = array_values(array_filter(
+                        app(OpeningServiceInterface::class)->accounts(),
+                        static fn (Account $account): bool => $record->isOpen() || $opening->balanceOf($account->id)->cents !== 0,
+                    ));
 
                     return array_map(
                         static fn (Account $account): TextEntry => TextEntry::make('balance_'.$account->id)
                             ->label($account->name->value)
                             ->state(TreasuryTexts::money($opening->balanceOf($account->id))),
-                        app(OpeningServiceInterface::class)->accounts(),
+                        $accounts,
                     );
                 }),
 

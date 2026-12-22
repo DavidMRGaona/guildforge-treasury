@@ -47,11 +47,11 @@ final readonly class TreasurySettingsService implements TreasurySettingsInterfac
         return ! $this->years->any();
     }
 
-    public function save(TreasurySettings $settings): void
+    public function save(TreasurySettings $settings, TreasurySettings $read): void
     {
-        DB::transaction(function () use ($settings): void {
+        DB::transaction(function () use ($settings, $read): void {
             $this->lock->acquire();
-            $refusal = $this->refusal($settings);
+            $refusal = $this->current()->equals($read) ? $this->refusal($settings) : SettingsRefusal::ChangedMeanwhile;
 
             if ($refusal instanceof SettingsRefusal) {
                 throw SettingsRefusedException::because($refusal);

@@ -8,6 +8,7 @@ use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
@@ -19,6 +20,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Domain\ValueObjects\OpeningBalance;
 use Modules\Treasury\Domain\ValueObjects\Pending;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 
 /**
  * Accounts and fiscal years for the tests, through the module's own services
@@ -66,6 +68,24 @@ trait CreatesTreasury
             $opening ?? $this->opening([$this->anAccount()->id => 10_000]),
             null,
         );
+    }
+
+    /**
+     * Corrects the opening having read the one there is now
+     */
+    protected function correct(Opening $opening): void
+    {
+        $service = app(OpeningServiceInterface::class);
+        $service->change($opening, $service->current()?->fingerprint() ?? '', null);
+    }
+
+    /**
+     * Saves the settings having read those there are now
+     */
+    protected function saveSettings(TreasurySettings $settings): void
+    {
+        $service = app(TreasurySettingsInterface::class);
+        $service->save($settings, $service->current());
     }
 
     protected function closed(FiscalYear $year): FiscalYear

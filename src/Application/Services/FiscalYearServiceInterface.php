@@ -62,10 +62,11 @@ interface FiscalYearServiceInterface
     public function deletionRefusal(string $id): ?FiscalYearRefusal;
 
     /**
-     * Deletes a year opened by mistake; the first one goes with all it opened with
+     * Deletes a year opened by mistake; the first one goes with all it opened with. The log keeps
+     * who did it and which year it was, and nothing of what it held.
      *
      * @throws FiscalYearNotFoundException
      * @throws FiscalYearRefusedException
      */
-    public function delete(string $id): void;
+    public function delete(string $id, ?string $actorId): void;
 }

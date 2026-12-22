@@ -7,8 +7,6 @@ namespace Modules\Treasury\Tests\Integration;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
-use Modules\Treasury\Application\Services\OpeningServiceInterface;
-use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
@@ -98,7 +96,7 @@ final class AccountServiceTest extends ModuleTestCase
     public function test_one_the_settings_use_is_neither_deleted_nor_switched_off(): void
     {
         $bank = $this->anAccount();
-        app(TreasurySettingsInterface::class)->save(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
 
         $this->assertRefused(AccountRefusal::InSettings, fn () => $this->accounts()->delete($bank->id));
         $this->assertRefused(AccountRefusal::InSettings, fn () => $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
@@ -111,7 +109,7 @@ final class AccountServiceTest extends ModuleTestCase
         $this->firstYear(opening: $this->opening([$bank->id => -100]));
 
         $this->assertRefused(AccountRefusal::OpeningOverdrawn, fn () => $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Cash)));
-        app(OpeningServiceInterface::class)->change($this->opening([$bank->id => 100]), null);
+        $this->correct($this->opening([$bank->id => 100]));
         $this->assertSame(AccountType::Cash, $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Cash))->type);
     }
 

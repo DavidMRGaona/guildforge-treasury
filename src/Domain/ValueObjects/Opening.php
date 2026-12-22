@@ -52,6 +52,30 @@ final readonly class Opening
         return $this->assets()->minus($this->debts());
     }
 
+    /**
+     * What tells whether somebody changed it since it was read: the same for two openings that say
+     * the same of every account, loan, deposit, fund and pending, ids included
+     */
+    public function fingerprint(): string
+    {
+        $balances = [];
+
+        foreach ($this->balances as $balance) {
+            // One that held nothing is as one not said
+            if ($balance->amount->cents !== 0) {
+                $balances[$balance->accountId] = $balance->amount->cents;
+            }
+        }
+
+        ksort($balances);
+
+        return hash('sha256', serialize([
+            $balances,
+            array_map(static fn (EquityPosition $position): array => [$position->categoryId, $position->kind->value, $position->name->value, $position->amount->cents], $this->equity),
+            array_map(static fn (Pending $pending): array => [$pending->id, $pending->direction->value, $pending->concept, $pending->amount->cents], $this->pendings),
+        ]));
+    }
+
     public function balanceOf(string $accountId): Money
     {
         foreach ($this->balances as $balance) {

@@ -7,6 +7,7 @@ namespace Modules\Treasury\Infrastructure\Services;
 use App\Application\Services\TimezoneServiceInterface;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -95,13 +96,18 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         };
     }
 
-    public function delete(string $id): void
+    public function delete(string $id, ?string $actorId): void
     {
-        DB::transaction(function () use ($id): void {
+        DB::transaction(function () use ($id, $actorId): void {
             $this->lock->acquire();
             $this->refuse($this->deletionRefusal($id));
             $this->openings->forget($id);
             $this->years->delete($id);
+
+            // Only once it is really gone
+            DB::afterCommit(static function () use ($id, $actorId): void {
+                Log::info('Treasury fiscal year deleted', ['actor_id' => $actorId, 'fiscal_year_id' => $id]);
+            });
         });
     }
 

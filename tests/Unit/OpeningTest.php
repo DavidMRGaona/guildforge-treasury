@@ -86,6 +86,29 @@ final class OpeningTest extends TestCase
         new Pending(null, PendingDirection::Payable, "\u{00A0} ", Money::fromCents(1));
     }
 
+    public function test_two_openings_read_alike_only_when_nothing_in_them_differs(): void
+    {
+        $opening = new Opening(
+            [new OpeningBalance('bank', Money::fromCents(100)), new OpeningBalance('cash', Money::zero())],
+            [new EquityPosition('one', EquityKind::Loan, CatalogueName::fromString('Préstamo'), Money::fromCents(10))],
+            [new Pending('two', PendingDirection::Payable, 'Luz', Money::fromCents(5))],
+        );
+
+        // The order of the accounts means nothing, and neither does one that held nothing
+        $this->assertSame($opening->fingerprint(), (new Opening([new OpeningBalance('bank', Money::fromCents(100))], $opening->equity, $opening->pendings))->fingerprint());
+
+        foreach ([
+            'a balance' => new Opening([new OpeningBalance('bank', Money::fromCents(101))], $opening->equity, $opening->pendings),
+            'an account' => new Opening([new OpeningBalance('other', Money::fromCents(100))], $opening->equity, $opening->pendings),
+            'a loan gone' => new Opening($opening->balances, [], $opening->pendings),
+            'a kind' => new Opening($opening->balances, [new EquityPosition('one', EquityKind::Deposit, CatalogueName::fromString('Préstamo'), Money::fromCents(10))], $opening->pendings),
+            'a name' => new Opening($opening->balances, [new EquityPosition('one', EquityKind::Loan, CatalogueName::fromString('Otro'), Money::fromCents(10))], $opening->pendings),
+            'a pending' => new Opening($opening->balances, $opening->equity, [new Pending('two', PendingDirection::Receivable, 'Luz', Money::fromCents(5))]),
+        ] as $what => $other) {
+            $this->assertNotSame($opening->fingerprint(), $other->fingerprint(), $what);
+        }
+    }
+
     private function equity(EquityKind $kind, string $name, int $cents): EquityPosition
     {
         return new EquityPosition(null, $kind, CatalogueName::fromString($name), Money::fromCents($cents));

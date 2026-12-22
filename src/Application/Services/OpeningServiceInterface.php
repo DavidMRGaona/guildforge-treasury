@@ -14,7 +14,8 @@ use Modules\Treasury\Domain\ValueObjects\Opening;
 /**
  * The first fiscal year and its opening: what each account held, the loans, deposits and money
  * held for others still alive, and what was yet to be collected or paid. The only way any of it is
- * written, always with who does it.
+ * opened or changed, always with who does it; it only goes with its year, when that is deleted
+ * (FiscalYearServiceInterface::delete()).
  */
 interface OpeningServiceInterface
 {
@@ -54,10 +55,13 @@ interface OpeningServiceInterface
     public function openFirstYear(string $startsOn, Opening $opening, ?string $actorId): FiscalYear;
 
     /**
-     * Changes what the first fiscal year opened with, while it is open. What is left out is gone.
+     * Changes what the first fiscal year opened with, while it is open. What is left out is gone,
+     * so it is refused when the opening is not the one that was read any more.
+     *
+     * @param  string  $read  the fingerprint of the opening the change was made on
      *
      * @throws FiscalYearRefusedException
      * @throws OpeningRefusedException
      */
-    public function change(Opening $opening, ?string $actorId): void;
+    public function change(Opening $opening, string $read, ?string $actorId): void;
 }

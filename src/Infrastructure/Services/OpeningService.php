@@ -77,14 +77,19 @@ final readonly class OpeningService implements OpeningServiceInterface
         });
     }
 
-    public function change(Opening $opening, ?string $actorId): void
+    public function change(Opening $opening, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($opening): void {
+        DB::transaction(function () use ($opening, $read): void {
             $this->lock->acquire();
             $year = $this->years->first() ?? throw FiscalYearRefusedException::because(FiscalYearRefusal::NotStarted);
 
             if (! $year->isOpen()) {
                 throw FiscalYearRefusedException::because(FiscalYearRefusal::NotOpen);
+            }
+
+            // The lock puts two corrections in order; this is what keeps the second from undoing the first
+            if (! hash_equals($this->openings->of($year->id)->fingerprint(), $read)) {
+                throw OpeningRefusedException::because(OpeningRefusal::ChangedMeanwhile);
             }
 
             $this->check($opening, $year->id);

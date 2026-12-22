@@ -157,6 +157,7 @@ return [
             'account_unknown' => 'An account does not exist or is not active any more. Reload the page.',
             'cash_overdrawn' => 'A cash box cannot start below zero.',
             'name_taken' => 'Two of them have the same name, or there is already a category called that.',
+            'changed_meanwhile' => 'Somebody changed the opening while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
     ],
 
@@ -218,6 +219,7 @@ return [
             'start_month_fixed' => 'The starting month cannot change any more: there are fiscal years.',
             'unclassified_account_shared' => 'Choose an account that no payment method uses.',
             'account_unavailable' => 'An account chosen does not exist or is not active any more. Reload the page.',
+            'changed_meanwhile' => 'Somebody changed the settings while you had the page open and nothing was saved. Reload it to see how they are now.',
         ],
     ],
 ];
