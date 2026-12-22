@@ -128,6 +128,29 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
     }
 
+    public function test_a_correction_made_while_another_waits_is_not_undone(): void
+    {
+        $bank = $this->anAccount();
+        $this->firstYear('2026-01-01', $this->opening([$bank->id => 100]));
+        $this->meanwhile(function () use ($bank): void {
+            $this->correct($this->opening([$bank->id => 200]));
+        });
+
+        $refused = $this->refusal(OpeningRefusedException::class, fn () => $this->correct($this->opening([$bank->id => 300])));
+
+        $this->assertSame(OpeningRefusal::ChangedMeanwhile, $refused->reason);
+    }
+
+    public function test_an_account_changed_while_another_change_waits_is_not_undone(): void
+    {
+        $bank = $this->anAccount();
+        $this->meanwhile(fn () => $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Bank, 'ES9121000418450200051332')));
+
+        $refused = $this->refusal(AccountRefusedException::class, fn () => $this->editAccount($bank->id, new AccountDataDTO('Otro', AccountType::Bank)));
+
+        $this->assertSame(AccountRefusal::ChangedMeanwhile, $refused->reason);
+    }
+
     public function test_an_account_is_kept_when_the_settings_took_it_meanwhile(): void
     {
         $bank = $this->anAccount();
@@ -137,7 +160,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $this->meanwhile($save);
         $deletion = $this->refusal(AccountRefusedException::class, static fn () => app(AccountServiceInterface::class)->delete($bank->id));
         $this->meanwhile($save);
-        $switch = $this->refusal(AccountRefusedException::class, static fn () => app(AccountServiceInterface::class)->update($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
+        $switch = $this->refusal(AccountRefusedException::class, fn () => $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
 
         $this->assertSame([AccountRefusal::InSettings, AccountRefusal::InSettings], [$deletion->reason, $switch->reason]);
         $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'is_active' => true]);

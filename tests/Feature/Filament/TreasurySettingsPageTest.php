@@ -148,6 +148,18 @@ final class TreasurySettingsPageTest extends ModuleTestCase
         $this->assertSame([9, $bank->id], [$settings->startMonth->value, $settings->accountFor(PaymentMethod::Card)]);
     }
 
+    public function test_whoever_stops_managing_with_the_page_open_changes_nothing(): void
+    {
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($user);
+        $page = Livewire::test(TreasurySettingsPage::class)->fillForm(['fiscal_year_start_month' => 9]);
+
+        $this->stopManaging($user);
+
+        $page->call('save')->assertForbidden();
+        $this->assertSame(1, app(TreasurySettingsInterface::class)->current()->startMonth->value);
+    }
+
     public function test_a_read_only_impersonation_changes_nothing(): void
     {
         $actor = $this->userWith(TreasuryPermissions::MANAGE);

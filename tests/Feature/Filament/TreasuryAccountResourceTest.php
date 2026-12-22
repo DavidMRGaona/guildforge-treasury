@@ -12,6 +12,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
@@ -172,6 +173,46 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
         Livewire::test(ListTreasuryAccounts::class)->call('reorderTable', [$second->id, $first->id]);
         $this->assertSame(['Caja', 'Banco'], $order());
+    }
+
+    public function test_a_page_left_open_undoes_nothing_somebody_else_changed_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $bank->id])->fillForm(['name' => 'Banco principal']);
+        $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Bank, self::IBAN));
+
+        $page->call('save')->assertNotified('Alguien ha cambiado la cuenta mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.');
+
+        $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'name' => 'Banco', 'iban' => self::IBAN]);
+    }
+
+    public function test_it_is_saved_twice_from_the_same_page_whatever_its_place_in_the_list(): void
+    {
+        $bank = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $bank->id]);
+        // Its place is nobody's edit: it is dragged in the list
+        $this->model($bank)->update(['sort' => 7]);
+
+        $page->fillForm(['name' => 'Uno'])->call('save')->assertHasNoFormErrors()
+            ->fillForm(['name' => 'Dos'])->call('save')->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'name' => 'Dos', 'sort' => 7]);
+    }
+
+    public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void
+    {
+        $bank = $this->anAccount();
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($user);
+        $create = Livewire::test(CreateTreasuryAccount::class)->fillForm(['name' => 'Otra']);
+        $edit = Livewire::test(EditTreasuryAccount::class, ['record' => $bank->id])->fillForm(['name' => 'Otra']);
+
+        $this->stopManaging($user);
+        $this->assertTrue(TreasuryAccountResource::canViewAny());
+
+        $create->call('create')->assertForbidden();
+        $edit->call('save')->assertForbidden();
+        $this->assertSame(['Banco'], TreasuryAccountModel::query()->pluck('name')->all());
     }
 
     public function test_a_read_only_impersonation_changes_nothing(): void

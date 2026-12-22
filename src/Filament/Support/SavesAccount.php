@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Support;
 
 use Closure;
+use Filament\Notifications\Notification;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
@@ -37,6 +39,13 @@ trait SavesAccount
                 isActive: (bool) ($data['is_active'] ?? true),
             ));
         } catch (AccountRefusedException $refused) {
+            if ($refused->reason === AccountRefusal::ChangedMeanwhile) {
+                // About the whole page, not about any field
+                Notification::make()->danger()->title(TreasuryAccountResource::refusal($refused->reason))->persistent()->send();
+
+                throw new Halt($refused->getMessage(), $refused->getCode(), $refused);
+            }
+
             throw ValidationException::withMessages([
                 match ($refused->reason) {
                     AccountRefusal::InSettings, AccountRefusal::HasOpeningBalance => 'data.is_active',

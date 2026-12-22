@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -30,6 +31,14 @@ trait CreatesTreasury
     protected function anAccount(string $name = 'Banco', AccountType $type = AccountType::Bank, bool $isActive = true, ?string $iban = null): Account
     {
         return app(AccountServiceInterface::class)->create(new AccountDataDTO($name, $type, $iban, $isActive));
+    }
+
+    /**
+     * Edits an account having read it as it is now
+     */
+    protected function editAccount(string $id, AccountDataDTO $data): Account
+    {
+        return app(AccountServiceInterface::class)->update($id, $data, app(AccountRepositoryInterface::class)->find($id)?->fingerprint() ?? '');
     }
 
     /**

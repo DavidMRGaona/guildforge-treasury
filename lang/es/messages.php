@@ -189,6 +189,7 @@ return [
             'has_opening_balance' => 'No se puede borrar: el primer ejercicio se abrió con dinero en ella. Desactívala.',
             'in_settings' => 'Se usa en Configuración → Tesorería. Elige antes otra cuenta allí.',
             'opening_overdrawn' => 'El primer ejercicio se abrió con esta cuenta en negativo, y una caja no puede estarlo.',
+            'changed_meanwhile' => 'Alguien ha cambiado la cuenta mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
         'delete_description' => 'La cuenta se borrará para siempre.',
     ],

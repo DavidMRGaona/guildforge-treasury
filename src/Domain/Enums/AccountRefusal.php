@@ -20,4 +20,7 @@ enum AccountRefusal: string
 
     /** The first fiscal year opened with it overdrawn, which a cash box never is */
     case OpeningOverdrawn = 'opening_overdrawn';
+
+    /** Somebody changed it since it was read: saving would undo what they did */
+    case ChangedMeanwhile = 'changed_meanwhile';
 }

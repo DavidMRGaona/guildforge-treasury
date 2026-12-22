@@ -26,12 +26,16 @@ interface AccountServiceInterface
     public function create(AccountDataDTO $data): Account;
 
     /**
+     * Saves all its data, so it is refused when the account is not the one that was read any more
+     *
+     * @param  string  $read  the fingerprint of the account the change was made on
+     *
      * @throws AccountNotFoundException
-     * @throws AccountRefusedException when the name is taken, when it is switched off while the
+     * @throws AccountRefusedException when it changed meanwhile, when the name is taken, when it is switched off while the
      *                                 settings use it, or made a cash box when it opened overdrawn
      * @throws InvalidArgumentException when the name is blank or too long, or the IBAN is not one
      */
-    public function update(string $id, AccountDataDTO $data): Account;
+    public function update(string $id, AccountDataDTO $data, string $read): Account;
 
     /**
      * @throws AccountNotFoundException

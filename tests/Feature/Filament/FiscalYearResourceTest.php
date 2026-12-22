@@ -313,6 +313,35 @@ final class FiscalYearResourceTest extends ModuleTestCase
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertSee('Banco')->assertDontSee('Añadida después');
     }
 
+    public function test_whoever_stops_managing_with_the_form_open_opens_no_year(): void
+    {
+        $bank = $this->anAccount();
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($user);
+        $page = Livewire::test(OpenFirstFiscalYear::class)->assertOk()->fillForm(['balances' => [$bank->id => '5']]);
+
+        $this->stopManaging($user);
+        $this->assertTrue(FiscalYearResource::canViewAny());
+
+        $page->call('create')->assertForbidden();
+        $this->assertDatabaseCount('treasury_fiscal_years', 0);
+    }
+
+    public function test_whoever_stops_managing_with_the_opening_on_screen_changes_nothing(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 100]));
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($user);
+        $page = Livewire::test(EditOpening::class, ['record' => $year->id])->assertOk()->fillForm(['balances' => [$bank->id => '5']]);
+
+        $this->stopManaging($user);
+        $this->assertTrue(FiscalYearResource::canViewAny());
+
+        $page->call('save')->assertForbidden();
+        $this->assertSame(100, app(OpeningServiceInterface::class)->current()?->balanceOf($bank->id)->cents);
+    }
+
     public function test_a_read_only_impersonation_changes_nothing(): void
     {
         $bank = $this->anAccount();

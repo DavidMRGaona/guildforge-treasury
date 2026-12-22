@@ -40,12 +40,14 @@ final readonly class AccountService implements AccountServiceInterface
         });
     }
 
-    public function update(string $id, AccountDataDTO $data): Account
+    public function update(string $id, AccountDataDTO $data, string $read): Account
     {
-        return DB::transaction(function () use ($id, $data): Account {
+        return DB::transaction(function () use ($id, $data, $read): Account {
             $this->lock->acquire();
+            $account = $this->find($id);
+            $this->refuse(hash_equals($account->fingerprint(), $read) ? null : AccountRefusal::ChangedMeanwhile);
 
-            return $this->save($id, $data, $this->find($id)->sort, $id);
+            return $this->save($id, $data, $account->sort, $id);
         });
     }
 

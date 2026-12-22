@@ -46,7 +46,7 @@ final class AccountServiceTest extends ModuleTestCase
     {
         $bank = $this->anAccount('Banco', iban: 'ES9121000418450200051332');
 
-        $cash = $this->accounts()->update($bank->id, new AccountDataDTO('Caja', AccountType::Cash, 'ES9121000418450200051332'));
+        $cash = $this->editAccount($bank->id, new AccountDataDTO('Caja', AccountType::Cash, 'ES9121000418450200051332'));
 
         $this->assertNull($cash->iban);
         $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'iban' => null]);
@@ -65,9 +65,9 @@ final class AccountServiceTest extends ModuleTestCase
         $other = $this->anAccount('Caja', AccountType::Cash);
 
         $this->assertRefused(AccountRefusal::NameTaken, fn () => $this->anAccount(' órbita '));
-        $this->assertRefused(AccountRefusal::NameTaken, fn () => $this->accounts()->update($other->id, new AccountDataDTO('ÓRBITA', AccountType::Cash)));
+        $this->assertRefused(AccountRefusal::NameTaken, fn () => $this->editAccount($other->id, new AccountDataDTO('ÓRBITA', AccountType::Cash)));
         // Its own name in other capitals is no other account's
-        $this->assertSame('ÓRBITA', $this->accounts()->update($bank->id, new AccountDataDTO('ÓRBITA', AccountType::Bank))->name->value);
+        $this->assertSame('ÓRBITA', $this->editAccount($bank->id, new AccountDataDTO('ÓRBITA', AccountType::Bank))->name->value);
     }
 
     public function test_an_unused_account_is_deleted(): void
@@ -87,7 +87,7 @@ final class AccountServiceTest extends ModuleTestCase
         $this->firstYear(opening: $this->opening([$bank->id => 5_000, $empty->id => 0]));
 
         $this->assertRefused(AccountRefusal::HasOpeningBalance, fn () => $this->accounts()->delete($bank->id));
-        $this->assertFalse($this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false))->isActive);
+        $this->assertFalse($this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false))->isActive);
         // One that held nothing was never used
         $this->accounts()->delete($empty->id);
         $this->assertDatabaseCount('treasury_accounts', 1);
@@ -99,8 +99,8 @@ final class AccountServiceTest extends ModuleTestCase
         $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank->id], null));
 
         $this->assertRefused(AccountRefusal::InSettings, fn () => $this->accounts()->delete($bank->id));
-        $this->assertRefused(AccountRefusal::InSettings, fn () => $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
-        $this->assertSame('Banco nuevo', $this->accounts()->update($bank->id, new AccountDataDTO('Banco nuevo', AccountType::Bank))->name->value);
+        $this->assertRefused(AccountRefusal::InSettings, fn () => $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Bank, isActive: false)));
+        $this->assertSame('Banco nuevo', $this->editAccount($bank->id, new AccountDataDTO('Banco nuevo', AccountType::Bank))->name->value);
     }
 
     public function test_one_that_opened_overdrawn_is_never_made_a_cash_box(): void
@@ -108,9 +108,9 @@ final class AccountServiceTest extends ModuleTestCase
         $bank = $this->anAccount();
         $this->firstYear(opening: $this->opening([$bank->id => -100]));
 
-        $this->assertRefused(AccountRefusal::OpeningOverdrawn, fn () => $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Cash)));
+        $this->assertRefused(AccountRefusal::OpeningOverdrawn, fn () => $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Cash)));
         $this->correct($this->opening([$bank->id => 100]));
-        $this->assertSame(AccountType::Cash, $this->accounts()->update($bank->id, new AccountDataDTO('Banco', AccountType::Cash))->type);
+        $this->assertSame(AccountType::Cash, $this->editAccount($bank->id, new AccountDataDTO('Banco', AccountType::Cash))->type);
     }
 
     public function test_an_account_that_does_not_exist_is_not_found(): void

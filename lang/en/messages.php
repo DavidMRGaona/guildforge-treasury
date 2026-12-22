@@ -189,6 +189,7 @@ return [
             'has_opening_balance' => 'It cannot be deleted: the first fiscal year opened with money in it. Switch it off.',
             'in_settings' => 'It is used in Settings → Treasury. Choose another account there first.',
             'opening_overdrawn' => 'The first fiscal year opened with this account below zero, and a cash box cannot be.',
+            'changed_meanwhile' => 'Somebody changed the account while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],
         'delete_description' => 'The account will be deleted for good.',
     ],

@@ -7,7 +7,6 @@ namespace Modules\Treasury\Tests\Integration;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
-use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
@@ -198,7 +197,7 @@ final class OpeningServiceTest extends ModuleTestCase
         $bank = $this->anAccount();
         $cash = $this->anAccount('Caja', AccountType::Cash);
         $this->firstYear(opening: $this->opening([$bank->id => 100, $cash->id => 50]));
-        app(AccountServiceInterface::class)->update($cash->id, new AccountDataDTO('Caja', AccountType::Cash, isActive: false));
+        $this->editAccount($cash->id, new AccountDataDTO('Caja', AccountType::Cash, isActive: false));
 
         $this->assertSame([$bank->id, $cash->id], array_map(static fn (Account $account): string => $account->id, $this->openings()->accounts()));
         $this->assertChangeRefused(OpeningRefusal::BalanceMissing, $this->opening([$bank->id => 100]));

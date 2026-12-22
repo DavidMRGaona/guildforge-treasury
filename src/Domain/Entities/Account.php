@@ -30,4 +30,13 @@ final readonly class Account
             throw new InvalidArgumentException('Only a bank account has an IBAN');
         }
     }
+
+    /**
+     * What tells whether somebody changed it since it was read. Its place in the list is left out:
+     * dragging it there is no change to what the form holds
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', serialize([$this->name->value, $this->type->value, $this->iban?->value, $this->isActive]));
+    }
 }

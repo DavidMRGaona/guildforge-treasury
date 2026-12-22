@@ -94,7 +94,9 @@ final class OpeningTest extends TestCase
             [new Pending('two', PendingDirection::Payable, 'Luz', Money::fromCents(5))],
         );
 
-        // The order of the accounts means nothing, and neither does one that held nothing
+        $two = [new OpeningBalance('bank', Money::fromCents(100)), new OpeningBalance('box', Money::fromCents(7))];
+        $this->assertSame((new Opening($two, [], []))->fingerprint(), (new Opening(array_reverse($two), [], []))->fingerprint());
+        // Neither the order of the accounts nor one that held nothing means anything
         $this->assertSame($opening->fingerprint(), (new Opening([new OpeningBalance('bank', Money::fromCents(100))], $opening->equity, $opening->pendings))->fingerprint());
 
         foreach ([
@@ -103,7 +105,10 @@ final class OpeningTest extends TestCase
             'a loan gone' => new Opening($opening->balances, [], $opening->pendings),
             'a kind' => new Opening($opening->balances, [new EquityPosition('one', EquityKind::Deposit, CatalogueName::fromString('Préstamo'), Money::fromCents(10))], $opening->pendings),
             'a name' => new Opening($opening->balances, [new EquityPosition('one', EquityKind::Loan, CatalogueName::fromString('Otro'), Money::fromCents(10))], $opening->pendings),
-            'a pending' => new Opening($opening->balances, $opening->equity, [new Pending('two', PendingDirection::Receivable, 'Luz', Money::fromCents(5))]),
+            'what is left of a loan' => new Opening($opening->balances, [new EquityPosition('one', EquityKind::Loan, CatalogueName::fromString('Préstamo'), Money::fromCents(11))], $opening->pendings),
+            'a concept' => new Opening($opening->balances, $opening->equity, [new Pending('two', PendingDirection::Payable, 'Agua', Money::fromCents(5))]),
+            'what is pending' => new Opening($opening->balances, $opening->equity, [new Pending('two', PendingDirection::Payable, 'Luz', Money::fromCents(6))]),
+            'a direction' => new Opening($opening->balances, $opening->equity, [new Pending('two', PendingDirection::Receivable, 'Luz', Money::fromCents(5))]),
         ] as $what => $other) {
             $this->assertNotSame($opening->fingerprint(), $other->fingerprint(), $what);
         }
