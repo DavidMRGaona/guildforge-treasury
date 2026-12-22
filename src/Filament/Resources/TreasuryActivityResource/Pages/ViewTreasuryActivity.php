@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\Support\Htmlable;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ActivityActions;
@@ -20,9 +21,9 @@ final class ViewTreasuryActivity extends ViewRecord
 
     protected static string $resource = TreasuryActivityResource::class;
 
-    public function getTitle(): string
+    public function getTitle(): string|Htmlable
     {
-        return (string) $this->getRecordTitle();
+        return $this->getRecordTitle();
     }
 
     /**

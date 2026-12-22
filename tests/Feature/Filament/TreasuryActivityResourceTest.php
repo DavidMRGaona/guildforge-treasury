@@ -353,12 +353,14 @@ final class TreasuryActivityResourceTest extends ModuleTestCase
         $other = TreasuryEntryModel::query()->findOrFail($this->anEntry()->id);
         app(ActivityServiceInterface::class)->archive($activity->id, null);
 
-        $filter = Livewire::test(ListTreasuryEntries::class)
+        $ledger = Livewire::test(ListTreasuryEntries::class)
             ->filterTable('activity_id', $activity->id)
             ->assertCanSeeTableRecords([$of])
             ->assertCanNotSeeTableRecords([$other])
             ->assertSee('Gastos: 10,00 €')
-            ->instance()->getTable()->getFilter('activity_id');
+            ->instance();
+        $this->assertInstanceOf(ListTreasuryEntries::class, $ledger);
+        $filter = $ledger->getTable()->getFilter('activity_id');
         $this->assertInstanceOf(SelectFilter::class, $filter);
         $this->assertSame([$activity->id => 'Jornadas 2026 (archivada)'], $filter->getOptions());
 
