@@ -58,15 +58,25 @@ final class TreasuryCategoryModel extends Model
     }
 
     /**
+     * What the budgets expect of it, drafts included
+     *
+     * @return HasMany<TreasuryBudgetLineModel, $this>
+     */
+    public function budgetLines(): HasMany
+    {
+        return $this->hasMany(TreasuryBudgetLineModel::class, 'category_id');
+    }
+
+    /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
-     * a row read withExists(['opening', 'entries']), and never minds whether the rest of the row
+     * a row read withExists(['opening', 'entries', 'budgetLines']), and never minds whether the rest of the row
      * makes sense.
      */
     public function mayBeDeleted(): bool
     {
-        $isHeld = $this->hasAttribute('opening_exists') && $this->hasAttribute('entries_exists')
-            ? $this->getAttribute('opening_exists') || $this->getAttribute('entries_exists')
-            : $this->opening()->exists() || $this->entries()->exists();
+        $isHeld = $this->hasAttribute('opening_exists') && $this->hasAttribute('entries_exists') && $this->hasAttribute('budget_lines_exists')
+            ? $this->getAttribute('opening_exists') || $this->getAttribute('entries_exists') || $this->getAttribute('budget_lines_exists')
+            : $this->opening()->exists() || $this->entries()->exists() || $this->budgetLines()->exists();
 
         return $this->reserved === null && ! $isHeld;
     }

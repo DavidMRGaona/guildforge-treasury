@@ -18,8 +18,10 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Exceptions\ActivityNotFoundException;
 use Modules\Treasury\Domain\Exceptions\ActivityRefusedException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -29,6 +31,7 @@ final readonly class ActivityService implements ActivityServiceInterface
     public function __construct(
         private ActivityRepositoryInterface $activities,
         private EntryRepositoryInterface $entries,
+        private BudgetRepositoryInterface $budgets,
         private ChangeLogInterface $changes,
         private LinkableRecordLookupInterface $records,
         private TreasuryWriteLock $lock,
@@ -96,7 +99,11 @@ final readonly class ActivityService implements ActivityServiceInterface
     {
         $this->find($id);
 
-        return $this->entries->anyInActivity($id) ? ActivityRefusal::HasEntries : null;
+        return match (true) {
+            $this->entries->anyInActivity($id) => ActivityRefusal::HasEntries,
+            $this->budgets->anyOf(BudgetOwner::activity($id)) => ActivityRefusal::HasBudget,
+            default => null,
+        };
     }
 
     private function setArchived(string $id, bool $isArchived, ?string $actorId): void

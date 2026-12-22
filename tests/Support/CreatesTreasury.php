@@ -12,6 +12,7 @@ use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
+use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -19,10 +20,12 @@ use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Activity;
+use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\BudgetSource;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
@@ -32,8 +35,10 @@ use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -145,6 +150,54 @@ trait CreatesTreasury
     protected function anActivity(string $name = 'Jornadas 2026'): Activity
     {
         return app(ActivityServiceInterface::class)->create(new ActivityDataDTO($name), null);
+    }
+
+    /**
+     * A draft with what is expected of each of the usual categories, by name, in cents
+     *
+     * @param  array<string, int>  $cents
+     */
+    protected function aDraft(BudgetOwner $owner, array $cents = ['Donaciones' => 50_000, 'Alquiler del local' => 30_000], BudgetSource $source = BudgetSource::Blank): Budget
+    {
+        app(BudgetServiceInterface::class)->startDraft($owner, $source, null);
+
+        return $this->saveDraft($owner, $cents);
+    }
+
+    /**
+     * Writes a draft having read it as it is now
+     *
+     * @param  array<string, int>  $cents  by the name of a category
+     */
+    protected function saveDraft(BudgetOwner $owner, array $cents, ?string $actorId = null): Budget
+    {
+        $amounts = [];
+
+        foreach ($cents as $name => $amount) {
+            $amounts[$this->usual($name)] = Money::fromCents($amount);
+        }
+
+        return app(BudgetServiceInterface::class)->saveDraft($owner, $amounts, $this->readDraft($owner), $actorId);
+    }
+
+    protected function readDraft(BudgetOwner $owner): string
+    {
+        $draft = app(BudgetRepositoryInterface::class)->draftOf($owner);
+
+        return $draft instanceof Budget ? app(BudgetServiceInterface::class)->fingerprint($draft) : '';
+    }
+
+    /**
+     * Approves the draft of a fiscal year having read it as it is now
+     */
+    protected function approveBudget(FiscalYear $year, string $on = '2026-03-14', string $minutes = 'Acta 1/2026', ?string $actorId = null): Budget
+    {
+        return app(BudgetServiceInterface::class)->approve($year->id, new DateTimeImmutable($on), $minutes, $this->readDraft(BudgetOwner::fiscalYear($year->id)), $actorId);
+    }
+
+    protected function fixBudget(Activity $activity, ?string $actorId = null): Budget
+    {
+        return app(BudgetServiceInterface::class)->fix($activity->id, $this->readDraft(BudgetOwner::activity($activity->id)), $actorId);
     }
 
     /**

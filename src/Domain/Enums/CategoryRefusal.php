@@ -21,6 +21,9 @@ enum CategoryRefusal: string
     /** The ledger has entries in it: it is not deleted, and its type is fixed */
     case HasEntries = 'has_entries';
 
+    /** Some budget expects something of it, drafts included: it is not deleted, and its type is fixed */
+    case InBudget = 'in_budget';
+
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

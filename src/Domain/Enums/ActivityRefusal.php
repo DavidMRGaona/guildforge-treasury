@@ -18,6 +18,9 @@ enum ActivityRefusal: string
     /** The ledger has entries of it: it is archived instead */
     case HasEntries = 'has_entries';
 
+    /** It has a budget, or a draft of one: it is archived instead */
+    case HasBudget = 'has_budget';
+
     /** The record chosen is not there, or whoever links it may not see it */
     case LinkUnavailable = 'link_unavailable';
 

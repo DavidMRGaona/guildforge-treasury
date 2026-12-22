@@ -16,4 +16,7 @@ enum ChangeSubject: string
     case Entry = 'entry';
 
     case Activity = 'activity';
+
+    /** Every version of a budget; its id is the one of the fiscal year or activity it is of */
+    case Budget = 'budget';
 }
