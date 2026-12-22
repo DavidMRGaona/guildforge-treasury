@@ -41,6 +41,30 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         return array_map(Money::fromCents(...), $cents);
     }
 
+    public function onDays(string $accountId, array $days): array
+    {
+        $asked = array_unique(array_map(static fn (DateTimeImmutable $day): string => $day->format('Y-m-d'), $days));
+        sort($asked);
+
+        if ($asked === []) {
+            return [];
+        }
+
+        $moves = $this->movesOf($accountId);
+        $balance = $this->openedWith($accountId);
+        $balances = [];
+
+        foreach ($asked as $day) {
+            while ($moves !== [] && array_key_first($moves) <= $day) {
+                $balance += array_shift($moves);
+            }
+
+            $balances[$day] = Money::fromCents($balance);
+        }
+
+        return $balances;
+    }
+
     public function equity(?DateTimeImmutable $at = null): array
     {
         $left = [];
@@ -100,11 +124,36 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
      */
     private function shortfallOf(TreasuryAccountModel $cash, DateTimeImmutable $from): ?ShortfallDTO
     {
+        $balance = $this->openedWith($cash->id);
+
+        foreach ($this->movesOf($cash->id) as $day => $cents) {
+            $balance += $cents;
+
+            if ($balance < 0 && $day >= $from->format('Y-m-d')) {
+                return new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), new DateTimeImmutable($day));
+            }
+        }
+
+        return $balance < 0 ? new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), $from) : null;
+    }
+
+    private function openedWith(string $accountId): int
+    {
+        return (int) TreasuryOpeningBalanceModel::query()->where('account_id', $accountId)->sum('amount_cents');
+    }
+
+    /**
+     * What the entries of each day do to an account, from the oldest day
+     *
+     * @return array<string, int> by day, as Y-m-d
+     */
+    private function movesOf(string $accountId): array
+    {
         $days = [];
 
         foreach (['account_id' => 1, 'to_account_id' => -1] as $column => $sign) {
             $rows = TreasuryEntryModel::query()->toBase()
-                ->where($column, $cash->id)
+                ->where($column, $accountId)
                 ->groupBy('occurred_on')
                 ->selectRaw('occurred_on as day, sum(effect_cents) as cents')
                 ->get();
@@ -117,17 +166,8 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         }
 
         ksort($days);
-        $balance = (int) TreasuryOpeningBalanceModel::query()->where('account_id', $cash->id)->sum('amount_cents');
 
-        foreach ($days as $day => $cents) {
-            $balance += $cents;
-
-            if ($balance < 0 && $day >= $from->format('Y-m-d')) {
-                return new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), new DateTimeImmutable($day));
-            }
-        }
-
-        return $balance < 0 ? new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), $from) : null;
+        return $days;
     }
 
     /**

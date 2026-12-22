@@ -14,4 +14,7 @@ enum ChangeSubject: string
 
     /** An entry of the ledger, with its vouchers */
     case Entry = 'entry';
+
+    /** The balance checks of an account; its id is the account's */
+    case BalanceCheck = 'balance_check';
 }
