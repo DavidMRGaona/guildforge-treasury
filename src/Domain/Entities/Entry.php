@@ -38,6 +38,7 @@ final readonly class Entry
      * @param  string|null  $toAccountId  where a transfer goes; it comes from $accountId
      * @param  EquityMovement|null  $movement  only for one of equity
      * @param  string|null  $reversesEntryId  the entry this one undoes, whole or in part
+     * @param  string|null  $activityId  what it was for, only for income and expenses
      *
      * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
      *                                  not above zero or is past the cap, or a text is too long
@@ -57,6 +58,7 @@ final readonly class Entry
         ?string $notes = null,
         public ?string $reversesEntryId = null,
         public ?string $createdBy = null,
+        public ?string $activityId = null,
     ) {
         if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
             throw new InvalidArgumentException('An entry is above zero and up to the cap');
@@ -74,6 +76,10 @@ final readonly class Entry
 
         if (($kind === EntryKind::Equity) !== $movement instanceof EquityMovement) {
             throw new InvalidArgumentException('An entry of equity, and only that, says which movement it is');
+        }
+
+        if ($activityId !== null && ! $kind->takesActivity()) {
+            throw new InvalidArgumentException('Only income and expenses are of an activity');
         }
 
         $this->concept = $this->text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
@@ -112,14 +118,14 @@ final readonly class Entry
     {
         return hash('sha256', serialize([
             $this->kind->value, $this->occurredOn->format('Y-m-d'), $this->accountId, $this->toAccountId, $this->amount->cents,
-            $this->categoryId, $this->movement?->value, $this->concept, $this->counterparty, $this->notes,
+            $this->categoryId, $this->movement?->value, $this->concept, $this->counterparty, $this->notes, $this->activityId,
         ]));
     }
 
     /**
      * What changes from this entry to another; to none when it is deleted
      *
-     * @param  array<string, string>  $names  of accounts and categories, by id
+     * @param  array<string, string>  $names  of accounts, categories and activities, by id
      * @return list<FieldChange>
      */
     public function changesTo(?self $after, array $names): array
@@ -133,6 +139,7 @@ final readonly class Entry
             new FieldChange('to_account', $name($this->toAccountId), $name($after?->toAccountId)),
             new FieldChange('amount', (string) $this->amount->cents, $after instanceof self ? (string) $after->amount->cents : null),
             new FieldChange('category', $name($this->categoryId), $name($after?->categoryId)),
+            new FieldChange('activity', $name($this->activityId), $name($after?->activityId)),
             new FieldChange('movement', $this->movement?->value, $after?->movement?->value),
             new FieldChange('concept', $this->concept, $after?->concept),
             new FieldChange('counterparty', $this->counterparty, $after?->counterparty),

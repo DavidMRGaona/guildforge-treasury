@@ -13,6 +13,7 @@ use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalOptionsDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Activity;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -24,6 +25,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
@@ -42,6 +44,7 @@ final readonly class EntryService implements EntryServiceInterface
         private FiscalYearRepositoryInterface $years,
         private AccountRepositoryInterface $accounts,
         private CategoryRepositoryInterface $categories,
+        private ActivityRepositoryInterface $activities,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
@@ -191,8 +194,8 @@ final readonly class EntryService implements EntryServiceInterface
     }
 
     /**
-     * A reversal undoes what was entered where it was entered: its kind, accounts and category are
-     * those of the other, switched off or not
+     * A reversal undoes what was entered where it was entered: its kind, accounts, category and
+     * activity are those of the other, switched off or archived or not
      */
     private function keepingWhatItUndoes(Entry $original, EntryDataDTO $data): EntryDataDTO
     {
@@ -207,6 +210,7 @@ final readonly class EntryService implements EntryServiceInterface
             movement: $original->movement,
             counterparty: $data->counterparty,
             notes: $data->notes,
+            activityId: $original->activityId,
         );
     }
 
@@ -227,11 +231,13 @@ final readonly class EntryService implements EntryServiceInterface
             notes: $data->notes,
             reversesEntryId: $reversesEntryId,
             createdBy: $createdBy,
+            activityId: $data->kind->takesActivity() ? $data->activityId : null,
         );
     }
 
     /**
-     * Whether its accounts and its category can be used; those it already had, switched off or not
+     * Whether its accounts, its category and its activity can be used; those it already had, switched
+     * off or archived or not
      */
     private function placesRefusal(Entry $entry, ?Entry $before): ?EntryRefusal
     {
@@ -242,6 +248,14 @@ final readonly class EntryService implements EntryServiceInterface
 
             if (! $account instanceof Account || (! $account->isActive && ! in_array($accountId, $had, true))) {
                 return EntryRefusal::AccountUnavailable;
+            }
+        }
+
+        if ($entry->activityId !== null && $entry->activityId !== $before?->activityId) {
+            $activity = $this->activities->find($entry->activityId);
+
+            if (! $activity instanceof Activity || $activity->isArchived) {
+                return EntryRefusal::ActivityUnavailable;
             }
         }
 
@@ -299,7 +313,7 @@ final readonly class EntryService implements EntryServiceInterface
      */
     private function names(): array
     {
-        return [...$this->accounts->names(), ...$this->categories->names()];
+        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names()];
     }
 
     private function refuse(?EntryRefusal $refusal): void
