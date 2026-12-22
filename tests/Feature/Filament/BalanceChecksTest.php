@@ -184,10 +184,13 @@ final class BalanceChecksTest extends ModuleTestCase
 
     public function test_what_cannot_be_checked_is_told_instead_of_opening_the_dialog(): void
     {
+        // Checked before it was chosen for that
+        $this->aCheck($this->bank, 0);
         $this->saveSettings(new TreasurySettings(StartMonth::of(1), [], $this->bank->id));
 
         Livewire::test(ListTreasuryAccounts::class)
             ->assertTableColumnStateSet('squared_on', '—', $this->bank->id)
+            ->assertDontSee('el 01/03/2026')
             ->mountAction($this->checkOf($this->bank))
             ->assertNotified(BalanceCheckActions::refusal(BalanceCheckRefusal::NotARealAccount))
             ->assertActionNotMounted($this->checkOf($this->bank));

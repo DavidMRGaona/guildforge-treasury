@@ -40,8 +40,7 @@ final class ListTreasuryAccounts extends ListRecords
      */
     public function squaredOn(string $accountId): string
     {
-        // Nothing behind it to compare with
-        if (app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId === $accountId) {
+        if ($this->isUnclassified($accountId)) {
             return '—';
         }
 
@@ -55,7 +54,7 @@ final class ListTreasuryAccounts extends ListRecords
      */
     public function offSince(string $accountId): ?string
     {
-        $checks = $this->checksOf($accountId);
+        $checks = $this->isUnclassified($accountId) ? null : $this->checksOf($accountId);
 
         return $checks?->offOn instanceof \DateTimeImmutable && $checks->offBy instanceof Money
             ? TreasuryTexts::text('accounts.off_since', ['difference' => TreasuryTexts::signedMoney($checks->offBy), 'day' => $checks->offOn->format('d/m/Y')])
@@ -78,6 +77,14 @@ final class ListTreasuryAccounts extends ListRecords
     protected function rowGoneText(): string
     {
         return 'accounts.gone';
+    }
+
+    /**
+     * The one for payments not classified yet: nothing behind it to compare with
+     */
+    private function isUnclassified(string $accountId): bool
+    {
+        return app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId === $accountId;
     }
 
     private function checksOf(string $accountId): ?AccountChecksDTO
