@@ -55,7 +55,8 @@ interface FiscalYearServiceInterface
     public function approve(string $id): FiscalYear;
 
     /**
-     * Why it cannot be deleted, if it cannot: only the last one, while it is open
+     * Why it cannot be deleted, if it cannot: only the last one, while it is open and without
+     * entries
      *
      * @throws FiscalYearNotFoundException
      */

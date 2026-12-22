@@ -32,6 +32,20 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
         return TreasuryFiscalYearModel::query()->exists();
     }
 
+    public function containing(DateTimeImmutable $day): ?FiscalYear
+    {
+        // By the day alone: SQLite keeps a time beside it
+        return $this->toEntity(TreasuryFiscalYearModel::query()
+            ->whereDate('starts_on', '<=', $day->format('Y-m-d'))
+            ->whereDate('ends_on', '>=', $day->format('Y-m-d'))
+            ->first());
+    }
+
+    public function oldestOpen(): ?FiscalYear
+    {
+        return $this->toEntity(TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Open->value)->orderBy('position')->first());
+    }
+
     public function anyEarlierNotApproved(int $position): bool
     {
         return TreasuryFiscalYearModel::query()

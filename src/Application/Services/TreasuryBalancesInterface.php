@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Application\Services;
+
+use DateTimeImmutable;
+use Modules\Treasury\Application\DTOs\ShortfallDTO;
+use Modules\Treasury\Domain\ValueObjects\Money;
+
+/**
+ * What the ledger adds up to: what the first year opened with and every entry since. Never stored.
+ */
+interface TreasuryBalancesInterface
+{
+    /**
+     * What each account holds, by id
+     *
+     * @param  DateTimeImmutable|null  $at  at the end of that day; null with every entry
+     * @return array<string, Money>
+     */
+    public function accounts(?DateTimeImmutable $at = null): array;
+
+    /**
+     * What is left of each loan, deposit and money held for others, by category id
+     *
+     * @param  DateTimeImmutable|null  $at  at the end of that day; null with every entry
+     * @return array<string, Money>
+     */
+    public function equity(?DateTimeImmutable $at = null): array;
+
+    /**
+     * The cash boxes some day ends below zero, and the loans and deposits with less than nothing
+     * left. Money held for others is left out: it may be handed over before it is collected.
+     *
+     * @return list<ShortfallDTO>
+     */
+    public function shortfalls(): array;
+}

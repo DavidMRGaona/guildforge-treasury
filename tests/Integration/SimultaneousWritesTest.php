@@ -9,6 +9,7 @@ use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
@@ -16,6 +17,7 @@ use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\ModelLine;
@@ -23,6 +25,7 @@ use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Enums\SettingsRefusal;
 use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
+use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Exceptions\SettingsRefusedException;
@@ -204,6 +207,60 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $refused = $this->refusal(SettingsRefusedException::class, fn () => $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['cash' => $bank->id], null)));
 
         $this->assertSame(SettingsRefusal::AccountUnavailable, $refused->reason);
+    }
+
+    public function test_nothing_is_entered_changed_nor_deleted_when_the_year_was_closed_meanwhile(): void
+    {
+        $year = $this->firstYear('2026-01-01');
+        $entry = $this->anEntry();
+        $close = fn () => $this->closed($year);
+
+        foreach ([
+            fn () => $this->anEntry(),
+            fn () => $this->editEntry($entry->id, $this->entryData(cents: 1)),
+            static fn () => app(EntryServiceInterface::class)->delete($entry->id, null),
+        ] as $write) {
+            $this->meanwhile($close);
+            $this->assertSame(EntryRefusal::YearClosed, $this->refusal(EntryRefusedException::class, $write)->reason);
+        }
+
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 1_000]);
+    }
+
+    public function test_an_entry_changed_while_another_change_waits_is_not_undone(): void
+    {
+        $this->firstYear('2026-01-01');
+        $entry = $this->anEntry();
+        $this->meanwhile(fn () => $this->editEntry($entry->id, $this->entryData(cents: 2_000)));
+
+        $refused = $this->refusal(EntryRefusedException::class, fn () => $this->editEntry($entry->id, $this->entryData(cents: 3_000)));
+
+        $this->assertSame(EntryRefusal::ChangedMeanwhile, $refused->reason);
+    }
+
+    public function test_a_category_deleted_meanwhile_takes_no_entry(): void
+    {
+        $this->firstYear('2026-01-01');
+        $rent = $this->aCategory('Sede');
+        $this->meanwhile(static function () use ($rent): void {
+            app(CategoryServiceInterface::class)->delete($rent->id);
+        });
+
+        $refused = $this->refusal(EntryRefusedException::class, fn () => $this->anEntry(categoryId: $rent->id));
+
+        $this->assertSame(EntryRefusal::CategoryUnavailable, $refused->reason);
+    }
+
+    public function test_what_got_an_entry_meanwhile_is_not_deleted(): void
+    {
+        $year = $this->firstYear('2026-01-01');
+        $rent = $this->aCategory('Sede');
+        $enter = fn () => $this->anEntry(categoryId: $rent->id);
+
+        $this->meanwhile($enter);
+        $this->assertSame(CategoryRefusal::HasEntries, $this->refusal(CategoryRefusedException::class, static fn () => app(CategoryServiceInterface::class)->delete($rent->id))->reason);
+        $this->meanwhile($enter);
+        $this->assertSame(FiscalYearRefusal::HasEntries, $this->refusal(FiscalYearRefusedException::class, static fn () => app(FiscalYearServiceInterface::class)->delete($year->id, null))->reason);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Domain\Repositories;
 
+use DateTimeImmutable;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 
 interface FiscalYearRepositoryInterface
@@ -15,6 +16,16 @@ interface FiscalYearRepositoryInterface
     public function last(): ?FiscalYear;
 
     public function any(): bool;
+
+    /**
+     * The one that day is in; null when it is in none
+     */
+    public function containing(DateTimeImmutable $day): ?FiscalYear;
+
+    /**
+     * The first of those that take entries
+     */
+    public function oldestOpen(): ?FiscalYear;
 
     /**
      * Whether some year before that position is not approved yet

@@ -20,13 +20,23 @@ final class MeanwhileWriteLock extends TreasuryWriteLock
 
     public function acquire(): void
     {
+        $this->letTheOtherWrite();
+        parent::acquire();
+    }
+
+    public function share(): void
+    {
+        $this->letTheOtherWrite();
+        parent::share();
+    }
+
+    private function letTheOtherWrite(): void
+    {
         $meanwhile = $this->meanwhile;
         $this->meanwhile = null;
 
         if ($meanwhile instanceof Closure) {
             $meanwhile();
         }
-
-        parent::acquire();
     }
 }

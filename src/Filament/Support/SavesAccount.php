@@ -49,7 +49,7 @@ trait SavesAccount
 
             throw ValidationException::withMessages([
                 match ($refused->reason) {
-                    AccountRefusal::InSettings, AccountRefusal::HasOpeningBalance => 'data.is_active',
+                    AccountRefusal::InSettings, AccountRefusal::HasOpeningBalance, AccountRefusal::HasEntries => 'data.is_active',
                     AccountRefusal::OpeningOverdrawn => 'data.type',
                     AccountRefusal::NameTaken => 'data.name',
                 } => TreasuryAccountResource::refusal($refused->reason),

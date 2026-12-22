@@ -35,4 +35,7 @@ enum FiscalYearRefusal: string
 
     /** Only the last year may be deleted, so they stay one after another */
     case NotLast = 'not_last';
+
+    /** The ledger has entries in it */
+    case HasEntries = 'has_entries';
 }

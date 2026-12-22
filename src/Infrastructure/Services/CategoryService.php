@@ -20,6 +20,7 @@ use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
@@ -32,6 +33,7 @@ final readonly class CategoryService implements CategoryServiceInterface
         private OpeningRepositoryInterface $openings,
         private FiscalYearRepositoryInterface $years,
         private ChangeLogInterface $changes,
+        private EntryRepositoryInterface $entries,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -87,6 +89,7 @@ final readonly class CategoryService implements CategoryServiceInterface
     {
         return match (true) {
             $this->find($id)->reserved instanceof ReservedCategory => CategoryRefusal::Reserved,
+            $this->entries->anyInCategory($id) => CategoryRefusal::HasEntries,
             $this->openings->hasCategory($id) => CategoryRefusal::InOpening,
             default => null,
         };

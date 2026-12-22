@@ -16,6 +16,7 @@ use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
 use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\Iban;
@@ -27,6 +28,7 @@ final readonly class AccountService implements AccountServiceInterface
     public function __construct(
         private AccountRepositoryInterface $accounts,
         private OpeningRepositoryInterface $openings,
+        private EntryRepositoryInterface $entries,
         private TreasurySettingsInterface $settings,
         private TreasuryWriteLock $lock,
     ) {}
@@ -65,6 +67,7 @@ final readonly class AccountService implements AccountServiceInterface
     {
         return match (true) {
             $this->openings->balanceOf($id) instanceof Money => AccountRefusal::HasOpeningBalance,
+            $this->entries->anyInAccount($id) => AccountRefusal::HasEntries,
             $this->settings->current()->uses($id) => AccountRefusal::InSettings,
             default => null,
         };

@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Domain\Entities;
+
+use DateTimeImmutable;
+use InvalidArgumentException;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\Money;
+
+/**
+ * One line of the ledger: money that came in, went out or moved, on a day, through an account. The
+ * amount is always above zero; what it does to the account is worked out from its kind, the other
+ * way round when it is a reversal.
+ */
+final readonly class Entry
+{
+    /** 999.999,99 €: far more than an association moves at once, and still stops a slip of the keys */
+    public const int MAX_CENTS = 99_999_999;
+
+    public const int CONCEPT_MAX_LENGTH = 200;
+
+    public const int COUNTERPARTY_MAX_LENGTH = 150;
+
+    public const int NOTES_MAX_LENGTH = 1000;
+
+    public string $concept;
+
+    public ?string $counterparty;
+
+    public ?string $notes;
+
+    /**
+     * @param  string|null  $toAccountId  where a transfer goes; it comes from $accountId
+     * @param  EquityMovement|null  $movement  only for one of equity
+     * @param  string|null  $reversesEntryId  the entry this one undoes, whole or in part
+     *
+     * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
+     *                                  not above zero or is past the cap, or a text is too long
+     */
+    public function __construct(
+        public string $id,
+        public string $fiscalYearId,
+        public EntryKind $kind,
+        public DateTimeImmutable $occurredOn,
+        public string $accountId,
+        public Money $amount,
+        string $concept,
+        public ?string $toAccountId = null,
+        public ?string $categoryId = null,
+        public ?EquityMovement $movement = null,
+        ?string $counterparty = null,
+        ?string $notes = null,
+        public ?string $reversesEntryId = null,
+        public ?string $createdBy = null,
+    ) {
+        if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
+            throw new InvalidArgumentException('An entry is above zero and up to the cap');
+        }
+
+        $isTransfer = $kind === EntryKind::Transfer;
+
+        if ($isTransfer !== ($toAccountId !== null) || $toAccountId === $accountId) {
+            throw new InvalidArgumentException('A transfer, and only that, goes to another account');
+        }
+
+        if ($isTransfer === ($categoryId !== null)) {
+            throw new InvalidArgumentException('Every entry but a transfer has a category');
+        }
+
+        if (($kind === EntryKind::Equity) !== $movement instanceof EquityMovement) {
+            throw new InvalidArgumentException('An entry of equity, and only that, says which movement it is');
+        }
+
+        $this->concept = self::text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
+        $this->counterparty = self::text($counterparty, self::COUNTERPARTY_MAX_LENGTH);
+        $this->notes = self::text($notes, self::NOTES_MAX_LENGTH);
+
+        if ($reversesEntryId !== null && $this->notes === null) {
+            throw new InvalidArgumentException('A reversal says why in its notes');
+        }
+    }
+
+    public function isReversal(): bool
+    {
+        return $this->reversesEntryId !== null;
+    }
+
+    /**
+     * What it adds to its account, below zero when it takes money out. A transfer adds the opposite
+     * to the account it goes to.
+     */
+    public function effect(): Money
+    {
+        $isMoneyIn = match ($this->kind) {
+            EntryKind::Income => true,
+            EntryKind::Expense, EntryKind::Transfer => false,
+            EntryKind::Equity => $this->movement?->isMoneyIn() === true,
+        };
+
+        return $isMoneyIn === $this->isReversal() ? Money::zero()->minus($this->amount) : $this->amount;
+    }
+
+    /**
+     * What tells whether somebody changed it since it was read
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', serialize([
+            $this->kind->value, $this->occurredOn->format('Y-m-d'), $this->accountId, $this->toAccountId, $this->amount->cents,
+            $this->categoryId, $this->movement?->value, $this->concept, $this->counterparty, $this->notes,
+        ]));
+    }
+
+    /**
+     * What changes from this entry to another; to none when it is deleted
+     *
+     * @param  array<string, string>  $names  of accounts and categories, by id
+     * @return list<FieldChange>
+     */
+    public function changesTo(?self $after, array $names): array
+    {
+        $name = static fn (?string $id): ?string => $id === null ? null : $names[$id] ?? null;
+
+        return FieldChange::real([
+            new FieldChange('kind', $this->kind->value, $after?->kind->value),
+            new FieldChange('occurred_on', $this->occurredOn->format('Y-m-d'), $after?->occurredOn->format('Y-m-d')),
+            new FieldChange('account', $name($this->accountId), $name($after?->accountId)),
+            new FieldChange('to_account', $name($this->toAccountId), $name($after?->toAccountId)),
+            new FieldChange('amount', (string) $this->amount->cents, $after instanceof self ? (string) $after->amount->cents : null),
+            new FieldChange('category', $name($this->categoryId), $name($after?->categoryId)),
+            new FieldChange('movement', $this->movement?->value, $after?->movement?->value),
+            new FieldChange('concept', $this->concept, $after?->concept),
+            new FieldChange('counterparty', $this->counterparty, $after?->counterparty),
+            new FieldChange('notes', $this->notes, $after?->notes),
+        ]);
+    }
+
+    /**
+     * Without surrounding spaces; blank is none
+     */
+    private static function text(?string $text, int $maxLength): ?string
+    {
+        $text = CatalogueName::normalise((string) $text);
+
+        if (mb_strlen($text) > $maxLength) {
+            throw new InvalidArgumentException('A text of an entry is longer than it may be');
+        }
+
+        return $text === '' ? null : $text;
+    }
+}

@@ -40,6 +40,7 @@ final class TreasuryWriteLockTest extends ModuleTestCase
 
         try {
             $this->assertThrows(static fn () => app(TreasuryWriteLock::class)->acquire(), LogicException::class);
+            $this->assertThrows(static fn () => app(TreasuryWriteLock::class)->share(), LogicException::class);
         } finally {
             for ($i = 0; $i < $level; $i++) {
                 $connection->beginTransaction();
@@ -65,12 +66,21 @@ final class TreasuryWriteLockTest extends ModuleTestCase
             // The row committed, so what is waited for is its lock and not its creation
             $other->table('treasury_locks')->insertOrIgnore(['name' => 'treasury']);
             $other->statement("SET lock_timeout = '200ms'");
-            app(TreasuryWriteLock::class)->acquire();
+            $waits = function (string $lock) use ($other): void {
+                $this->assertThrows(
+                    static fn () => $other->table('treasury_locks')->where('name', 'treasury')->{$lock}()->value('name'),
+                    static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03',
+                );
+            };
 
-            $this->assertThrows(
-                static fn () => $other->table('treasury_locks')->where('name', 'treasury')->lockForUpdate()->value('name'),
-                static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03',
-            );
+            // Entries share it and only keep out who wants it for itself
+            app(TreasuryWriteLock::class)->share();
+            $this->assertSame('treasury', $other->table('treasury_locks')->where('name', 'treasury')->sharedLock()->value('name'));
+            $waits('lockForUpdate');
+
+            app(TreasuryWriteLock::class)->acquire();
+            $waits('lockForUpdate');
+            $waits('sharedLock');
         } finally {
             DB::connection()->rollBack(0);
             DB::connection()->beginTransaction();

@@ -15,6 +15,9 @@ enum AccountRefusal: string
     /** The first fiscal year opened with money in it */
     case HasOpeningBalance = 'has_opening_balance';
 
+    /** The ledger has entries in it */
+    case HasEntries = 'has_entries';
+
     /** The settings send payments to it: they are changed first */
     case InSettings = 'in_settings';
 

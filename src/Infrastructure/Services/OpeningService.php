@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
@@ -36,6 +37,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         private OpeningRepositoryInterface $openings,
         private AccountRepositoryInterface $accounts,
         private CategoryRepositoryInterface $categories,
+        private EntryRepositoryInterface $entries,
         private TreasurySettingsInterface $settings,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
@@ -133,7 +135,9 @@ final readonly class OpeningService implements OpeningServiceInterface
      */
     private function check(Opening $opening, ?string $fiscalYearId): void
     {
-        $refusal = $this->balancesRefusal($opening) ?? $this->namesRefusal($opening, $fiscalYearId);
+        $refusal = $this->balancesRefusal($opening)
+            ?? ($this->changesAKindInUse($opening, $fiscalYearId) ? OpeningRefusal::KindFixed : null)
+            ?? $this->namesRefusal($opening, $fiscalYearId);
 
         if ($refusal instanceof OpeningRefusal) {
             throw OpeningRefusedException::because($refusal);
@@ -167,6 +171,28 @@ final readonly class OpeningService implements OpeningServiceInterface
         }
 
         return $missing === [] ? null : OpeningRefusal::BalanceMissing;
+    }
+
+    /**
+     * Its movements in the ledger say what it is: a loan with entries never becomes a deposit
+     */
+    private function changesAKindInUse(Opening $opening, ?string $fiscalYearId): bool
+    {
+        $kinds = [];
+
+        foreach ($fiscalYearId === null ? [] : $this->openings->of($fiscalYearId)->equity as $position) {
+            $kinds[(string) $position->categoryId] = $position->kind;
+        }
+
+        foreach ($opening->equity as $position) {
+            $id = (string) $position->categoryId;
+
+            if (isset($kinds[$id]) && $kinds[$id] !== $position->kind && $this->entries->anyInCategory($id)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

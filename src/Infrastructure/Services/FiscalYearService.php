@@ -19,6 +19,7 @@ use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Opening;
@@ -29,6 +30,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
     public function __construct(
         private FiscalYearRepositoryInterface $years,
         private OpeningRepositoryInterface $openings,
+        private EntryRepositoryInterface $entries,
         private AccountRepositoryInterface $accounts,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
@@ -99,6 +101,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
             $year->status === FiscalYearStatus::Approved => FiscalYearRefusal::Approved,
             ! $year->isOpen() => FiscalYearRefusal::NotOpen,
             $this->years->last()?->id !== $year->id => FiscalYearRefusal::NotLast,
+            $this->entries->anyInYear($id) => FiscalYearRefusal::HasEntries,
             default => null,
         };
     }

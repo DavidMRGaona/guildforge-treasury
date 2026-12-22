@@ -11,4 +11,7 @@ enum ChangeSubject: string
 {
     /** What the first fiscal year opened with; its id is the year's */
     case Opening = 'opening';
+
+    /** An entry of the ledger, with its vouchers */
+    case Entry = 'entry';
 }

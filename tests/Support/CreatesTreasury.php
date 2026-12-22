@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Support;
 
+use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
+use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Category;
+use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
+use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -29,6 +36,9 @@ use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Domain\ValueObjects\OpeningBalance;
 use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 
 /**
@@ -67,6 +77,77 @@ trait CreatesTreasury
     protected function editCategory(string $id, CategoryDataDTO $data, ?string $actorId = null): Category
     {
         return app(CategoryServiceInterface::class)->update($id, $data, app(CategoryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
+     * An expense of 10 € on 1 March 2026 unless told otherwise, with the first active account and a
+     * category made up when none is given
+     *
+     * @param  list<Voucher>  $vouchers
+     */
+    protected function anEntry(
+        EntryKind $kind = EntryKind::Expense,
+        int $cents = 1_000,
+        string $on = '2026-03-01',
+        ?string $accountId = null,
+        ?string $toAccountId = null,
+        ?string $categoryId = null,
+        ?EquityMovement $movement = null,
+        string $concept = 'Un apunte',
+        array $vouchers = [],
+        ?string $actorId = null,
+    ): Entry {
+        return app(EntryServiceInterface::class)->create(
+            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept),
+            new VoucherList($vouchers),
+            $actorId,
+        );
+    }
+
+    protected function entryData(
+        EntryKind $kind = EntryKind::Expense,
+        int $cents = 1_000,
+        string $on = '2026-03-01',
+        ?string $accountId = null,
+        ?string $toAccountId = null,
+        ?string $categoryId = null,
+        ?EquityMovement $movement = null,
+        string $concept = 'Un apunte',
+        ?string $counterparty = null,
+        ?string $notes = null,
+    ): EntryDataDTO {
+        return new EntryDataDTO(
+            kind: $kind,
+            occurredOn: new DateTimeImmutable($on),
+            accountId: $accountId ?? app(AccountRepositoryInterface::class)->all()[0]->id,
+            amount: Money::fromCents($cents),
+            concept: $concept,
+            toAccountId: $toAccountId,
+            categoryId: $categoryId ?? match ($kind) {
+                EntryKind::Income => $this->usual('Donaciones'),
+                EntryKind::Expense => $this->usual('Alquiler del local'),
+                default => null,
+            },
+            movement: $movement,
+            counterparty: $counterparty,
+            notes: $notes,
+        );
+    }
+
+    /**
+     * The id of one of the usual categories, which every site starts with
+     */
+    protected function usual(string $name): string
+    {
+        return TreasuryCategoryModel::query()->where('name', $name)->sole()->id;
+    }
+
+    /**
+     * Edits an entry having read it as it is now
+     */
+    protected function editEntry(string $id, EntryDataDTO $data, ?string $actorId = null): Entry
+    {
+        return app(EntryServiceInterface::class)->update($id, $data, app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
     }
 
     /**

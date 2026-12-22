@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Unit;
+
+use DateTimeImmutable;
+use InvalidArgumentException;
+use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class EntryTest extends TestCase
+{
+    /**
+     * @return array<string, array{array<string, mixed>, int}>
+     */
+    public static function effects(): array
+    {
+        $equity = static fn (EquityMovement $movement): array => ['kind' => EntryKind::Equity, 'movement' => $movement];
+
+        return [
+            'income' => [['kind' => EntryKind::Income], 1_050],
+            'an expense' => [[], -1_050],
+            'a transfer, for the account it comes from' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null], -1_050],
+            'a loan received' => [$equity(EquityMovement::LoanReceived), 1_050],
+            'a loan repaid' => [$equity(EquityMovement::LoanRepaid), -1_050],
+            'a deposit given' => [$equity(EquityMovement::DepositGiven), -1_050],
+            'a deposit recovered' => [$equity(EquityMovement::DepositRecovered), 1_050],
+            'money of others collected' => [$equity(EquityMovement::ThirdPartyCollected), 1_050],
+            'money of others handed over' => [$equity(EquityMovement::ThirdPartyHandedOver), -1_050],
+            'a reversed expense' => [['reversesEntryId' => 'other', 'notes' => 'Error'], 1_050],
+            'reversed income' => [['kind' => EntryKind::Income, 'reversesEntryId' => 'other', 'notes' => 'Error'], -1_050],
+            'a reversed loan' => [[...$equity(EquityMovement::LoanReceived), 'reversesEntryId' => 'other', 'notes' => 'Error'], -1_050],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('effects')]
+    public function test_what_it_does_to_its_account(array $data, int $cents): void
+    {
+        $this->assertSame($cents, $this->entry($data)->effect()->cents);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function impossible(): array
+    {
+        return [
+            'nothing' => [['amount' => Money::zero()]],
+            'below zero' => [['amount' => Money::fromCents(-1)]],
+            'past the cap' => [['amount' => Money::fromCents(Entry::MAX_CENTS + 1)]],
+            'a transfer to nowhere' => [['kind' => EntryKind::Transfer, 'categoryId' => null]],
+            'a transfer to the same account' => [['kind' => EntryKind::Transfer, 'categoryId' => null, 'toAccountId' => 'bank']],
+            'a transfer with a category' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash']],
+            'an expense to another account' => [['toAccountId' => 'cash']],
+            'an expense with no category' => [['categoryId' => null]],
+            'equity with no movement' => [['kind' => EntryKind::Equity]],
+            'an expense with a movement' => [['movement' => EquityMovement::LoanRepaid]],
+            'no concept' => [['concept' => "\u{00A0} "]],
+            'a long concept' => [['concept' => str_repeat('ñ', 201)]],
+            'a long counterparty' => [['counterparty' => str_repeat('ñ', 151)]],
+            'long notes' => [['notes' => str_repeat('ñ', 1001)]],
+            'a reversal that does not say why' => [['reversesEntryId' => 'other', 'notes' => ' ']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('impossible')]
+    public function test_what_makes_no_sense_is_no_entry(array $data): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->entry($data);
+    }
+
+    public function test_texts_are_trimmed_and_the_cap_is_taken(): void
+    {
+        $entry = $this->entry(['concept' => ' Luz ', 'counterparty' => ' ', 'notes' => '', 'amount' => Money::fromCents(Entry::MAX_CENTS)]);
+
+        $this->assertSame(['Luz', null, null], [$entry->concept, $entry->counterparty, $entry->notes]);
+        $this->assertSame('999999,99', $entry->amount->format(',', ''));
+    }
+
+    public function test_what_changes_is_said_with_the_names_of_then(): void
+    {
+        $names = ['bank' => 'Banco', 'cash' => 'Caja', 'rent' => 'Alquiler'];
+        $before = $this->entry();
+        $after = $this->entry(['accountId' => 'cash', 'amount' => Money::fromCents(20), 'notes' => 'Con recibo']);
+
+        $said = static fn (array $changes): array => array_map(static fn (FieldChange $change): array => [$change->field, $change->from, $change->to], $changes);
+        $this->assertSame([['account', 'Banco', 'Caja'], ['amount', '1050', '20'], ['notes', null, 'Con recibo']], $said($before->changesTo($after, $names)));
+        $this->assertSame([], $before->changesTo($this->entry(), $names));
+        $this->assertSame(
+            [['kind', 'expense', null], ['occurred_on', '2026-03-02', null], ['account', 'Banco', null], ['amount', '1050', null], ['category', 'Alquiler', null], ['concept', 'Local', null]],
+            $said($before->changesTo(null, $names)),
+        );
+        $this->assertNotSame($before->fingerprint(), $after->fingerprint());
+        $this->assertSame($before->fingerprint(), $this->entry()->fingerprint());
+    }
+
+    /**
+     * An expense of 10,50 € unless told otherwise
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function entry(array $data = []): Entry
+    {
+        return new Entry(...[...[
+            'id' => 'entry', 'fiscalYearId' => 'year', 'kind' => EntryKind::Expense, 'occurredOn' => new DateTimeImmutable('2026-03-02'),
+            'accountId' => 'bank', 'amount' => Money::fromCents(1_050), 'concept' => 'Local', 'categoryId' => 'rent',
+        ], ...$data]);
+    }
+}

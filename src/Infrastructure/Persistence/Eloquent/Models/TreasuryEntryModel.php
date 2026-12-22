@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
+
+use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * An entry of the ledger as stored. Written only through EntryServiceInterface; the panel reads it.
+ *
+ * @property string $id
+ * @property string $fiscal_year_id
+ * @property string $kind
+ * @property Carbon $occurred_on
+ * @property string $account_id
+ * @property string|null $to_account_id
+ * @property int $amount_cents
+ * @property int $effect_cents
+ * @property string|null $category_id
+ * @property string|null $movement
+ * @property string $concept
+ * @property string|null $counterparty
+ * @property string|null $notes
+ * @property string|null $reverses_entry_id
+ * @property string|null $created_by
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read TreasuryFiscalYearModel $fiscalYear
+ * @property-read TreasuryAccountModel $account
+ * @property-read TreasuryAccountModel|null $toAccount
+ * @property-read TreasuryCategoryModel|null $category
+ * @property-read TreasuryEntryModel|null $reversed
+ * @property-read Collection<int, TreasuryEntryModel> $reversals
+ * @property-read Collection<int, TreasuryVoucherModel> $vouchers
+ * @property-read UserModel|null $creator
+ */
+final class TreasuryEntryModel extends Model
+{
+    use HasUuids;
+    use StoresInstantsInStorageTimezone;
+
+    protected $table = 'treasury_entries';
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'fiscal_year_id', 'kind', 'occurred_on', 'account_id', 'to_account_id', 'amount_cents', 'effect_cents', 'category_id',
+        'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            // A calendar day: it keeps its day whatever the zones
+            'occurred_on' => 'date',
+            'amount_cents' => 'integer',
+            'effect_cents' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<TreasuryFiscalYearModel, $this>
+     */
+    public function fiscalYear(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryFiscalYearModel::class, 'fiscal_year_id');
+    }
+
+    /**
+     * @return BelongsTo<TreasuryAccountModel, $this>
+     */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryAccountModel::class, 'account_id');
+    }
+
+    /**
+     * @return BelongsTo<TreasuryAccountModel, $this>
+     */
+    public function toAccount(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryAccountModel::class, 'to_account_id');
+    }
+
+    /**
+     * @return BelongsTo<TreasuryCategoryModel, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryCategoryModel::class, 'category_id');
+    }
+
+    /**
+     * The one it undoes, when it is a reversal
+     *
+     * @return BelongsTo<self, $this>
+     */
+    public function reversed(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reverses_entry_id');
+    }
+
+    /**
+     * @return HasMany<self, $this>
+     */
+    public function reversals(): HasMany
+    {
+        return $this->hasMany(self::class, 'reverses_entry_id')->orderBy('occurred_on');
+    }
+
+    /**
+     * @return HasMany<TreasuryVoucherModel, $this>
+     */
+    public function vouchers(): HasMany
+    {
+        return $this->hasMany(TreasuryVoucherModel::class, 'entry_id')->orderBy('sort');
+    }
+
+    /**
+     * Who entered it, read when shown, deactivated accounts included
+     *
+     * @return BelongsTo<UserModel, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(UserModel::class, 'created_by')->withTrashed();
+    }
+}
