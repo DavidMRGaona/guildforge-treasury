@@ -192,7 +192,7 @@ final class TreasuryCategoryResource extends BaseResource
                     ->boolean()
                     ->visibleFrom('xl'),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists('opening'))
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists(['opening', 'entries']))
             ->filters([
                 SelectFilter::make('type')
                     ->label(self::text('fields.type'))

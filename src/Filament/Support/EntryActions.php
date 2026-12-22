@@ -16,6 +16,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalOptionsDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
@@ -74,20 +75,27 @@ final class EntryActions
             ->icon('heroicon-o-arrow-uturn-left')
             ->color('gray')
             ->authorize('reverse')
-            ->disabled(static fn (TreasuryEntryModel $record): bool => self::reversalRefusal($record->id) instanceof EntryRefusal)
-            ->tooltip(static function (TreasuryEntryModel $record): ?string {
-                $refusal = self::reversalRefusal($record->id);
-
-                return $refusal instanceof EntryRefusal ? self::refusal($refusal) : null;
-            })
+            ->disabled(static fn (TreasuryEntryModel $record): bool => $record->isUndone())
+            ->tooltip(static fn (TreasuryEntryModel $record): ?string => $record->isUndone() ? self::refusal(EntryRefusal::ReversedTooMuch) : null)
             ->modalHeading(self::text('reversal.heading'))
             ->modalDescription(self::text('reversal.description'))
-            ->fillForm(static function (TreasuryEntryModel $record): array {
-                $options = app(EntryServiceInterface::class)->reversalOptions($record->id);
+            ->fillForm(static function (Action $action, TreasuryEntryModel $record): array {
+                $options = null;
+                // Anything else that keeps it from being undone is told instead of opening the dialog
+                self::attempt($action, static function () use ($record, &$options): void {
+                    $entries = app(EntryServiceInterface::class);
+                    $refusal = $entries->reversalRefusal($record->id);
+
+                    if ($refusal instanceof EntryRefusal) {
+                        throw EntryRefusedException::because($refusal);
+                    }
+
+                    $options = $entries->reversalOptions($record->id);
+                });
 
                 return [
                     'occurred_on' => $options?->to->format('Y-m-d'),
-                    'amount' => $options === null ? null : MoneyInput::write($options->left),
+                    'amount' => $options instanceof ReversalOptionsDTO ? MoneyInput::write($options->left) : null,
                     'concept' => Str::limit(self::text('reversal.concept', ['concept' => $record->concept]), Entry::CONCEPT_MAX_LENGTH - 1, '…'),
                 ];
             })
@@ -192,8 +200,19 @@ final class EntryActions
      */
     private static function run(Action $action, Closure $write, ?string $changedMeanwhile = null): void
     {
+        self::attempt($action, $write, $changedMeanwhile);
+        $action->success();
+    }
+
+    /**
+     * What the service refuses is a notice, and stops the action
+     *
+     * @param  Closure(): void  $ask
+     */
+    private static function attempt(Action $action, Closure $ask, ?string $changedMeanwhile = null): void
+    {
         try {
-            $write();
+            $ask();
         } catch (EntryRefusedException $refused) {
             self::tell($refused->reason === EntryRefusal::ChangedMeanwhile && $changedMeanwhile !== null ? $changedMeanwhile : self::refusal($refused->reason));
             $action->halt();
@@ -204,17 +223,6 @@ final class EntryActions
             // The fields refuse it first; what slips past them is still no error page
             self::tell(TreasuryTexts::text('validation.not_saved'));
             $action->halt();
-        }
-
-        $action->success();
-    }
-
-    private static function reversalRefusal(string $id): ?EntryRefusal
-    {
-        try {
-            return app(EntryServiceInterface::class)->reversalRefusal($id);
-        } catch (EntryNotFoundException) {
-            return null;
         }
     }
 

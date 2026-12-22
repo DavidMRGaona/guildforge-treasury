@@ -8,11 +8,15 @@ use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -23,6 +27,7 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -40,8 +45,10 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasury
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -273,7 +280,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
     public function test_an_entry_shows_its_vouchers_as_links_out_of_the_site(): void
     {
-        $entry = $this->anEntry(on: '2026-02-01', concept: 'Imprenta', vouchers: [new Voucher(null, 'https://example.com/a.pdf?x=1&y=2', 'F-1', new \DateTimeImmutable('2026-01-31'), 'B12345678')]);
+        $entry = $this->anEntry(on: '2026-02-01', concept: 'Imprenta', vouchers: [new Voucher(null, 'https://example.com/a.pdf?x=1&y=2', 'F-1', new DateTimeImmutable('2026-01-31'), 'B12345678')]);
 
         Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
             ->assertSee(['Imprenta', '-10,00 €', 'Fuera de la web', 'F-1', '31/01/2026', 'B12345678'])
@@ -381,6 +388,13 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
             ->call('save')
             ->assertHasNoFormErrors();
         $this->assertSame(2_000, $reversal->refresh()->effect_cents);
+
+        // Undone whole: neither its page nor its row offers it any more
+        app(EntryServiceInterface::class)->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-06-15'), Money::fromCents(3_000), 'El resto', 'Era menos'), null);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertActionDisabled(EntryActions::REVERSE);
+        Livewire::test(ListTreasuryEntries::class)
+            ->filterTable('fiscal_year_id', $this->year->id)
+            ->assertActionDisabled(TestAction::make(EntryActions::REVERSE)->table($this->model($entry)));
     }
 
     public function test_what_was_switched_off_is_kept_and_not_offered(): void
@@ -426,6 +440,101 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_vouchers', 0);
     }
 
+    public function test_whoever_stops_managing_with_a_dialog_open_deletes_and_reverses_nothing(): void
+    {
+        $approved = $this->anEntry(on: '2025-02-01');
+        $this->approved($this->year);
+        $entry = $this->model($this->anEntry(on: '2026-02-01'));
+        $row = TestAction::make(DeleteAction::class)->table($entry);
+        $list = static fn () => Livewire::test(ListTreasuryEntries::class);
+        $reversed = static fn () => Livewire::test(ViewTreasuryEntry::class, ['record' => $approved->id]);
+
+        foreach ([
+            [$list, $row, ['confirmation' => true]],
+            [static fn () => Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id]), DeleteAction::class, ['confirmation' => true]],
+            [static fn () => Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id]), DeleteAction::class, ['confirmation' => true]],
+            [$reversed, EntryActions::REVERSE, ['notes' => 'De más']],
+        ] as [$open, $action, $data]) {
+            $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+            $this->actingAs($user);
+            $page = $open()->mountAction($action)->fillForm($data);
+
+            $this->stopManaging($user);
+            $this->assertTrue(TreasuryEntryResource::canViewAny());
+
+            // What the browser sends when the dialog is confirmed
+            $page->call('callMountedAction');
+            $this->assertDatabaseCount('treasury_entries', 2);
+        }
+
+        // The same dialogs, by somebody who still manages them
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
+        $reversed()->mountAction(EntryActions::REVERSE)->fillForm(['notes' => 'De más'])->call('callMountedAction');
+        $this->assertDatabaseCount('treasury_entries', 3);
+        $list()->mountAction($row)->fillForm(['confirmation' => true])->call('callMountedAction');
+        $this->assertDatabaseMissing('treasury_entries', ['id' => $entry->id]);
+    }
+
+    public function test_the_histories_are_not_read_once_the_permission_is_gone(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01');
+        app(EntryServiceInterface::class)->delete($this->anEntry(on: '2026-02-02')->id, null);
+        $user = $this->userWith(TreasuryPermissions::MANAGE);
+        $this->actingAs($user);
+        $list = Livewire::test(ListTreasuryEntries::class)->assertActionVisible(ChangeHistory::DELETED_ENTRIES);
+        $view = Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertActionVisible(ChangeHistory::ENTRY);
+
+        $this->stopManaging($user);
+
+        $list->call('mountAction', ChangeHistory::DELETED_ENTRIES)->assertForbidden();
+        $view->call('mountAction', ChangeHistory::ENTRY)->assertForbidden();
+    }
+
+    public function test_one_deleted_while_its_change_waits_is_told(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01');
+        $page = Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1']);
+        $this->app->instance(TreasuryWriteLock::class, new MeanwhileWriteLock(static function () use ($entry): void {
+            TreasuryEntryModel::query()->whereKey($entry->id)->delete();
+        }));
+
+        $page->call('save')->assertNotified('La entrada ya no existe: alguien la ha borrado.');
+    }
+
+    public function test_one_row_that_makes_no_sense_does_not_take_the_ledger_down(): void
+    {
+        $entry = $this->model($this->anEntry(on: '2025-02-01'));
+        $this->approved($this->year);
+        // Written around the module: an expense in no category
+        TreasuryEntryModel::query()->whereKey($entry->id)->update(['category_id' => null]);
+
+        Livewire::test(ListTreasuryEntries::class)
+            ->filterTable('fiscal_year_id', $this->year->id)
+            ->assertCanSeeTableRecords([$entry->refresh()]);
+    }
+
+    public function test_a_longer_ledger_of_an_approved_year_asks_the_database_no_more(): void
+    {
+        $queries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::test(ListTreasuryEntries::class)->filterTable('fiscal_year_id', $this->year->id)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $first = $this->anEntry(on: '2025-02-01');
+        foreach (range(1, 4) as $day) {
+            $this->anEntry(on: '2025-03-0'.$day);
+        }
+        $this->approved($this->year);
+        $queries();
+        $longer = $queries();
+        TreasuryEntryModel::query()->whereKeyNot($first->id)->delete();
+
+        $this->assertSame($queries(), $longer);
+    }
+
     public function test_a_read_only_impersonation_reads_the_history_and_changes_nothing(): void
     {
         $entry = $this->model($this->anEntry(on: '2026-02-01'));
@@ -447,6 +556,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
     public function test_without_an_open_year_there_is_nowhere_to_enter_anything(): void
     {
+        $entry = $this->anEntry(on: '2025-02-01');
         $this->approved($this->year);
         $second = app(FiscalYearRepositoryInterface::class)->last();
         $this->assertInstanceOf(FiscalYear::class, $second);
@@ -454,6 +564,11 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
         Livewire::test(ListTreasuryEntries::class)->assertActionHidden('create');
         Livewire::test(CreateTreasuryEntry::class)->assertForbidden();
+        // Nor anywhere to undo one of an approved year
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->mountAction(EntryActions::REVERSE)
+            ->assertNotified(EntryActions::refusal(EntryRefusal::NoFiscalYear))
+            ->assertActionNotMounted(EntryActions::REVERSE);
     }
 
     private function model(Entry $entry): TreasuryEntryModel

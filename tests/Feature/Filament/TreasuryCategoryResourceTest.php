@@ -249,6 +249,23 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         TreasuryCategoryModel::query()->whereKey($sales->id)->update(['type' => 'expense', 'model_line' => null]);
 
         Livewire::test(ListTreasuryCategories::class)->searchTable('Ventas')->assertCanSeeTableRecords([$sales->refresh()]);
+
+        // And one of a kind of equity there is not
+        TreasuryCategoryModel::query()->whereKey($sales->id)->update(['type' => 'equity', 'equity_kind' => 'shares']);
+        Livewire::test(ListTreasuryCategories::class)->searchTable('Ventas')->assertCanSeeTableRecords([$sales->refresh()]);
+    }
+
+    public function test_one_with_entries_is_not_offered_to_be_deleted(): void
+    {
+        $this->firstYear('2026-01-01', $this->opening([$this->anAccount()->id => 100_000]));
+        $rent = $this->named('Alquiler del local');
+        $row = TestAction::make(DeleteAction::class)->table($rent);
+        Livewire::test(ListTreasuryCategories::class)->searchTable($rent->name)->assertActionVisible($row);
+
+        $this->anEntry(on: '2026-02-01', categoryId: $rent->id);
+
+        Livewire::test(ListTreasuryCategories::class)->searchTable($rent->name)->assertActionHidden($row);
+        Livewire::test(EditTreasuryCategory::class, ['record' => $rent->id])->assertActionHidden(DeleteAction::class);
     }
 
     public function test_one_deleted_while_its_change_waits_is_told(): void

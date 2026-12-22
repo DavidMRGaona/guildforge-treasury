@@ -46,10 +46,14 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         $sums = $this->sums('category_id', $at);
 
         foreach (TreasuryCategoryModel::query()->whereNotNull('equity_kind')->get() as $category) {
-            // Money coming in is more owed, and less of a deposit left with somebody
-            $isOwed = EquityKind::from((string) $category->equity_kind)->isOwed();
-            $sum = $sums[$category->id] ?? 0;
-            $left[$category->id] = Money::fromCents((int) $opened->get($category->id, 0) + ($isOwed ? $sum : -$sum));
+            $kind = EquityKind::tryFrom((string) $category->equity_kind);
+
+            // One of no kind there is has nothing to tell, and does not keep the others from it
+            if ($kind instanceof EquityKind) {
+                // Money coming in is more owed, and less of a deposit left with somebody
+                $sum = ($sums[$category->id] ?? 0) * ($kind->isOwed() ? 1 : -1);
+                $left[$category->id] = Money::fromCents((int) $opened->get($category->id, 0) + $sum);
+            }
         }
 
         return $left;

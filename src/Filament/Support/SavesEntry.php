@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
+use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 
 /**
@@ -37,6 +38,11 @@ trait SavesEntry
             }
 
             throw ValidationException::withMessages(['data.'.$field => $message]);
+        } catch (EntryNotFoundException $gone) {
+            // Deleted while this change waited for its turn
+            EntryActions::tell(TreasuryTexts::text('entries.gone'));
+
+            throw new Halt($gone->getMessage(), $gone->getCode(), $gone);
         } catch (InvalidArgumentException) {
             // The fields refuse it first; what slips past them is still no error page
             throw ValidationException::withMessages(['data.concept' => TreasuryTexts::text('validation.not_saved')]);

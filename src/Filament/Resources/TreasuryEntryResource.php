@@ -210,7 +210,7 @@ final class TreasuryEntryResource extends BaseResource
                     ->color(self::amountColour(...))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category']))
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category'])->withSum('reversals', 'amount_cents'))
             ->description(static fn (ListTreasuryEntries $livewire): string => $livewire->totals())
             ->filters([
                 SelectFilter::make('fiscal_year_id')
