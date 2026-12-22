@@ -117,12 +117,12 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])
             ->mountAction(ChangeHistory::OPENING)
-            ->assertMountedActionModalSee(['Apertura corregida', 'Saldo inicial de «Banco»: 100,00 € → 1.234,56 €', 'Marta · 15/06/2026']);
+            ->assertMountedActionModalSee(['Apertura corregida', 'Saldo inicial de "Banco": 100,00 € → 1.234,56 €', 'Marta · 15/06/2026']);
 
         app(FiscalYearServiceInterface::class)->delete($year->id, $user->id);
         Livewire::test(ListFiscalYears::class)
             ->mountAction(ChangeHistory::OPENING)
-            ->assertMountedActionModalSee(['Ejercicio eliminado con su apertura', 'Saldo inicial de «Banco»: 1.234,56 € → 0,00 €']);
+            ->assertMountedActionModalSee(['Ejercicio eliminado con su apertura', 'Saldo inicial de "Banco": 1.234,56 € → 0,00 €']);
     }
 
     public function test_the_history_is_not_read_once_the_permission_is_gone(): void
