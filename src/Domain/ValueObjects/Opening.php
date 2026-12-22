@@ -76,6 +76,43 @@ final readonly class Opening
         ]));
     }
 
+    /**
+     * What changes from this opening to another, both as stored: a loan or a pending is the same
+     * one while it keeps its id
+     *
+     * @param  array<string, string>  $accountNames  by account id
+     * @return list<FieldChange>
+     */
+    public function changesTo(self $after, array $accountNames): array
+    {
+        $changes = [];
+        $accounts = array_map(static fn (OpeningBalance $balance): string => $balance->accountId, [...$this->balances, ...$after->balances]);
+
+        foreach (array_unique($accounts) as $accountId) {
+            $changes[] = new FieldChange('balance', (string) $this->balanceOf($accountId)->cents, (string) $after->balanceOf($accountId)->cents, $accountNames[$accountId] ?? null);
+        }
+
+        [$before, $now] = [$this->equityById(), $after->equityById()];
+
+        foreach ([...$before, ...$now] as $id => $position) {
+            [$from, $to, $name] = [$before[$id] ?? null, $now[$id] ?? null, ($before[$id] ?? $position)->name->value];
+            $changes[] = new FieldChange('equity_name', $from?->name->value, $to?->name->value, $name);
+            $changes[] = new FieldChange('equity_kind', $from?->kind->value, $to?->kind->value, $name);
+            $changes[] = new FieldChange('equity_amount', $this->cents($from?->amount), $this->cents($to?->amount), $name);
+        }
+
+        [$before, $now] = [$this->pendingsById(), $after->pendingsById()];
+
+        foreach ([...$before, ...$now] as $id => $pending) {
+            [$from, $to, $name] = [$before[$id] ?? null, $now[$id] ?? null, ($before[$id] ?? $pending)->concept];
+            $changes[] = new FieldChange('pending_concept', $from?->concept, $to?->concept, $name);
+            $changes[] = new FieldChange('pending_direction', $from?->direction->value, $to?->direction->value, $name);
+            $changes[] = new FieldChange('pending_amount', $this->cents($from?->amount), $this->cents($to?->amount), $name);
+        }
+
+        return FieldChange::real($changes);
+    }
+
     public function balanceOf(string $accountId): Money
     {
         foreach ($this->balances as $balance) {
@@ -85,6 +122,39 @@ final readonly class Opening
         }
 
         return Money::zero();
+    }
+
+    /**
+     * @return array<string, EquityPosition>
+     */
+    private function equityById(): array
+    {
+        $byId = [];
+
+        foreach ($this->equity as $position) {
+            $byId[(string) $position->categoryId] = $position;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * @return array<string, Pending>
+     */
+    private function pendingsById(): array
+    {
+        $byId = [];
+
+        foreach ($this->pendings as $pending) {
+            $byId[(string) $pending->id] = $pending;
+        }
+
+        return $byId;
+    }
+
+    private function cents(?Money $amount): ?string
+    {
+        return $amount instanceof Money ? (string) $amount->cents : null;
     }
 
     private function equityWhere(bool $owed): Money

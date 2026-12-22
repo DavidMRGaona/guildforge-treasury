@@ -63,7 +63,8 @@ interface FiscalYearServiceInterface
 
     /**
      * Deletes a year opened by mistake; the first one goes with all it opened with. The log keeps
-     * who did it and which year it was, and nothing of what it held.
+     * who did it and which year it was, and nothing of what it held; the history of the opening keeps
+     * that.
      *
      * @throws FiscalYearNotFoundException
      * @throws FiscalYearRefusedException

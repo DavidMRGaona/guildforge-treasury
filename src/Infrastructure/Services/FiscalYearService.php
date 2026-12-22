@@ -11,12 +11,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
+use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 final readonly class FiscalYearService implements FiscalYearServiceInterface
@@ -24,6 +29,8 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
     public function __construct(
         private FiscalYearRepositoryInterface $years,
         private OpeningRepositoryInterface $openings,
+        private AccountRepositoryInterface $accounts,
+        private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
     ) {}
@@ -101,7 +108,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         DB::transaction(function () use ($id, $actorId): void {
             $this->lock->acquire();
             $this->refuse($this->deletionRefusal($id));
-            $this->openings->forget($id);
+            $this->forgetOpening($id, $actorId);
             $this->years->delete($id);
 
             // Only once it is really gone
@@ -109,6 +116,19 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
                 Log::info('Treasury fiscal year deleted', ['actor_id' => $actorId, 'fiscal_year_id' => $id]);
             });
         });
+    }
+
+    /**
+     * What it opened with goes with it, and its history keeps what it said
+     */
+    private function forgetOpening(string $id, ?string $actorId): void
+    {
+        $opening = $this->openings->of($id);
+        $this->openings->forget($id);
+
+        if ($this->years->first()?->id === $id) {
+            $this->changes->add(ChangeSubject::Opening, $id, ChangeAction::Deleted, $opening->changesTo(new Opening([], [], []), $this->accounts->names()), $actorId);
+        }
     }
 
     /**

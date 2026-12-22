@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
@@ -24,6 +25,6 @@ final class ListFiscalYears extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [FiscalYearActions::openFirst(), FiscalYearActions::openNext()];
+        return [FiscalYearActions::openFirst(), FiscalYearActions::openNext(), ChangeHistory::opening()];
     }
 }

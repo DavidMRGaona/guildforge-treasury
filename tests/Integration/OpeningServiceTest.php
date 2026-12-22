@@ -10,6 +10,7 @@ use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
@@ -127,8 +128,10 @@ final class OpeningServiceTest extends ModuleTestCase
             $this->equity(EquityKind::Loan, 'Local', 1), $this->equity(EquityKind::Deposit, 'LOCAL', 1),
         ]));
 
-        TreasuryCategoryModel::query()->create(['name' => 'Fianza', 'type' => 'equity', 'equity_kind' => 'deposit']);
-        $this->assertOpeningRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Deposit, 'fianza', 1)]));
+        // Another kind of thing, or income and expense
+        $this->anEquityCategory('Fianza', EquityKind::Deposit);
+        $this->assertOpeningRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'fianza', 1)]));
+        $this->assertOpeningRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'donaciones', 1)]));
     }
 
     public function test_the_opening_is_corrected_keeping_what_is_the_same(): void
@@ -160,8 +163,67 @@ final class OpeningServiceTest extends ModuleTestCase
         $this->assertSame($light, $after->pendings[0]->id);
         $this->assertSame(PendingDirection::Receivable, $after->pendings[0]->direction);
         // Nothing left behind of what went
-        $this->assertSame(3, TreasuryCategoryModel::query()->count());
+        $this->assertSame(3, TreasuryCategoryModel::query()->where('type', 'equity')->count());
         $this->assertSame(1, TreasuryPendingModel::query()->count());
+    }
+
+    public function test_a_loan_already_in_the_catalogue_is_taken_over(): void
+    {
+        $bank = $this->anAccount();
+        $loan = $this->anEquityCategory('Préstamo');
+        $other = $this->anEquityCategory('Otro');
+
+        $this->firstYear(opening: $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'PRÉSTAMO', 10)]));
+
+        $this->assertSame($loan->id, $this->current()->equity[0]->categoryId);
+        $this->assertSame('PRÉSTAMO', $this->current()->equity[0]->name->value);
+        // One of the opening keeps its own category: it cannot be called as another
+        $this->assertChangeRefused(OpeningRefusal::NameTaken, $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Otro', 10, $loan->id)]));
+        $this->assertDatabaseHas('treasury_categories', ['id' => $other->id, 'name' => 'Otro']);
+    }
+
+    public function test_who_opened_it_and_corrected_it_and_what_is_kept(): void
+    {
+        [$ana, $leo] = UserModel::factory()->count(2)->create()->all();
+        $bank = $this->anAccount();
+        $cash = $this->anAccount('Caja', AccountType::Cash);
+        $year = $this->openings()->openFirstYear('2026-01-01', $this->opening(
+            [$bank->id => 100, $cash->id => 0],
+            [$this->equity(EquityKind::Loan, 'Préstamo', 10), $this->equity(EquityKind::Deposit, 'Fianza', 20)],
+            [$this->pending(PendingDirection::Payable, 'Luz', 5)],
+        ), $ana->id);
+        $opening = $this->current();
+
+        $this->openings()->change($this->opening(
+            [$bank->id => 250, $cash->id => 0],
+            [$this->equity(EquityKind::Loan, 'Préstamo largo', 10, $opening->equity[0]->categoryId)],
+            [$this->pending(PendingDirection::Payable, 'Luz', 7, $opening->pendings[0]->id), $this->pending(PendingDirection::Receivable, 'Rifa', 9)],
+        ), $opening->fingerprint(), $leo->id);
+
+        $this->assertSame([
+            ['created', $ana->id, []],
+            ['updated', $leo->id, [
+                'balance Banco: 100 → 250',
+                'equity_name Préstamo: Préstamo → Préstamo largo',
+                'equity_name Fianza: Fianza → -',
+                'equity_kind Fianza: deposit → -',
+                'equity_amount Fianza: 20 → -',
+                'pending_amount Luz: 5 → 7',
+                'pending_concept Rifa: - → Rifa',
+                'pending_direction Rifa: - → receivable',
+                'pending_amount Rifa: - → 9',
+            ]],
+        ], $this->history(ChangeSubject::Opening, $year->id));
+    }
+
+    public function test_saving_it_as_it_was_leaves_no_trace(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 100]));
+
+        $this->correct($this->opening([$bank->id => 100]));
+
+        $this->assertCount(1, $this->history(ChangeSubject::Opening, $year->id));
     }
 
     public function test_an_id_that_is_not_of_this_opening_never_touches_the_record_it_names(): void

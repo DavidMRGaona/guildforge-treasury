@@ -14,6 +14,10 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $type
  * @property string|null $equity_kind
+ * @property string|null $model_line
+ * @property bool $is_prize
+ * @property bool $is_active
+ * @property string|null $reserved
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,5 +35,16 @@ final class TreasuryCategoryModel extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['name', 'type', 'equity_kind'];
+    protected $fillable = ['name', 'type', 'equity_kind', 'model_line', 'is_prize', 'is_active', 'reserved'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_prize' => 'boolean',
+            'is_active' => 'boolean',
+        ];
+    }
 }

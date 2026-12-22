@@ -9,7 +9,7 @@ return [
         'view_any' => 'Ver la tesorería',
         'view_any_description' => 'Consultar los ejercicios, las cuentas y lo que se apunte en ellos, y exportarlo e imprimirlo.',
         'manage' => 'Gestionar la tesorería',
-        'manage_description' => 'Abrir ejercicios con sus saldos iniciales y gestionar las cuentas de tesorería y los ajustes.',
+        'manage_description' => 'Abrir ejercicios con sus saldos iniciales y gestionar las cuentas y partidas de tesorería y los ajustes.',
         'close' => 'Cerrar y aprobar ejercicios',
         'close_description' => 'Cerrar un ejercicio, reabrirlo mientras no esté aprobado y marcarlo como aprobado en asamblea.',
     ],
@@ -192,6 +192,94 @@ return [
             'changed_meanwhile' => 'Alguien ha cambiado la cuenta mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
         'delete_description' => 'La cuenta se borrará para siempre.',
+    ],
+
+    'categories' => [
+        'navigation' => 'Partidas de tesorería',
+        'model' => [
+            'singular' => 'partida de tesorería',
+            'plural' => 'partidas de tesorería',
+        ],
+        'fields' => [
+            'name' => 'Nombre',
+            'type' => 'Tipo',
+            'model_line' => 'Línea de las cuentas anuales',
+            'equity_kind' => 'Qué es',
+            'is_prize' => 'Premios',
+            'is_active' => 'Activa',
+        ],
+        'types' => [
+            'income' => 'Ingreso',
+            'expense' => 'Gasto',
+            'equity' => 'Patrimonio',
+        ],
+        'equity_kinds' => [
+            'loan' => 'Préstamo recibido',
+            'deposit' => 'Fianza entregada',
+            'third_party' => 'Fondos de terceros',
+        ],
+        // Named as in the income statement of the Resolution of 26 March 2013 (BOE-A-2013-3736)
+        'lines' => [
+            'membership_fees' => 'Cuotas de asociados y afiliados',
+            'user_contributions' => 'Aportaciones de usuarios',
+            'sponsorship' => 'Ingresos de promociones, patrocinadores y colaboraciones',
+            'grants_and_donations' => 'Subvenciones, donaciones y legados imputados al excedente del ejercicio',
+            'recovered_aid' => 'Reintegro de ayudas y asignaciones',
+            'trading' => 'Ventas y otros ingresos de la actividad mercantil',
+            'monetary_aid' => 'Ayudas monetarias',
+            'non_monetary_aid' => 'Ayudas no monetarias',
+            'collaboration_and_board' => 'Gastos por colaboraciones y del órgano de gobierno',
+            'repaid_grants' => 'Reintegro de subvenciones, donaciones y legados',
+            'supplies' => 'Aprovisionamientos',
+            'other_income' => 'Otros ingresos de la actividad',
+            'staff' => 'Gastos de personal',
+            'other_costs' => 'Otros gastos de la actividad',
+            'asset_disposals' => 'Deterioro y resultado por enajenaciones del inmovilizado',
+            'exceptional' => 'Otros resultados (excepcionales, como multas o siniestros)',
+            'financial_income' => 'Ingresos financieros',
+            'financial_costs' => 'Gastos financieros',
+            'profit_tax' => 'Impuestos sobre beneficios',
+        ],
+        'helpers' => [
+            'model_line' => 'Dónde saldrá en las cuentas que se presentan a la asamblea, según el modelo oficial para entidades sin fines lucrativos.',
+            'is_prize' => 'Al apuntar un premio de más de 300 € se avisará de la retención del IRPF.',
+            'is_active' => 'Una partida que ya no se usa se desactiva: conserva su historia y deja de ofrecerse.',
+        ],
+        'fixed' => [
+            'reserved' => 'La tesorería usa esta partida por su cuenta: solo se le puede cambiar el nombre.',
+            'in_opening' => 'El primer ejercicio se abrió con ella: el tipo se cambia en la apertura.',
+        ],
+        'refusals' => [
+            'name_taken' => 'Ya hay otra partida con este nombre.',
+            'reserved' => 'La tesorería usa esta partida por su cuenta: solo se le puede cambiar el nombre.',
+            'in_opening' => 'El primer ejercicio se abrió con esta partida: no se puede borrar, y su tipo se cambia en la apertura.',
+            'changed_meanwhile' => 'Alguien ha cambiado la partida mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
+        ],
+        'delete_description' => 'La partida se borrará para siempre.',
+    ],
+
+    'history' => [
+        'opening' => 'Historial de la apertura',
+        'close' => 'Cerrar',
+        'by' => ':who · :when',
+        'change' => ':field: :from → :to',
+        'nothing' => 'nada',
+        'actions' => [
+            'opening' => [
+                'created' => 'Apertura guardada por primera vez',
+                'updated' => 'Apertura corregida',
+                'deleted' => 'Ejercicio eliminado con su apertura',
+            ],
+        ],
+        'fields' => [
+            'balance' => 'Saldo inicial de «:name»',
+            'equity_name' => 'Nombre de «:name»',
+            'equity_kind' => 'Tipo de «:name»',
+            'equity_amount' => 'Lo que quedaba de «:name»',
+            'pending_concept' => 'Concepto del pendiente «:name»',
+            'pending_direction' => 'Tipo del pendiente «:name»',
+            'pending_amount' => 'Importe del pendiente «:name»',
+        ],
     ],
 
     'settings' => [

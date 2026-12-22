@@ -24,6 +24,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\OpenFirstFiscalYear;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
@@ -96,6 +97,32 @@ final class FiscalYearResourceTest extends ModuleTestCase
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertOk()->assertActionHidden('edit')->assertActionHidden('delete');
         Livewire::test(EditOpening::class, ['record' => $year->id])->assertForbidden();
         $this->assertFalse(FiscalYearResource::canDelete($year));
+    }
+
+    public function test_the_history_of_the_opening_says_who_changed_what(): void
+    {
+        $user = $this->userWith(TreasuryPermissions::MANAGE);
+        $user->forceFill(['display_name' => 'Marta'])->save();
+        $this->actingAs($user);
+        Livewire::test(ListFiscalYears::class)->assertActionHidden(ChangeHistory::OPENING);
+        $bank = $this->anAccount();
+        $year = $this->model($this->firstYear(opening: $this->opening([$bank->id => 10_000])));
+
+        Livewire::test(EditOpening::class, ['record' => $year->id])
+            ->fillForm(['balances' => [$bank->id => '1.234,56']])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // Whoever only looks at the treasury reads it too
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+        Livewire::test(ViewFiscalYear::class, ['record' => $year->id])
+            ->mountAction(ChangeHistory::OPENING)
+            ->assertMountedActionModalSee(['Apertura corregida', 'Saldo inicial de «Banco»: 100,00 € → 1.234,56 €', 'Marta · 15/06/2026']);
+
+        app(FiscalYearServiceInterface::class)->delete($year->id, $user->id);
+        Livewire::test(ListFiscalYears::class)
+            ->mountAction(ChangeHistory::OPENING)
+            ->assertMountedActionModalSee(['Ejercicio eliminado con su apertura', 'Saldo inicial de «Banco»: 1.234,56 € → 0,00 €']);
     }
 
     public function test_without_accounts_whoever_opens_the_first_year_is_sent_to_add_them(): void
@@ -190,7 +217,7 @@ final class FiscalYearResourceTest extends ModuleTestCase
     {
         $bank = $this->anAccount();
         $year = $this->firstYear(opening: $this->opening([$bank->id => -150_050], [$this->equity(EquityKind::Loan, 'Préstamo', 10_000)]));
-        $category = TreasuryCategoryModel::query()->sole()->id;
+        $category = TreasuryCategoryModel::query()->where('type', 'equity')->sole()->id;
 
         $page = Livewire::test(EditOpening::class, ['record' => $year->id])
             ->assertFormSet(['balances' => [$bank->id => '-1500,50']])

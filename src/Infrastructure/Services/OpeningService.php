@@ -12,11 +12,14 @@ use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -30,6 +33,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         private OpeningRepositoryInterface $openings,
         private AccountRepositoryInterface $accounts,
         private TreasurySettingsInterface $settings,
+        private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
     ) {}
@@ -72,6 +76,7 @@ final readonly class OpeningService implements OpeningServiceInterface
             $this->check($opening, null);
             $this->years->add($year);
             $this->openings->replace($year->id, $opening);
+            $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Created, [], $actorId);
 
             return $year;
         });
@@ -79,7 +84,7 @@ final readonly class OpeningService implements OpeningServiceInterface
 
     public function change(Opening $opening, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($opening, $read): void {
+        DB::transaction(function () use ($opening, $read, $actorId): void {
             $this->lock->acquire();
             $year = $this->years->first() ?? throw FiscalYearRefusedException::because(FiscalYearRefusal::NotStarted);
 
@@ -87,13 +92,21 @@ final readonly class OpeningService implements OpeningServiceInterface
                 throw FiscalYearRefusedException::because(FiscalYearRefusal::NotOpen);
             }
 
+            $before = $this->openings->of($year->id);
+
             // The lock puts two corrections in order; this is what keeps the second from undoing the first
-            if (! hash_equals($this->openings->of($year->id)->fingerprint(), $read)) {
+            if (! hash_equals($before->fingerprint(), $read)) {
                 throw OpeningRefusedException::because(OpeningRefusal::ChangedMeanwhile);
             }
 
             $this->check($opening, $year->id);
             $this->openings->replace($year->id, $opening);
+            $changes = $before->changesTo($this->openings->of($year->id), $this->accounts->names());
+
+            // Saved as it was: nothing to tell
+            if ($changes !== []) {
+                $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Updated, $changes, $actorId);
+            }
         });
     }
 
@@ -159,7 +172,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         foreach ($opening->equity as $position) {
             $key = $position->name->comparisonKey();
 
-            if (isset($seen[$key]) || $this->openings->nameTakenElsewhere($position->name, $fiscalYearId)) {
+            if (isset($seen[$key]) || $this->openings->nameTakenElsewhere($position, $fiscalYearId)) {
                 return true;
             }
 

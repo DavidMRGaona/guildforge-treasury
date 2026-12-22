@@ -71,12 +71,32 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         return $balance instanceof TreasuryOpeningBalanceModel ? Money::fromCents($balance->amount_cents) : null;
     }
 
-    public function nameTakenElsewhere(CatalogueName $name, ?string $fiscalYearId): bool
+    public function hasCategory(string $categoryId): bool
+    {
+        return TreasuryOpeningEquityModel::query()->where('category_id', $categoryId)->exists();
+    }
+
+    public function nameTakenElsewhere(EquityPosition $position, ?string $fiscalYearId): bool
+    {
+        $own = TreasuryOpeningEquityModel::query()->where('fiscal_year_id', $fiscalYearId)->pluck('category_id');
+        $keepsItsOwn = $position->categoryId !== null && $own->contains($position->categoryId);
+
+        return $this->named($position->name, $own->all())
+            ->contains(static fn (TreasuryCategoryModel $other): bool => $keepsItsOwn || $other->equity_kind !== $position->kind->value);
+    }
+
+    /**
+     * Those with the name, compared in PHP: lower() in SQLite only folds ASCII, and the list is short
+     *
+     * @param  array<array-key, mixed>  $except
+     * @return Collection<int, TreasuryCategoryModel>
+     */
+    private function named(CatalogueName $name, array $except): Collection
     {
         return TreasuryCategoryModel::query()
-            ->whereNotIn('id', TreasuryOpeningEquityModel::query()->select('category_id')->where('fiscal_year_id', $fiscalYearId))
-            ->pluck('name')
-            ->contains(static fn (string $other): bool => mb_strtolower($other) === $name->comparisonKey());
+            ->whereNotIn('id', $except)
+            ->get()
+            ->filter(static fn (TreasuryCategoryModel $category): bool => mb_strtolower($category->name) === $name->comparisonKey());
     }
 
     /**
@@ -126,7 +146,9 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         foreach ($positions as $sort => $position) {
             // Taken out as it is used: the same id given twice names it only once
             $row = $position->categoryId === null ? null : $stored->pull($position->categoryId);
-            $category = $row instanceof TreasuryOpeningEquityModel ? $row->category : new TreasuryCategoryModel;
+            $category = $row instanceof TreasuryOpeningEquityModel
+                ? $row->category
+                : $this->named($position->name, [])->firstWhere('equity_kind', $position->kind->value) ?? new TreasuryCategoryModel;
             $category->fill([
                 'name' => $position->name->value,
                 'type' => CategoryType::Equity->value,

@@ -6,16 +6,23 @@ namespace Modules\Treasury\Tests\Integration;
 
 use Closure;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\CategoryRefusal;
+use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
+use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Enums\SettingsRefusal;
 use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
+use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Exceptions\SettingsRefusedException;
@@ -149,6 +156,27 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $refused = $this->refusal(AccountRefusedException::class, fn () => $this->editAccount($bank->id, new AccountDataDTO('Otro', AccountType::Bank)));
 
         $this->assertSame(AccountRefusal::ChangedMeanwhile, $refused->reason);
+    }
+
+    public function test_a_category_changed_while_another_change_waits_is_not_undone(): void
+    {
+        $rent = $this->aCategory();
+        $this->meanwhile(fn () => $this->editCategory($rent->id, new CategoryDataDTO('Alquiler', CategoryType::Expense, ModelLine::Supplies)));
+
+        $refused = $this->refusal(CategoryRefusedException::class, fn () => $this->editCategory($rent->id, new CategoryDataDTO('Otra', CategoryType::Expense, ModelLine::OtherCosts)));
+
+        $this->assertSame(CategoryRefusal::ChangedMeanwhile, $refused->reason);
+    }
+
+    public function test_a_loan_is_kept_when_the_opening_took_it_over_meanwhile(): void
+    {
+        $bank = $this->anAccount();
+        $loan = $this->anEquityCategory('Préstamo');
+        $this->meanwhile(fn () => $this->firstYear('2027-01-01', $this->opening([$bank->id => 0], [$this->equity(EquityKind::Loan, 'Préstamo', 10)])));
+
+        $refused = $this->refusal(CategoryRefusedException::class, static fn () => app(CategoryServiceInterface::class)->delete($loan->id));
+
+        $this->assertSame(CategoryRefusal::InOpening, $refused->reason);
     }
 
     public function test_an_account_is_kept_when_the_settings_took_it_meanwhile(): void

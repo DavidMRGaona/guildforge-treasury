@@ -14,6 +14,8 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
+use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
+use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -37,7 +39,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class]);
+        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -55,6 +57,11 @@ final class PanelTablesTest extends ModuleTestCase
             'accounts' => [
                 ListTreasuryAccounts::class,
                 ['name' => null, 'type' => null, 'iban' => 'sm', 'is_active' => 'sm', 'updated_at' => 'xl'],
+                ['edit', 'delete'],
+            ],
+            'categories' => [
+                ListTreasuryCategories::class,
+                ['name' => null, 'type' => null, 'line' => 'md', 'is_active' => 'sm', 'is_prize' => 'xl'],
                 ['edit', 'delete'],
             ],
         ];

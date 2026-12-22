@@ -8,8 +8,10 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 
 - **Ejercicios** de doce meses, en *Asociación → Tesorería*: abierto, cerrado sin aprobar y aprobado. El primero se abre con lo que tenía y debía la asociación (saldos de cada cuenta; préstamos, fianzas y fondos de terceros; pendientes de cobro y de pago), y el fondo social se calcula solo. Por ahora se abren; cerrarlos y aprobarlos llegará con las cuentas anuales.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*.
+- **Partidas** (en qué se ingresa y se gasta), en *Catálogos*. Cada una va a una línea de la cuenta de resultados del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos (Resolución del ICAC de 26 de marzo de 2013). El módulo trae las habituales, y todas se pueden cambiar o borrar menos dos que usa por su cuenta: la de las cuotas y la de las subvenciones, que solo se renombran.
+- **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
-Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (abrir ejercicios, cuentas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar) se dan desde el editor de roles.
+Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (abrir ejercicios, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar) se dan desde el editor de roles.
 
 En desarrollo: el trabajo se sigue en las issues de este repositorio.
