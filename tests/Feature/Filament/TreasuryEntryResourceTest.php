@@ -449,6 +449,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
     {
         $this->approved($this->year);
         $second = app(FiscalYearRepositoryInterface::class)->last();
+        $this->assertInstanceOf(FiscalYear::class, $second);
         $this->approved($second);
 
         Livewire::test(ListTreasuryEntries::class)->assertActionHidden('create');
