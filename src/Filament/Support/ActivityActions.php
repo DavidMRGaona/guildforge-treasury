@@ -7,7 +7,6 @@ namespace Modules\Treasury\Filament\Support;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
-use Filament\Pages\Page;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Domain\Enums\ActivityRefusal;
 use Modules\Treasury\Domain\Exceptions\ActivityNotFoundException;
@@ -27,13 +26,13 @@ final class ActivityActions
     public static function archive(): Action
     {
         return self::archiving(self::ARCHIVE, 'heroicon-o-archive-box-arrow-down', static fn (ActivityServiceInterface $activities, string $id) => $activities->archive($id, EntryActions::actor()))
-            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => $record->isArchived() && ! self::isOpen($livewire, self::ARCHIVE, $record));
+            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => $record->isArchived() && ! OpenDialog::isOf($livewire, self::ARCHIVE, $record));
     }
 
     public static function recover(): Action
     {
         return self::archiving(self::RECOVER, 'heroicon-o-arrow-uturn-left', static fn (ActivityServiceInterface $activities, string $id) => $activities->recover($id, EntryActions::actor()))
-            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => ! $record->isArchived() && ! self::isOpen($livewire, self::RECOVER, $record));
+            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => ! $record->isArchived() && ! OpenDialog::isOf($livewire, self::RECOVER, $record));
     }
 
     /**
@@ -52,7 +51,7 @@ final class ActivityActions
 
             return null;
         })
-            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => ! $record->mayBeDeleted() && ! self::isOpen($livewire, 'delete', $record))
+            ->hidden(static fn (TreasuryActivityModel $record, object $livewire): bool => ! $record->mayBeDeleted() && ! OpenDialog::isOf($livewire, 'delete', $record))
             ->modalDescription(self::text('delete_description'));
     }
 
@@ -87,17 +86,6 @@ final class ActivityActions
                 $record->refresh();
                 $action->success();
             });
-    }
-
-    /**
-     * Whether its dialog is open for this record. Then it is not hidden, whatever somebody did
-     * meanwhile: Filament would close the dialog without a word, and the service says why instead.
-     */
-    private static function isOpen(object $livewire, string $name, TreasuryActivityModel $record): bool
-    {
-        $mounted = $livewire instanceof Page ? $livewire->mountedActions[0] ?? null : null;
-
-        return is_array($mounted) && ($mounted['name'] ?? null) === $name && ($mounted['context']['recordKey'] ?? $record->id) === $record->id;
     }
 
     private static function text(string $key): string

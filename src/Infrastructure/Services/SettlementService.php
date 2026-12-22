@@ -82,17 +82,18 @@ final readonly class SettlementService implements SettlementServiceInterface
      */
     private function year(TreasuryFiscalYearModel $year, SettlementDTO $total, array $cents): ActivityYearDTO
     {
-        $of = [CategoryType::Income->value => Money::zero(), CategoryType::Expense->value => Money::zero()];
-        $byCategory = [];
+        [$income, $expenses, $byCategory] = [Money::zero(), Money::zero(), []];
 
         foreach ($total->lines as $line) {
             if (isset($cents[$line->categoryId])) {
-                $byCategory[$line->categoryId] = $this->actual($line->type, $cents[$line->categoryId]);
-                $of[$line->type->value] = $of[$line->type->value]->plus($byCategory[$line->categoryId]);
+                $actual = $this->actual($line->type, $cents[$line->categoryId]);
+                $byCategory[$line->categoryId] = $actual;
+                $income = $line->type === CategoryType::Income ? $income->plus($actual) : $income;
+                $expenses = $line->type === CategoryType::Expense ? $expenses->plus($actual) : $expenses;
             }
         }
 
-        return new ActivityYearDTO($year->id, $year->label, $of[CategoryType::Income->value], $of[CategoryType::Expense->value], $byCategory);
+        return new ActivityYearDTO($year->id, $year->label, $income, $expenses, $byCategory);
     }
 
     /**

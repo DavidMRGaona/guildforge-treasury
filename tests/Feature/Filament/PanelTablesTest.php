@@ -16,6 +16,8 @@ use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\ListTreasuryActivities;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\ListTreasuryBudgets;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
@@ -46,7 +48,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -63,8 +65,13 @@ final class PanelTablesTest extends ModuleTestCase
             ],
             'activities' => [
                 ListTreasuryActivities::class,
-                ['name' => null, 'days' => 'sm', 'income' => 'xl', 'expenses' => 'xl', 'result' => null],
+                ['name' => null, 'days' => 'sm', 'budget' => 'md', 'income' => 'xl', 'expenses' => 'xl', 'result' => null],
                 ['view', 'edit', ActivityActions::ARCHIVE, ActivityActions::RECOVER, ChangeHistory::ACTIVITY, 'delete'],
+            ],
+            'budgets' => [
+                ListTreasuryBudgets::class,
+                ['label' => null, 'budget' => null, 'assembly_on' => 'sm', 'planned' => 'md', 'version' => 'xl'],
+                ['view'],
             ],
             'fiscal years' => [
                 ListFiscalYears::class,

@@ -35,6 +35,8 @@ final class ChangeHistory
 
     public const string ACTIVITY = 'activityHistory';
 
+    public const string BUDGET = 'budgetHistory';
+
     public const string DELETED_ACTIVITIES = 'deletedActivities';
 
     /** Deletions shown at once */
@@ -76,6 +78,16 @@ final class ChangeHistory
     public static function deletedEntries(): Action
     {
         return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry);
+    }
+
+    /**
+     * «Historial del presupuesto» of a fiscal year or of an activity: every version, and the drafts deleted
+     */
+    public static function budget(): Action
+    {
+        return self::action(self::BUDGET, self::text('budget'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', ChangeSubject::Budget->value)
+            ->where('subject_id', (string) $record?->getKey()));
     }
 
     /**
@@ -208,13 +220,13 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'budget_amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
-            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on' => implode('/', array_reverse(explode('-', $value))),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on' => implode('/', array_reverse(explode('-', $value))),
             default => $value,
         };
     }
