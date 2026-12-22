@@ -250,6 +250,7 @@ return [
             'profit_tax' => 'Impuestos sobre beneficios',
         ],
         'helpers' => [
+            'equity_name' => 'No escribas nombres de personas: el historial los guarda.',
             'model_line' => 'Dónde saldrá en las cuentas que se presentan a la asamblea, según el modelo oficial para entidades sin fines lucrativos.',
             'is_prize' => 'Al apuntar un premio de más de 300 € se avisará de la retención del IRPF.',
             'is_active' => 'Una partida que ya no se usa se desactiva: conserva su historia y deja de ofrecerse.',

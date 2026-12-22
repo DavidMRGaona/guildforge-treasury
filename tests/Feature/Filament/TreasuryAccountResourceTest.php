@@ -22,8 +22,10 @@ use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\CreateTrea
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\EditTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -197,6 +199,17 @@ final class TreasuryAccountResourceTest extends ModuleTestCase
             ->fillForm(['name' => 'Dos'])->call('save')->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('treasury_accounts', ['id' => $bank->id, 'name' => 'Dos', 'sort' => 7]);
+    }
+
+    public function test_one_deleted_while_its_change_waits_is_told(): void
+    {
+        $account = $this->anAccount();
+        $page = Livewire::test(EditTreasuryAccount::class, ['record' => $account->id])->fillForm(['name' => 'Otro']);
+        $this->app->instance(TreasuryWriteLock::class, new MeanwhileWriteLock(static function () use ($account): void {
+            TreasuryAccountModel::query()->whereKey($account->id)->delete();
+        }));
+
+        $page->call('save')->assertNotified('La cuenta ya no existe: alguien la ha borrado.');
     }
 
     public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void

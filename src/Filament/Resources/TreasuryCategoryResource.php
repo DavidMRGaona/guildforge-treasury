@@ -86,6 +86,8 @@ final class TreasuryCategoryResource extends BaseResource
                 ->schema([
                     TextInput::make('name')
                         ->label(self::text('fields.name'))
+                        // The opening's history tells how a loan, a deposit or a fund is renamed
+                        ->helperText(static fn (Get $get): ?string => $get('type') === CategoryType::Equity->value ? self::text('helpers.equity_name') : null)
                         ->required()
                         ->maxLength(CatalogueName::MAX_LENGTH)
                         // `required` lets Unicode spaces through

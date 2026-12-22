@@ -250,6 +250,7 @@ return [
             'profit_tax' => 'Tax on profits',
         ],
         'helpers' => [
+            'equity_name' => 'Do not write names of people: the history keeps them.',
             'model_line' => 'Where it will show in the accounts presented to the general assembly, following the official model for non-profit entities.',
             'is_prize' => 'Entering a prize above 300 € will remind you of the income tax withholding.',
             'is_active' => 'A category no longer used is switched off: it keeps its history and is not offered any more.',

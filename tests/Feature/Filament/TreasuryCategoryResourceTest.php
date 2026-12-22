@@ -236,10 +236,23 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
             $this->assertDatabaseHas('treasury_categories', ['id' => $sales->id]);
         }
 
-        // The same dialog, by somebody who still manages them
+        // The same dialogs, by somebody who still manages them
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
         Livewire::test(ListTreasuryCategories::class)->mountAction($row)->fillForm(['confirmation' => true])->call('callMountedAction');
         $this->assertDatabaseMissing('treasury_categories', ['id' => $sales->id]);
+        $insurance = $this->named('Seguros');
+        Livewire::test(EditTreasuryCategory::class, ['record' => $insurance->id])->mountAction(DeleteAction::class)->fillForm(['confirmation' => true])->call('callMountedAction');
+        $this->assertDatabaseMissing('treasury_categories', ['id' => $insurance->id]);
+    }
+
+    public function test_only_what_the_history_may_tell_asks_for_no_names_of_people(): void
+    {
+        $hint = 'No escribas nombres de personas: el historial los guarda.';
+
+        Livewire::test(CreateTreasuryCategory::class)
+            ->assertDontSee($hint)
+            ->fillForm(['type' => 'equity'])
+            ->assertSee($hint);
     }
 
     public function test_one_row_that_makes_no_sense_does_not_take_the_list_down(): void
