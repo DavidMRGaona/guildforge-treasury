@@ -53,6 +53,10 @@ final class TreasuryWriteLockTest extends ModuleTestCase
             $this->markTestSkipped('SQLite writes one transaction at a time');
         }
 
+        // Enabling the module took the lock in the test's own transaction, to create the usual
+        // categories: let go first, or the other connection would wait for it for ever
+        DB::connection()->rollBack(0);
+        DB::connection()->beginTransaction();
         $name = DB::getDefaultConnection();
         config()->set('database.connections.treasury_other', config('database.connections.'.$name));
         $other = DB::connection('treasury_other');

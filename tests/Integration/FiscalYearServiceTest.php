@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
@@ -142,14 +143,29 @@ final class FiscalYearServiceTest extends ModuleTestCase
             [$this->equity(EquityKind::Loan, 'Préstamo', 10)],
             [$this->pending(PendingDirection::Payable, 'Luz', 5)],
         );
+        $actor = UserModel::factory()->create();
         $year = $this->firstYear('2025-01-01', $opening);
 
-        $this->years()->delete($year->id, null);
+        $this->years()->delete($year->id, $actor->id);
 
-        foreach (['treasury_fiscal_years', 'treasury_opening_balances', 'treasury_opening_equity', 'treasury_categories', 'treasury_pendings'] as $table) {
+        foreach (['treasury_fiscal_years', 'treasury_opening_balances', 'treasury_opening_equity', 'treasury_pendings'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
+        // The loan is only of the catalogue again, and opening with it once more takes it over
+        $this->assertDatabaseHas('treasury_categories', ['name' => 'Préstamo', 'type' => 'equity']);
         $this->assertDatabaseCount('treasury_accounts', 1);
+        $this->assertSame([
+            ['created', null, []],
+            ['deleted', $actor->id, [
+                'balance Banco: 100 → 0',
+                'equity_name Préstamo: Préstamo → -',
+                'equity_kind Préstamo: loan → -',
+                'equity_amount Préstamo: 10 → -',
+                'pending_concept Luz: Luz → -',
+                'pending_direction Luz: payable → -',
+                'pending_amount Luz: 5 → -',
+            ]],
+        ], $this->history(ChangeSubject::Opening, $year->id));
         $this->assertNotSame([], app(OpeningServiceInterface::class)->startChoices());
         $this->assertSame('2026', $this->firstYear('2026-01-01', $opening)->label);
     }

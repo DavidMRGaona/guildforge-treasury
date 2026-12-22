@@ -187,7 +187,8 @@ final class OpeningForm
                     ->options(TreasuryTexts::options('opening.directions', PendingDirection::cases()))
                     ->live()
                     ->required(),
-                self::line('concept', Pending::CONCEPT_MAX_LENGTH),
+                self::line('concept', Pending::CONCEPT_MAX_LENGTH)
+                    ->helperText(self::text('helpers.concept')),
                 MoneyInput::make('amount', positive: true)
                     ->label(self::text('fields.amount'))
                     ->live(onBlur: true)

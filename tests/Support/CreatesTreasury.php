@@ -5,16 +5,23 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Support;
 
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EquityKind;
+use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -22,6 +29,7 @@ use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Domain\ValueObjects\OpeningBalance;
 use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 
 /**
  * Accounts and fiscal years for the tests, through the module's own services
@@ -39,6 +47,45 @@ trait CreatesTreasury
     protected function editAccount(string $id, AccountDataDTO $data): Account
     {
         return app(AccountServiceInterface::class)->update($id, $data, app(AccountRepositoryInterface::class)->find($id)?->fingerprint() ?? '');
+    }
+
+    protected function aCategory(string $name = 'Alquiler', ModelLine $line = ModelLine::OtherCosts, bool $isPrize = false, bool $isActive = true): Category
+    {
+        $type = $line->takes(CategoryType::Income) ? CategoryType::Income : CategoryType::Expense;
+
+        return app(CategoryServiceInterface::class)->create(new CategoryDataDTO($name, $type, $line, isPrize: $isPrize, isActive: $isActive));
+    }
+
+    protected function anEquityCategory(string $name = 'Préstamo', EquityKind $kind = EquityKind::Loan): Category
+    {
+        return app(CategoryServiceInterface::class)->create(new CategoryDataDTO($name, CategoryType::Equity, equityKind: $kind));
+    }
+
+    /**
+     * Edits a category having read it as it is now
+     */
+    protected function editCategory(string $id, CategoryDataDTO $data, ?string $actorId = null): Category
+    {
+        return app(CategoryServiceInterface::class)->update($id, $data, app(CategoryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
+     * What the history of something says, oldest first: action, who, and «field name: from → to»
+     *
+     * @return list<array{string, string|null, list<string>}>
+     */
+    protected function history(ChangeSubject $subject, string $id): array
+    {
+        return array_values(TreasuryChangeModel::query()
+            ->where('subject_type', $subject->value)
+            ->where('subject_id', $id)
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (TreasuryChangeModel $change): array => [$change->action, $change->actor_id, array_map(
+                static fn (array $field): string => trim($field['field'].' '.$field['name']).': '.($field['from'] ?? '-').' → '.($field['to'] ?? '-'),
+                $change->changes,
+            )])
+            ->all());
     }
 
     /**

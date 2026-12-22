@@ -25,6 +25,17 @@ final readonly class EloquentAccountRepository implements AccountRepositoryInter
         return array_values(TreasuryAccountModel::query()->orderBy('sort')->orderBy('name')->get()->map($this->toEntity(...))->all());
     }
 
+    public function names(): array
+    {
+        $names = [];
+
+        foreach (TreasuryAccountModel::query()->get(['id', 'name']) as $account) {
+            $names[$account->id] = $account->name;
+        }
+
+        return $names;
+    }
+
     public function save(Account $account): void
     {
         // The id is the entity's, not one HasUuids would make up: it is not fillable, so it is set apart

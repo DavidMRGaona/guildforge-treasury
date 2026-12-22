@@ -11,14 +11,20 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -29,7 +35,9 @@ final readonly class OpeningService implements OpeningServiceInterface
         private FiscalYearRepositoryInterface $years,
         private OpeningRepositoryInterface $openings,
         private AccountRepositoryInterface $accounts,
+        private CategoryRepositoryInterface $categories,
         private TreasurySettingsInterface $settings,
+        private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
     ) {}
@@ -72,6 +80,7 @@ final readonly class OpeningService implements OpeningServiceInterface
             $this->check($opening, null);
             $this->years->add($year);
             $this->openings->replace($year->id, $opening);
+            $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Created, [], $actorId);
 
             return $year;
         });
@@ -79,7 +88,7 @@ final readonly class OpeningService implements OpeningServiceInterface
 
     public function change(Opening $opening, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($opening, $read): void {
+        DB::transaction(function () use ($opening, $read, $actorId): void {
             $this->lock->acquire();
             $year = $this->years->first() ?? throw FiscalYearRefusedException::because(FiscalYearRefusal::NotStarted);
 
@@ -87,13 +96,21 @@ final readonly class OpeningService implements OpeningServiceInterface
                 throw FiscalYearRefusedException::because(FiscalYearRefusal::NotOpen);
             }
 
+            $before = $this->openings->of($year->id);
+
             // The lock puts two corrections in order; this is what keeps the second from undoing the first
-            if (! hash_equals($this->openings->of($year->id)->fingerprint(), $read)) {
+            if (! hash_equals($before->fingerprint(), $read)) {
                 throw OpeningRefusedException::because(OpeningRefusal::ChangedMeanwhile);
             }
 
             $this->check($opening, $year->id);
             $this->openings->replace($year->id, $opening);
+            $changes = $before->changesTo($this->openings->of($year->id), $this->accounts->names());
+
+            // Saved as it was: nothing to tell
+            if ($changes !== []) {
+                $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Updated, $changes, $actorId);
+            }
         });
     }
 
@@ -116,7 +133,7 @@ final readonly class OpeningService implements OpeningServiceInterface
      */
     private function check(Opening $opening, ?string $fiscalYearId): void
     {
-        $refusal = $this->balancesRefusal($opening) ?? ($this->namesClash($opening, $fiscalYearId) ? OpeningRefusal::NameTaken : null);
+        $refusal = $this->balancesRefusal($opening) ?? $this->namesRefusal($opening, $fiscalYearId);
 
         if ($refusal instanceof OpeningRefusal) {
             throw OpeningRefusedException::because($refusal);
@@ -152,20 +169,40 @@ final readonly class OpeningService implements OpeningServiceInterface
         return $missing === [] ? null : OpeningRefusal::BalanceMissing;
     }
 
-    private function namesClash(Opening $opening, ?string $fiscalYearId): bool
+    /**
+     * Two things never share a name. A new one takes over the category of its own kind that the
+     * catalogue has with it, while that is active; any other category keeps its name.
+     */
+    private function namesRefusal(Opening $opening, ?string $fiscalYearId): ?OpeningRefusal
     {
+        $ids = static fn (Opening $opening): array => array_filter(array_map(static fn (EquityPosition $position): ?string => $position->categoryId, $opening->equity));
+        // Those this opening already had and still has: their names are the ones it says now
+        $kept = $fiscalYearId === null ? [] : array_intersect($ids($this->openings->of($fiscalYearId)), $ids($opening));
         $seen = [];
 
         foreach ($opening->equity as $position) {
             $key = $position->name->comparisonKey();
+            $other = $this->categories->named($position->name);
 
-            if (isset($seen[$key]) || $this->openings->nameTakenElsewhere($position->name, $fiscalYearId)) {
-                return true;
+            if (isset($seen[$key])) {
+                return OpeningRefusal::NameTaken;
             }
 
             $seen[$key] = true;
+
+            if (! $other instanceof Category || in_array($other->id, $kept, true)) {
+                continue;
+            }
+
+            if ($other->equityKind !== $position->kind || in_array($position->categoryId, $kept, true)) {
+                return OpeningRefusal::NameTaken;
+            }
+
+            if (! $other->isActive) {
+                return OpeningRefusal::CategoryInactive;
+            }
         }
 
-        return false;
+        return null;
     }
 }

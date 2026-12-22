@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Domain\Repositories;
 
-use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 
@@ -14,12 +13,14 @@ interface OpeningRepositoryInterface
 
     /**
      * Stores it in place of what there was. Categories and pendings it names by an id of this
-     * opening are kept and updated; the rest are new, and those left out are deleted.
+     * opening are kept and updated; the rest are new, unless there is already a category of that
+     * kind and name, which is taken over. Pendings left out are deleted; a category left out only
+     * leaves the opening, and stays in the catalogue.
      */
     public function replace(string $fiscalYearId, Opening $opening): void;
 
     /**
-     * Deletes it with the categories it created
+     * Deletes it; its categories stay in the catalogue
      */
     public function forget(string $fiscalYearId): void;
 
@@ -29,7 +30,7 @@ interface OpeningRepositoryInterface
     public function balanceOf(string $accountId): ?Money;
 
     /**
-     * Whether a category that is not of this opening has the name, ignoring capitals
+     * Whether the first year opened with that loan, deposit or money held for others
      */
-    public function nameTakenElsewhere(CatalogueName $name, ?string $fiscalYearId): bool;
+    public function hasCategory(string $categoryId): bool;
 }

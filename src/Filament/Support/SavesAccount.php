@@ -13,6 +13,7 @@ use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
 use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 
@@ -53,6 +54,11 @@ trait SavesAccount
                     AccountRefusal::NameTaken => 'data.name',
                 } => TreasuryAccountResource::refusal($refused->reason),
             ]);
+        } catch (AccountNotFoundException $gone) {
+            // Deleted while this change waited for its turn
+            Notification::make()->danger()->title(TreasuryTexts::text('accounts.gone'))->persistent()->send();
+
+            throw new Halt($gone->getMessage(), $gone->getCode(), $gone);
         } catch (InvalidArgumentException) {
             // The fields refuse it first; what slips past them is still no error page
             throw ValidationException::withMessages(['data.name' => TreasuryTexts::text('validation.not_saved')]);

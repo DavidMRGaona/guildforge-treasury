@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
@@ -30,6 +31,8 @@ final class ViewFiscalYear extends ViewRecord
     {
         return [
             EditAction::make()->label(TreasuryTexts::text('opening.edit')),
+            ChangeHistory::opening()
+                ->hidden(static fn (TreasuryFiscalYearModel $record): bool => ! $record->isFirst()),
             FiscalYearActions::delete(),
         ];
     }

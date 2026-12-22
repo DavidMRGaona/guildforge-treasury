@@ -71,12 +71,9 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         return $balance instanceof TreasuryOpeningBalanceModel ? Money::fromCents($balance->amount_cents) : null;
     }
 
-    public function nameTakenElsewhere(CatalogueName $name, ?string $fiscalYearId): bool
+    public function hasCategory(string $categoryId): bool
     {
-        return TreasuryCategoryModel::query()
-            ->whereNotIn('id', TreasuryOpeningEquityModel::query()->select('category_id')->where('fiscal_year_id', $fiscalYearId))
-            ->pluck('name')
-            ->contains(static fn (string $other): bool => mb_strtolower($other) === $name->comparisonKey());
+        return TreasuryOpeningEquityModel::query()->where('category_id', $categoryId)->exists();
     }
 
     /**
@@ -111,10 +108,8 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         $stored = TreasuryOpeningEquityModel::query()->with('category')->where('fiscal_year_id', $fiscalYearId)->get()->toBase()->keyBy('category_id');
         $given = array_filter(array_map(static fn (EquityPosition $position): ?string => $position->categoryId, $positions));
 
-        foreach ($stored->except($given) as $row) {
-            $row->delete();
-            $row->category->delete();
-        }
+        // Only what was left of it goes: the category is of the catalogue, where it is deleted
+        $stored->except($given)->each(static fn (TreasuryOpeningEquityModel $row): ?bool => $row->delete());
 
         $stored = $stored->only($given);
 
@@ -126,7 +121,9 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
         foreach ($positions as $sort => $position) {
             // Taken out as it is used: the same id given twice names it only once
             $row = $position->categoryId === null ? null : $stored->pull($position->categoryId);
-            $category = $row instanceof TreasuryOpeningEquityModel ? $row->category : new TreasuryCategoryModel;
+            $category = $row instanceof TreasuryOpeningEquityModel
+                ? $row->category
+                : $this->inCatalogue($position) ?? new TreasuryCategoryModel;
             $category->fill([
                 'name' => $position->name->value,
                 'type' => CategoryType::Equity->value,
@@ -140,6 +137,18 @@ final readonly class EloquentOpeningRepository implements OpeningRepositoryInter
                 'sort' => $sort,
             ])->save();
         }
+    }
+
+    /**
+     * The category there already is of its kind and name. Compared in PHP: lower() in SQLite only
+     * folds ASCII, and the list is short
+     */
+    private function inCatalogue(EquityPosition $position): ?TreasuryCategoryModel
+    {
+        return TreasuryCategoryModel::query()
+            ->where('equity_kind', $position->kind->value)
+            ->get()
+            ->first(static fn (TreasuryCategoryModel $category): bool => mb_strtolower($category->name) === $position->name->comparisonKey());
     }
 
     /**

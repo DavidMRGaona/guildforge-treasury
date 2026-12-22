@@ -18,6 +18,13 @@ interface AccountRepositoryInterface
      */
     public function all(): array;
 
+    /**
+     * What each one is called, by id
+     *
+     * @return array<string, string>
+     */
+    public function names(): array;
+
     public function save(Account $account): void;
 
     public function delete(string $id): void;

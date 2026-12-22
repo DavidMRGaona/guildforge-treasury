@@ -37,7 +37,7 @@ trait SavesOpening
         } catch (OpeningRefusedException $refused) {
             $message = TreasuryTexts::text('opening.refusals.'.$refused->reason->value);
 
-            if ($refused->reason === OpeningRefusal::NameTaken) {
+            if (in_array($refused->reason, [OpeningRefusal::NameTaken, OpeningRefusal::CategoryInactive], true)) {
                 throw ValidationException::withMessages(['data.equity' => $message]);
             }
         } catch (FiscalYearRefusedException $refused) {
