@@ -32,6 +32,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
 use Tests\Support\Modules\ModuleTestCase;
+use Throwable;
 
 final class BalanceCheckServiceTest extends ModuleTestCase
 {
@@ -211,9 +212,9 @@ final class BalanceCheckServiceTest extends ModuleTestCase
         $years = app(FiscalYearServiceInterface::class);
 
         $this->assertSame(AccountRefusal::HasBalanceChecks, $accounts->deletionRefusal($new->id));
-        $this->assertThrows(static fn () => $accounts->delete($new->id), static fn (AccountRefusedException $refused): bool => $refused->reason === AccountRefusal::HasBalanceChecks);
+        $this->assertThrows(static fn () => $accounts->delete($new->id), static fn (Throwable $refused): bool => $refused instanceof AccountRefusedException && $refused->reason === AccountRefusal::HasBalanceChecks);
         $this->assertSame(FiscalYearRefusal::HasBalanceChecks, $years->deletionRefusal($this->year->id));
-        $this->assertThrows(fn () => $years->delete($this->year->id, null), static fn (FiscalYearRefusedException $refused): bool => $refused->reason === FiscalYearRefusal::HasBalanceChecks);
+        $this->assertThrows(fn () => $years->delete($this->year->id, null), static fn (Throwable $refused): bool => $refused instanceof FiscalYearRefusedException && $refused->reason === FiscalYearRefusal::HasBalanceChecks);
 
         $this->checks()->delete($check->id, null);
         $years->delete($this->year->id, null);
@@ -249,6 +250,6 @@ final class BalanceCheckServiceTest extends ModuleTestCase
 
     private function assertRefused(BalanceCheckRefusal $reason, Closure $change): void
     {
-        $this->assertThrows($change, static fn (BalanceCheckRefusedException $refused): bool => $refused->reason === $reason);
+        $this->assertThrows($change, static fn (Throwable $refused): bool => $refused instanceof BalanceCheckRefusedException && $refused->reason === $reason);
     }
 }

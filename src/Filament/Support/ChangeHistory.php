@@ -32,6 +32,8 @@ final class ChangeHistory
 
     public const string DELETED_ENTRIES = 'deletedEntries';
 
+    public const string DELETED_BALANCE_CHECKS = 'deletedBalanceChecks';
+
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
 
@@ -67,6 +69,19 @@ final class ChangeHistory
         return self::action(self::DELETED_ENTRIES, self::text('deleted_entries'), static fn (Builder $query): Builder => $query
             ->where('subject_type', ChangeSubject::Entry->value)
             ->where('action', ChangeAction::Deleted->value)
+            ->limit(self::DELETED_SHOWN))
+            ->modalDescription(self::text('deleted_entries_description', ['count' => (string) self::DELETED_SHOWN]));
+    }
+
+    /**
+     * «Comprobaciones borradas» of an account: the last ones, with all they said, who deleted them
+     * and when
+     */
+    public static function deletedBalanceChecks(): Action
+    {
+        return self::action(self::DELETED_BALANCE_CHECKS, self::text('deleted_checks'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', ChangeSubject::BalanceCheck->value)
+            ->where('subject_id', (string) $record?->getKey())
             ->limit(self::DELETED_SHOWN))
             ->modalDescription(self::text('deleted_entries_description', ['count' => (string) self::DELETED_SHOWN]));
     }
@@ -176,12 +191,12 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'real_balance', 'book_balance' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
-            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on' => implode('/', array_reverse(explode('-', $value))),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
             default => $value,
         };
     }

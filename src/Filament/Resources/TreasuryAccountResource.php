@@ -31,6 +31,8 @@ use Modules\Treasury\Domain\ValueObjects\Iban;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\CreateTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\EditTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ManageBalanceChecks;
+use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ConfirmedDeletion;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -140,21 +142,32 @@ final class TreasuryAccountResource extends BaseResource
                     ->label(self::text('fields.iban'))
                     ->state(static fn (TreasuryAccountModel $record): ?string => $record->iban !== null && Iban::isValid($record->iban) ? Iban::fromString($record->iban)->masked() : null)
                     ->placeholder('—')
-                    ->visibleFrom('md'),
+                    ->visibleFrom('xl'),
 
                 IconColumn::make('is_active')
                     ->label(self::text('fields.is_active'))
                     ->boolean()
                     ->visibleFrom('sm'),
 
+                // The last day it squared with the ledger; below, the difference found since, if any
+                TextColumn::make('squared_on')
+                    ->label(self::text('fields.squared_on'))
+                    ->state(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): string => $livewire->squaredOn($record->id))
+                    ->color(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): ?string => $livewire->offSince($record->id) === null ? null : 'warning')
+                    ->description(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): ?string => $livewire->offSince($record->id))
+                    ->wrap()
+                    ->visibleFrom('md'),
+
                 TextColumn::make('updated_at')
                     ->label(TreasuryTexts::text('common.updated_at'))
                     ->dateTime('d/m/Y H:i')
-                    ->visibleFrom('xl'),
+                    ->visibleFrom('2xl'),
             ])
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
+                    BalanceCheckActions::check(),
+                    BalanceCheckActions::list(),
                     EditAction::make(),
                     self::deleteAction(),
                 ]),
@@ -195,6 +208,7 @@ final class TreasuryAccountResource extends BaseResource
             'index' => ListTreasuryAccounts::route('/'),
             'create' => CreateTreasuryAccount::route('/create'),
             'edit' => EditTreasuryAccount::route('/{record}/edit'),
+            'checks' => ManageBalanceChecks::route('/{record}/comprobaciones'),
         ];
     }
 

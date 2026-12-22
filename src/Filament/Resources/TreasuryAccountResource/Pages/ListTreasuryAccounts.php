@@ -7,22 +7,59 @@ namespace Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
+use Modules\Treasury\Application\DTOs\AccountChecksDTO;
+use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Support\TellsWhenRowGone;
+use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryAccounts extends ListRecords
 {
+    use TellsWhenRowGone;
+
     protected static string $resource = TreasuryAccountResource::class;
 
     /** @var array<string, Money>|null worked out once per request */
     private ?array $balances = null;
+
+    /** @var array<string, AccountChecksDTO>|null worked out once per request */
+    private ?array $checks = null;
 
     public function balanceOf(string $accountId): Money
     {
         $this->balances ??= app(TreasuryBalancesInterface::class)->accounts();
 
         return $this->balances[$accountId] ?? Money::zero();
+    }
+
+    /**
+     * The last day an account squared with the ledger, or why there is none
+     */
+    public function squaredOn(string $accountId): string
+    {
+        // Nothing behind it to compare with
+        if (app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId === $accountId) {
+            return '—';
+        }
+
+        $checks = $this->checksOf($accountId);
+
+        return $checks?->squaredOn?->format('d/m/Y') ?? TreasuryTexts::text($checks instanceof AccountChecksDTO ? 'accounts.never_squared' : 'accounts.never_checked');
+    }
+
+    /**
+     * «-3,50 € el 15/01/2027», when the last day checked does not square
+     */
+    public function offSince(string $accountId): ?string
+    {
+        $checks = $this->checksOf($accountId);
+
+        return $checks?->offOn instanceof \DateTimeImmutable && $checks->offBy instanceof Money
+            ? TreasuryTexts::text('accounts.off_since', ['difference' => TreasuryTexts::signedMoney($checks->offBy), 'day' => $checks->offOn->format('d/m/Y')])
+            : null;
     }
 
     public function getTitle(): string
@@ -36,5 +73,17 @@ final class ListTreasuryAccounts extends ListRecords
     protected function getHeaderActions(): array
     {
         return [CreateAction::make()];
+    }
+
+    protected function rowGoneText(): string
+    {
+        return 'accounts.gone';
+    }
+
+    private function checksOf(string $accountId): ?AccountChecksDTO
+    {
+        $this->checks ??= app(BalanceCheckStandingsInterface::class)->summaries();
+
+        return $this->checks[$accountId] ?? null;
     }
 }

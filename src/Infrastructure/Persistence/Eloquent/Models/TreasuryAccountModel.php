@@ -7,6 +7,7 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -47,5 +48,13 @@ final class TreasuryAccountModel extends Model
             'sort' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * @return HasMany<TreasuryBalanceCheckModel, $this>
+     */
+    public function balanceChecks(): HasMany
+    {
+        return $this->hasMany(TreasuryBalanceCheckModel::class, 'account_id');
     }
 }

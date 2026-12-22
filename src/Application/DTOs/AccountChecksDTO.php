@@ -15,7 +15,7 @@ final readonly class AccountChecksDTO
     /**
      * @param  DateTimeImmutable|null  $squaredOn  the last day checked with no difference
      * @param  DateTimeImmutable|null  $offOn  the last day checked, when it has a difference: always
-     *                                          after the other one
+     *                                         after the other one
      * @param  Money|null  $offBy  that difference: what there was over the ledger
      */
     public function __construct(
