@@ -119,7 +119,7 @@ return [
         'sections' => [
             'start' => 'Fiscal year',
             'balances' => 'Opening balances',
-            'balances_description' => 'What there was in each account when the first day started. Write 0 when there was nothing; an overdrawn bank account takes a minus in front.',
+            'balances_description' => 'What there was in each account when the first day started. Write 0 when there was nothing. An overdrawn bank account takes a minus in front.',
             'equity' => 'Loans, deposits and money held for others',
             'equity_description' => 'Optional: those still alive that day, with what was left to pay back, recover or hand over. When one is taken out of here, its category stays in Catalogues → Treasury categories.',
             'pendings' => 'To be collected and paid',
@@ -141,7 +141,7 @@ return [
         ],
         'helpers' => [
             'starts_on' => 'Twelve months in a row. The starting month is chosen in Settings → Treasury, before opening the first one.',
-            'name' => 'For example, “Loan from the federation” or “Deposit for the premises”. Do not write names of people: the history keeps them.',
+            'name' => 'For example, "Loan from the federation" or "Deposit for the premises". Do not write names of people: the history keeps them.',
             'concept' => 'Do not write names of people: the history keeps them.',
         ],
         'kinds' => [
@@ -509,11 +509,11 @@ return [
         'validation' => [
             'same_account' => 'Choose another account: the money is already in this one.',
         ],
-        'prize_notice' => 'Prizes above 300 € are subject to withholding or payment on account of the income tax; ask your accountant.',
+        'prize_notice' => 'Prizes above 300 € are subject to withholding or payment on account of the income tax. Ask your accountant.',
         'totals' => 'Income: :income · Expenses: :expenses · Difference: :difference. Transfers and loans, deposits and money held for others do not count.',
         'shortfalls' => [
-            'cash' => 'The cash box “:name” is left at :amount on :day.',
-            'equity' => 'More has gone out of “:name” than there was: :amount is left.',
+            'cash' => 'The cash box ":name" is left at :amount on :day.',
+            'equity' => 'More has gone out of ":name" than there was: :amount is left.',
             'why' => 'The entry is saved. Another one may be missing, or something in one of them may be wrong.',
         ],
         'filters' => [
@@ -584,7 +584,7 @@ return [
         'helpers' => [
             'url' => 'It has to start with https:// The site never opens nor downloads it.',
             'document_number' => 'Optional, for example the number of the invoice.',
-            'issuer_tax_id' => 'Optional; needed to justify a grant.',
+            'issuer_tax_id' => 'Optional. Needed to justify a grant.',
         ],
         'validation' => [
             'url' => 'Write a full address starting with https://',
@@ -635,13 +635,13 @@ return [
             ],
         ],
         'fields' => [
-            'balance' => 'Opening balance of “:name”',
-            'equity_name' => 'Name of “:name”',
-            'equity_kind' => 'Kind of “:name”',
-            'equity_amount' => 'What was left of “:name”',
-            'pending_concept' => 'Concept of the pending “:name”',
-            'pending_direction' => 'Kind of the pending “:name”',
-            'pending_amount' => 'Amount of the pending “:name”',
+            'balance' => 'Opening balance of ":name"',
+            'equity_name' => 'Name of ":name"',
+            'equity_kind' => 'Kind of ":name"',
+            'equity_amount' => 'What was left of ":name"',
+            'pending_concept' => 'Concept of the pending ":name"',
+            'pending_direction' => 'Kind of the pending ":name"',
+            'pending_amount' => 'Amount of the pending ":name"',
             'kind' => 'Kind',
             'occurred_on' => 'Date',
             'account' => 'Account',
