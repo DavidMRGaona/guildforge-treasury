@@ -84,6 +84,11 @@ final class TreasuryFiscalYearModel extends Model
         return $this->position === 1;
     }
 
+    public function isApproved(): bool
+    {
+        return $this->status === FiscalYearStatus::Approved->value;
+    }
+
     public function isOpen(): bool
     {
         return $this->status === FiscalYearStatus::Open->value;

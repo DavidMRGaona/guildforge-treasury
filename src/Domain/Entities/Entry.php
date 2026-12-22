@@ -76,9 +76,9 @@ final readonly class Entry
             throw new InvalidArgumentException('An entry of equity, and only that, says which movement it is');
         }
 
-        $this->concept = self::text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
-        $this->counterparty = self::text($counterparty, self::COUNTERPARTY_MAX_LENGTH);
-        $this->notes = self::text($notes, self::NOTES_MAX_LENGTH);
+        $this->concept = $this->text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
+        $this->counterparty = $this->text($counterparty, self::COUNTERPARTY_MAX_LENGTH);
+        $this->notes = $this->text($notes, self::NOTES_MAX_LENGTH);
 
         if ($reversesEntryId !== null && $this->notes === null) {
             throw new InvalidArgumentException('A reversal says why in its notes');
@@ -143,7 +143,7 @@ final readonly class Entry
     /**
      * Without surrounding spaces; blank is none
      */
-    private static function text(?string $text, int $maxLength): ?string
+    private function text(?string $text, int $maxLength): ?string
     {
         $text = CatalogueName::normalise((string) $text);
 

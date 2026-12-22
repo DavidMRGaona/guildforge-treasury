@@ -32,6 +32,14 @@ final class TreasuryTexts
         ]);
     }
 
+    /**
+     * "+1.234,50 €", "-20,00 €"
+     */
+    public static function signedMoney(Money $amount): string
+    {
+        return ($amount->isPositive() ? '+' : '').self::money($amount);
+    }
+
     public static function period(DateTimeInterface $from, DateTimeInterface $to): string
     {
         return self::text('common.period', ['from' => $from->format('d/m/Y'), 'to' => $to->format('d/m/Y')]);

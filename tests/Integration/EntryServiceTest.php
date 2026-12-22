@@ -18,7 +18,6 @@ use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
-use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;

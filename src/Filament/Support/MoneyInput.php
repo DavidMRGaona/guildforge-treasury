@@ -14,19 +14,24 @@ use Modules\Treasury\Domain\ValueObjects\Money;
  */
 final class MoneyInput
 {
-    public static function make(string $name, bool $positive = false): TextInput
+    /**
+     * @param  int|null  $maxCents  a cap below the one of every amount
+     */
+    public static function make(string $name, bool $positive = false, ?int $maxCents = null): TextInput
     {
         return TextInput::make($name)
             ->inputMode('decimal')
             ->suffix('€')
             ->maxLength(20)
-            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($positive): void {
+            ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($positive, $maxCents): void {
                 $amount = self::read($value);
 
                 if (! $amount instanceof Money) {
                     $fail(TreasuryTexts::text('validation.amount'));
                 } elseif ($positive && ! $amount->isPositive()) {
                     $fail(TreasuryTexts::text('validation.amount_positive'));
+                } elseif ($maxCents !== null && $amount->cents > $maxCents) {
+                    $fail(TreasuryTexts::text('validation.amount_too_high', ['max' => TreasuryTexts::money(Money::fromCents($maxCents))]));
                 }
             });
     }

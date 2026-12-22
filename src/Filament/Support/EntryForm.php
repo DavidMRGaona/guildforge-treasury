@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Filament\Support;
+
+use App\Application\Services\TimezoneServiceInterface;
+use Closure;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use InvalidArgumentException;
+use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+
+/**
+ * The form of an entry. Its fields follow its kind; what they refuse, the service refuses again.
+ */
+final class EntryForm
+{
+    /** A prize above 300 € is subject to withholding of the income tax: only said, never worked out */
+    public const int PRIZE_NOTICE_CENTS = 30_000;
+
+    /**
+     * @return list<Component>
+     */
+    public static function sections(): array
+    {
+        $fixed = static fn (?TreasuryEntryModel $record): bool => $record?->reverses_entry_id !== null;
+        $is = static fn (EntryKind $kind): Closure => static fn (Get $get): bool => $get('kind') === $kind->value;
+
+        return [
+            Callout::make(self::text('reversal.fixed'))
+                ->info()
+                ->visible($fixed),
+
+            Section::make()
+                ->columns(['default' => 1, 'md' => 2])
+                ->schema([
+                    ToggleButtons::make('kind')
+                        ->label(self::text('fields.kind'))
+                        ->options(TreasuryTexts::options('entries.kinds', EntryKind::cases()))
+                        ->default(EntryKind::Expense->value)
+                        ->inline()
+                        ->disabled($fixed)
+                        ->live()
+                        ->afterStateUpdated(static function (Set $set): void {
+                            $set('category_id', null);
+                            $set('movement', null);
+                            $set('to_account_id', null);
+                        })
+                        ->required()
+                        ->columnSpanFull(),
+
+                    DatePicker::make('occurred_on')
+                        ->label(self::text('fields.occurred_on'))
+                        ->helperText(self::text('helpers.occurred_on'))
+                        ->native(false)
+                        ->displayFormat('d/m/Y')
+                        ->default(self::today(...))
+                        ->maxDate(self::today(...))
+                        ->required(),
+
+                    MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
+                        ->label(self::text('fields.amount'))
+                        ->live(onBlur: true)
+                        ->required(),
+
+                    Select::make('account_id')
+                        ->label(static fn (Get $get): string => self::text($get('kind') === EntryKind::Transfer->value ? 'fields.from_account' : 'fields.account'))
+                        ->options(static fn (?TreasuryEntryModel $record): array => self::accounts($record?->account_id))
+                        ->default(static fn (): ?string => self::onlyAccount())
+                        ->native(false)
+                        ->disabled($fixed)
+                        ->required(),
+
+                    Select::make('to_account_id')
+                        ->label(self::text('fields.to_account'))
+                        ->options(static fn (?TreasuryEntryModel $record): array => self::accounts($record?->to_account_id))
+                        ->native(false)
+                        ->different('account_id')
+                        ->validationMessages(['different' => self::text('validation.same_account')])
+                        ->visible($is(EntryKind::Transfer))
+                        ->disabled($fixed)
+                        ->required(),
+
+                    Select::make('movement')
+                        ->label(self::text('fields.movement'))
+                        ->options(TreasuryTexts::options('entries.movements', EquityMovement::cases()))
+                        ->native(false)
+                        ->live()
+                        ->afterStateUpdated(static function (Set $set): void {
+                            $set('category_id', null);
+                        })
+                        ->visible($is(EntryKind::Equity))
+                        ->disabled($fixed)
+                        ->required(),
+
+                    Select::make('category_id')
+                        ->label(self::text('fields.category'))
+                        ->helperText(static fn (Get $get): ?string => $get('kind') === EntryKind::Equity->value ? self::text('helpers.equity_category') : null)
+                        ->options(static fn (Get $get, ?TreasuryEntryModel $record): array => self::categories($get('kind'), $get('movement'), $record?->category_id))
+                        ->native(false)
+                        ->searchable()
+                        ->live()
+                        ->hidden($is(EntryKind::Transfer))
+                        ->disabled($fixed)
+                        ->required(),
+
+                    Callout::make(self::text('prize_notice'))
+                        ->warning()
+                        ->visible(static fn (Get $get): bool => self::isBigPrize($get('category_id'), $get('amount')))
+                        ->columnSpanFull(),
+
+                    TextInput::make('concept')
+                        ->label(self::text('fields.concept'))
+                        ->maxLength(Entry::CONCEPT_MAX_LENGTH)
+                        ->required()
+                        // `required` lets Unicode spaces through
+                        ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
+                            if (! is_string($value) || CatalogueName::normalise($value) === '') {
+                                $fail(TreasuryTexts::text('validation.blank'));
+                            }
+                        })
+                        ->columnSpanFull(),
+
+                    TextInput::make('counterparty')
+                        ->label(self::text('fields.counterparty'))
+                        ->helperText(self::text('helpers.counterparty'))
+                        ->maxLength(Entry::COUNTERPARTY_MAX_LENGTH)
+                        ->columnSpanFull(),
+
+                    Textarea::make('notes')
+                        ->label(self::text('fields.notes'))
+                        ->rows(3)
+                        ->maxLength(Entry::NOTES_MAX_LENGTH)
+                        // A reversal always says why
+                        ->required($fixed)
+                        ->columnSpanFull(),
+                ]),
+
+            Section::make(TreasuryTexts::text('vouchers.title'))
+                ->description(TreasuryTexts::text('vouchers.description'))
+                ->visibleOn('create')
+                ->schema([VoucherFields::repeater()]),
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    public static function fill(Entry $entry): array
+    {
+        return [
+            'kind' => $entry->kind->value,
+            'occurred_on' => $entry->occurredOn->format('Y-m-d'),
+            'amount' => MoneyInput::write($entry->amount),
+            'account_id' => $entry->accountId,
+            'to_account_id' => $entry->toAccountId,
+            'movement' => $entry->movement?->value,
+            'category_id' => $entry->categoryId,
+            'concept' => $entry->concept,
+            'counterparty' => $entry->counterparty,
+            'notes' => $entry->notes,
+        ];
+    }
+
+    /**
+     * What the form holds, as the service takes it
+     *
+     * @param  array<string, mixed>  $data
+     * @param  TreasuryEntryModel|null  $edited  says what the fields of a reversal, fixed, do not send
+     *
+     * @throws InvalidArgumentException when something in it is not valid
+     */
+    public static function read(array $data, ?TreasuryEntryModel $edited = null): EntryDataDTO
+    {
+        $value = static fn (string $key): ?string => is_string($data[$key] ?? null) && $data[$key] !== '' ? $data[$key] : null;
+
+        return new EntryDataDTO(
+            kind: EntryKind::tryFrom($value('kind') ?? $edited->kind ?? '') ?? throw new InvalidArgumentException('Unknown kind'),
+            occurredOn: VoucherFields::day($value('occurred_on')) ?? throw new InvalidArgumentException('An entry has a day'),
+            accountId: $value('account_id') ?? $edited->account_id ?? throw new InvalidArgumentException('An entry has an account'),
+            amount: MoneyInput::read($data['amount'] ?? null) ?? throw new InvalidArgumentException('Not an amount'),
+            concept: $value('concept') ?? '',
+            toAccountId: $value('to_account_id'),
+            categoryId: $value('category_id'),
+            movement: EquityMovement::tryFrom($value('movement') ?? ''),
+            counterparty: $value('counterparty'),
+            notes: $value('notes'),
+        );
+    }
+
+    public static function isBigPrize(mixed $categoryId, mixed $amount): bool
+    {
+        $money = MoneyInput::read($amount);
+
+        return is_string($categoryId) && $money instanceof Money && $money->cents > self::PRIZE_NOTICE_CENTS
+            && TreasuryCategoryModel::query()->whereKey($categoryId)->where('is_prize', true)->exists();
+    }
+
+    /**
+     * Those that take entries, and the one it already had
+     *
+     * @return array<string, string>
+     */
+    private static function accounts(?string $current): array
+    {
+        /** @var array<string, string> $accounts */
+        $accounts = TreasuryAccountModel::query()
+            ->where(static fn ($query) => $query->where('is_active', true)->when($current !== null, static fn ($query) => $query->orWhere('id', $current)))
+            ->orderBy('sort')
+            ->pluck('name', 'id')
+            ->all();
+
+        return $accounts;
+    }
+
+    private static function onlyAccount(): ?string
+    {
+        $accounts = array_keys(self::accounts(null));
+
+        return count($accounts) === 1 ? $accounts[0] : null;
+    }
+
+    /**
+     * Those of its kind (and of the loan, deposit or fund its movement is of), and the one it had
+     *
+     * @return array<string, string>
+     */
+    private static function categories(mixed $kind, mixed $movement, ?string $current): array
+    {
+        $type = EntryKind::tryFrom(is_string($kind) ? $kind : '')?->categoryType();
+        $equity = EquityMovement::tryFrom(is_string($movement) ? $movement : '')?->kind();
+
+        /** @var array<string, string> $categories */
+        $categories = TreasuryCategoryModel::query()
+            ->where('type', $type->value ?? '')
+            ->when($equity !== null, static fn ($query) => $query->where('equity_kind', $equity?->value))
+            ->where(static fn ($query) => $query->where('is_active', true)->when($current !== null, static fn ($query) => $query->orWhere('id', $current)))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+
+        return $categories;
+    }
+
+    private static function today(): string
+    {
+        return app(TimezoneServiceInterface::class)->today()->format('Y-m-d');
+    }
+
+    private static function text(string $key): string
+    {
+        return TreasuryTexts::text('entries.'.$key);
+    }
+}

@@ -25,6 +25,7 @@ use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentCategoryRepository;
@@ -43,6 +44,7 @@ use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
 use Modules\Treasury\Policies\TreasuryAccountPolicy;
 use Modules\Treasury\Policies\TreasuryCategoryPolicy;
+use Modules\Treasury\Policies\TreasuryEntryPolicy;
 use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
 
 /**
@@ -87,6 +89,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             TreasuryFiscalYearModel::class => TreasuryFiscalYearPolicy::class,
             TreasuryAccountModel::class => TreasuryAccountPolicy::class,
             TreasuryCategoryModel::class => TreasuryCategoryPolicy::class,
+            TreasuryEntryModel::class => TreasuryEntryPolicy::class,
         ];
     }
 

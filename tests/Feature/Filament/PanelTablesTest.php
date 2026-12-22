@@ -16,6 +16,10 @@ use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\EntryActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -39,7 +43,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -49,6 +53,11 @@ final class PanelTablesTest extends ModuleTestCase
     public static function tables(): array
     {
         return [
+            'ledger' => [
+                ListTreasuryEntries::class,
+                ['occurred_on' => null, 'concept' => null, 'category' => 'md', 'account' => 'xl', 'amount' => null],
+                ['view', 'edit', EntryActions::VOUCHERS, EntryActions::REVERSE, ChangeHistory::ENTRY, 'delete'],
+            ],
             'fiscal years' => [
                 ListFiscalYears::class,
                 ['label' => null, 'status' => null, 'period' => 'sm', 'opened_by' => 'xl'],
@@ -56,12 +65,12 @@ final class PanelTablesTest extends ModuleTestCase
             ],
             'accounts' => [
                 ListTreasuryAccounts::class,
-                ['name' => null, 'type' => null, 'iban' => 'sm', 'is_active' => 'sm', 'updated_at' => 'xl'],
+                ['name' => null, 'type' => null, 'balance' => null, 'iban' => 'md', 'is_active' => 'sm', 'updated_at' => 'xl'],
                 ['edit', 'delete'],
             ],
             'categories' => [
                 ListTreasuryCategories::class,
-                ['name' => null, 'type' => null, 'line' => 'md', 'is_active' => 'sm', 'is_prize' => 'xl'],
+                ['name' => null, 'type' => null, 'line' => 'md', 'left' => 'xl', 'is_active' => 'sm', 'is_prize' => 'xl'],
                 ['edit', 'delete'],
             ],
         ];

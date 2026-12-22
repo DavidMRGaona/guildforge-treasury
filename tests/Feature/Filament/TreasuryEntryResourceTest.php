@@ -1,0 +1,461 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Feature\Filament;
+
+use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\Testing\TestAction;
+use Livewire\Livewire;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\VoucherServiceInterface;
+use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EntryRefusal;
+use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\ValueObjects\StartMonth;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
+use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
+use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
+use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\EditTreasuryEntry;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasuryEntry;
+use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
+use Modules\Treasury\Tests\Support\CreatesTreasury;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Modules\InteractsWithModulePanel;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * «Asociación → Tesorería»: the ledger
+ */
+final class TreasuryEntryResourceTest extends ModuleTestCase
+{
+    use ActsWithTreasuryPermissions;
+    use CreatesTreasury;
+    use InteractsWithModulePanel;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    private Account $bank;
+
+    private Account $cash;
+
+    private FiscalYear $year;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-06-15 10:00:00');
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
+        $this->bank = $this->anAccount();
+        $this->cash = $this->anAccount('Caja', AccountType::Cash);
+        $this->year = $this->firstYear('2025-01-01', $this->opening([$this->bank->id => 100_000, $this->cash->id => 5_000]));
+        app(FiscalYearServiceInterface::class)->openNext(null);
+    }
+
+    public function test_it_is_the_main_entry_of_the_module(): void
+    {
+        $this->assertSame(PanelNavigationGroup::Association->getLabel(), TreasuryEntryResource::getNavigationGroup());
+        $this->assertSame(50, TreasuryEntryResource::getNavigationSort());
+        $this->assertSame('Tesorería', TreasuryEntryResource::getNavigationLabel());
+    }
+
+    public function test_every_choice_and_refusal_has_its_text(): void
+    {
+        foreach (EntryRefusal::cases() as $refusal) {
+            $this->assertStringNotContainsString('treasury::', EntryActions::refusal($refusal));
+        }
+        foreach (['kinds' => EntryKind::cases(), 'movements' => EquityMovement::cases()] as $group => $cases) {
+            foreach ($cases as $case) {
+                $this->assertNotSame('treasury::messages.entries.'.$group.'.'.$case->value, __('treasury::messages.entries.'.$group.'.'.$case->value));
+            }
+        }
+    }
+
+    public function test_without_a_permission_it_stays_out_of_reach(): void
+    {
+        $entry = $this->anEntry();
+        $this->actingAs($this->userWith());
+
+        $this->assertFalse(TreasuryEntryResource::canViewAny());
+        Livewire::test(ListTreasuryEntries::class)->assertForbidden();
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertForbidden();
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->assertForbidden();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function onlySee(): array
+    {
+        return ['seeing' => [TreasuryPermissions::VIEW_ANY], 'closing' => [TreasuryPermissions::CLOSE]];
+    }
+
+    #[DataProvider('onlySee')]
+    public function test_whoever_does_not_manage_it_only_looks(string $permission): void
+    {
+        $entry = $this->model($this->anEntry());
+        $this->actingAs($this->userWith($permission));
+
+        Livewire::test(ListTreasuryEntries::class)
+            ->assertCanSeeTableRecords([$entry])
+            ->assertActionHidden('create')
+            ->assertActionHidden(TestAction::make('edit')->table($entry))
+            ->assertActionHidden(TestAction::make(EntryActions::VOUCHERS)->table($entry))
+            ->assertActionHidden(TestAction::make(DeleteAction::class)->table($entry))
+            ->assertActionVisible(TestAction::make(ChangeHistory::ENTRY)->table($entry));
+        Livewire::test(CreateTreasuryEntry::class)->assertForbidden();
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->assertForbidden();
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertOk()->assertActionHidden('edit');
+    }
+
+    public function test_an_expense_is_entered_with_its_voucher(): void
+    {
+        Livewire::test(CreateTreasuryEntry::class)
+            ->assertFormSet(['kind' => 'expense', 'occurred_on' => '2026-06-15'])
+            ->fillForm([
+                'occurred_on' => '2026-06-01', 'amount' => '1.234,56', 'account_id' => $this->bank->id, 'category_id' => $this->usual('Alquiler del local'),
+                'concept' => 'Alquiler de junio', 'counterparty' => 'Inmobiliaria',
+                'vouchers' => [['url' => 'https://example.com/junio.pdf', 'document_number' => 'J-6', 'issued_on' => '2026-06-01', 'issuer_tax_id' => 'b-12345678']],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect(TreasuryEntryResource::getUrl());
+
+        $entry = TreasuryEntryModel::query()->sole();
+        $this->assertSame([-123_456, 'Alquiler de junio', auth()->id()], [$entry->effect_cents, $entry->concept, $entry->created_by]);
+        $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => $entry->id, 'url' => 'https://example.com/junio.pdf', 'document_number' => 'J-6', 'issuer_tax_id' => 'B12345678']);
+    }
+
+    public function test_each_kind_asks_for_what_it_needs(): void
+    {
+        $loan = $this->anEquityCategory();
+        $page = Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['kind' => 'transfer'])
+            ->assertFormFieldVisible('to_account_id')
+            ->assertFormFieldHidden('category_id')
+            ->assertFormFieldHidden('movement')
+            ->fillForm(['amount' => '20', 'concept' => 'A la caja', 'account_id' => $this->bank->id, 'to_account_id' => $this->bank->id])
+            ->call('create')
+            ->assertHasFormErrors(['to_account_id'])
+            ->fillForm(['to_account_id' => $this->cash->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_entries', ['kind' => 'transfer', 'effect_cents' => -2_000, 'to_account_id' => $this->cash->id]);
+
+        $page = Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['kind' => 'equity', 'movement' => 'deposit_given'])
+            ->assertFormFieldHidden('to_account_id')
+            ->fillForm(['amount' => '20', 'concept' => 'Préstamo', 'account_id' => $this->bank->id, 'category_id' => $loan->id])
+            ->call('create')
+            // A loan is not among the deposits
+            ->assertHasFormErrors(['category_id']);
+        $page->fillForm(['movement' => 'loan_received'])->fillForm(['category_id' => $loan->id])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_entries', ['kind' => 'equity', 'movement' => 'loan_received', 'effect_cents' => 2_000]);
+    }
+
+    public function test_what_is_not_valid_is_said_beside_its_field(): void
+    {
+        $valid = ['occurred_on' => '2026-06-01', 'amount' => '10', 'account_id' => $this->bank->id, 'category_id' => $this->usual('Seguros'), 'concept' => 'Seguro'];
+
+        foreach ([
+            'amount' => ['0', '-5', 'diez', '1000000'],
+            'concept' => ["\u{00A0}", str_repeat('a', 201)],
+            'occurred_on' => ['2026-06-16', '2024-12-31'],
+            'category_id' => [$this->usual('Donaciones')],
+        ] as $field => $values) {
+            foreach ($values as $value) {
+                Livewire::test(CreateTreasuryEntry::class)->fillForm([...$valid, $field => $value])->call('create')->assertHasFormErrors([$field]);
+            }
+        }
+
+        foreach (['http://example.com', '/admin', 'javascript:alert(1)', 'example.com'] as $url) {
+            Livewire::test(CreateTreasuryEntry::class)->fillForm([...$valid, 'vouchers' => [['url' => $url]]])->call('create')->assertHasFormErrors();
+        }
+
+        $this->assertDatabaseCount('treasury_entries', 0);
+    }
+
+    public function test_a_prize_above_300_euros_is_told_about_and_not_refused(): void
+    {
+        $notice = 'Los premios de más de 300 € están sujetos a retención';
+        $page = Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['category_id' => $this->usual('Premios en metálico'), 'amount' => '300', 'account_id' => $this->bank->id, 'concept' => 'Primer premio'])
+            ->assertDontSee($notice)
+            ->fillForm(['amount' => '300,01'])
+            ->assertSee($notice)
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $page->assertHasNoErrors();
+        $this->assertDatabaseHas('treasury_entries', ['amount_cents' => 30_001]);
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['category_id' => $this->usual('Seguros'), 'amount' => '900'])
+            ->assertDontSee($notice);
+    }
+
+    public function test_a_cash_box_left_below_zero_is_told_and_stays_told_in_the_ledger(): void
+    {
+        $told = 'La caja «Caja» se queda en -10,00 € el 01/06/2026.';
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['occurred_on' => '2026-06-01', 'amount' => '60', 'account_id' => $this->cash->id, 'category_id' => $this->usual('Suministros'), 'concept' => 'Luz'])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotified($told);
+        Livewire::test(ListTreasuryEntries::class)->assertSee($told);
+
+        $this->anEntry(EntryKind::Income, 1_000, '2026-05-01', $this->cash->id);
+        Livewire::test(ListTreasuryEntries::class)->assertDontSee('se queda en');
+    }
+
+    public function test_the_ledger_is_filtered_and_added_up(): void
+    {
+        $before = $this->model($this->anEntry(cents: 7_000, on: '2025-02-01', concept: 'Del año pasado'));
+        $expense = $this->model($this->anEntry(cents: 2_050, on: '2026-02-01', concept: 'Alquiler'));
+        $income = $this->model($this->anEntry(EntryKind::Income, 10_000, '2026-02-02', $this->cash->id, concept: 'Donación'));
+        $transfer = $this->model($this->anEntry(EntryKind::Transfer, 500, '2026-02-03', toAccountId: $this->cash->id, concept: 'Ingreso en caja'));
+
+        // The year under way, unless another is chosen
+        $page = Livewire::test(ListTreasuryEntries::class)
+            ->assertCanSeeTableRecords([$transfer, $income, $expense], inOrder: true)
+            ->assertCanNotSeeTableRecords([$before])
+            ->assertSee('Ingresos: 100,00 € · Gastos: 20,50 € · Diferencia: 79,50 €.')
+            ->assertSee(['+100,00 €', '-20,50 €', 'Banco → Caja']);
+
+        $page->filterTable('account', $this->cash->id)->assertCanSeeTableRecords([$income, $transfer])->assertCanNotSeeTableRecords([$expense])
+            ->assertSee('Gastos: 0,00 €');
+        $page->resetTableFilters()->filterTable('category_id', $this->usual('Alquiler del local'))->assertCanSeeTableRecords([$expense])->assertCanNotSeeTableRecords([$income, $transfer]);
+        $page->resetTableFilters()->filterTable('fiscal_year_id', $this->year->id)->assertCanSeeTableRecords([$before])->assertCanNotSeeTableRecords([$expense]);
+        $page->resetTableFilters()->searchTable('donac')->assertCanSeeTableRecords([$income])->assertCanNotSeeTableRecords([$expense])
+            ->assertSee('Ingresos: 100,00 € · Gastos: 0,00 €');
+    }
+
+    public function test_the_notices_find_what_is_to_be_looked_at(): void
+    {
+        $prize = $this->model($this->anEntry(cents: 30_001, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
+        $small = $this->model($this->anEntry(cents: 30_000, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
+        $rent = $this->model($this->anEntry(cents: 90_000, on: '2026-02-01'));
+
+        $page = Livewire::test(ListTreasuryEntries::class)->filterTable('notice', 'big_prize')->assertCanSeeTableRecords([$prize])->assertCanNotSeeTableRecords([$small, $rent]);
+        $page->filterTable('notice', 'unclassified')->assertCanNotSeeTableRecords([$prize, $small, $rent]);
+
+        $pile = $this->anAccount('Por clasificar');
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), [], $pile->id));
+        $unclassified = $this->model($this->anEntry(on: '2026-02-01', accountId: $pile->id));
+        Livewire::test(ListTreasuryEntries::class)->filterTable('notice', 'unclassified')->assertCanSeeTableRecords([$unclassified])->assertCanNotSeeTableRecords([$prize]);
+    }
+
+    public function test_an_entry_shows_its_vouchers_as_links_out_of_the_site(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01', concept: 'Imprenta', vouchers: [new Voucher(null, 'https://example.com/a.pdf?x=1&y=2', 'F-1', new \DateTimeImmutable('2026-01-31'), 'B12345678')]);
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->assertSee(['Imprenta', '-10,00 €', 'Fuera de la web', 'F-1', '31/01/2026', 'B12345678'])
+            ->assertSeeHtml('<a href="https://example.com/a.pdf?x=1&amp;y=2" target="_blank" rel="noopener noreferrer nofollow"');
+        $this->assertSame(TreasuryEntryResource::getUrl('view', ['record' => $entry->id]), TreasuryEntryResource::getGlobalSearchResultUrl($this->model($entry)));
+        $this->assertContains('Imprenta', TreasuryEntryResource::getGlobalSearchResults('impren')->map(static fn ($result): string => (string) $result->title)->all());
+    }
+
+    public function test_one_is_changed_and_its_history_says_so(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01');
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->assertFormSet(['amount' => '10,00', 'concept' => 'Un apunte', 'occurred_on' => '2026-02-01'])
+            ->fillForm(['amount' => '12,5', 'occurred_on' => '2025-12-30'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 1_250, 'fiscal_year_id' => $this->year->id]);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->mountAction(ChangeHistory::ENTRY)
+            ->assertMountedActionModalSee(['Entrada modificada', 'Importe: 10,00 € → 12,50 €', 'Fecha: 01/02/2026 → 30/12/2025', 'Entrada apuntada']);
+    }
+
+    public function test_a_page_left_open_undoes_nothing_and_says_when_the_year_was_closed(): void
+    {
+        $entry = $this->anEntry(on: '2025-02-01');
+        $stale = Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1']);
+        $this->editEntry($entry->id, $this->entryData(cents: 2_000, on: '2025-02-01'));
+        $stale->call('save')->assertNotified('Alguien ha cambiado la entrada mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.');
+
+        $open = Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1']);
+        $this->closed($this->year);
+        $open->call('save')->assertHasFormErrors(['occurred_on']);
+
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 2_000]);
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->assertForbidden();
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->assertActionHidden('edit')
+            ->assertActionHidden('delete')
+            ->assertActionHidden(EntryActions::REVERSE)
+            ->assertActionVisible(EntryActions::VOUCHERS);
+    }
+
+    public function test_one_is_deleted_with_the_box_ticked_and_leaves_its_trace(): void
+    {
+        $entry = $this->model($this->anEntry(on: '2026-02-01', concept: 'Repetida'));
+
+        Livewire::test(ListTreasuryEntries::class)
+            ->assertActionHidden(ChangeHistory::DELETED_ENTRIES)
+            ->callAction(TestAction::make(DeleteAction::class)->table($entry), ['confirmation' => false])
+            ->assertHasFormErrors(['confirmation']);
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id]);
+
+        Livewire::test(ListTreasuryEntries::class)->callAction(TestAction::make(DeleteAction::class)->table($entry), ['confirmation' => true]);
+        $this->assertDatabaseMissing('treasury_entries', ['id' => $entry->id]);
+        Livewire::test(ListTreasuryEntries::class)
+            ->mountAction(ChangeHistory::DELETED_ENTRIES)
+            ->assertMountedActionModalSee(['Entrada borrada', 'Concepto: Repetida → nada', 'Importe: 10,00 € → nada']);
+    }
+
+    public function test_vouchers_are_changed_in_an_approved_year(): void
+    {
+        $entry = $this->anEntry(on: '2025-02-01');
+        $this->approved($this->year);
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->callAction(EntryActions::VOUCHERS, ['vouchers' => [['url' => 'https://example.com/tarde.pdf']]])
+            ->assertHasNoFormErrors()
+            ->assertNotified('Justificantes guardados');
+        $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => $entry->id, 'url' => 'https://example.com/tarde.pdf']);
+
+        $page = Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(EntryActions::VOUCHERS);
+        $vouchers = app(VoucherServiceInterface::class);
+        $vouchers->save($entry->id, new VoucherList, $vouchers->of($entry->id)->fingerprint(), null);
+        $page->callMountedAction()->assertNotified('Alguien ha cambiado los justificantes mientras los tenías abiertos y no se ha guardado nada. Vuelve a abrirlos para ver cómo están.');
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
+    public function test_an_entry_of_an_approved_year_is_only_reversed(): void
+    {
+        $entry = $this->anEntry(cents: 5_000, on: '2025-02-01', concept: 'Imprenta');
+        $this->approved($this->year);
+
+        $page = Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->assertActionHidden('edit')
+            ->assertActionHidden('delete')
+            ->callAction(EntryActions::REVERSE, ['notes' => ''])
+            ->assertHasFormErrors(['notes']);
+        $page->fillForm(['amount' => '60', 'notes' => 'De más'])->callMountedAction()->assertNotified('Los contraasientos no pueden sumar más que la entrada que deshacen.');
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->callAction(EntryActions::REVERSE, ['amount' => '10', 'notes' => 'Era menos'])
+            ->assertHasNoFormErrors()
+            ->assertNotified('Contraasiento apuntado');
+
+        $reversal = TreasuryEntryModel::query()->whereNotNull('reverses_entry_id')->sole();
+        $this->assertSame([1_000, 'Contraasiento de: Imprenta', 'Era menos', '2026-06-15'], [$reversal->effect_cents, $reversal->concept, $reversal->notes, $reversal->occurred_on->format('Y-m-d')]);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->assertSee('Contraasiento de: Imprenta · +10,00 €');
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $reversal->id])->assertSee('01/02/2025 · Imprenta · -50,00 €')->assertActionHidden(EntryActions::REVERSE);
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $reversal->id])
+            ->assertFormFieldDisabled('account_id')
+            ->assertFormFieldDisabled('category_id')
+            ->fillForm(['amount' => '20'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame(2_000, $reversal->refresh()->effect_cents);
+    }
+
+    public function test_what_was_switched_off_is_kept_and_not_offered(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01', accountId: $this->cash->id);
+        $this->editAccount($this->cash->id, new AccountDataDTO('Caja', AccountType::Cash, isActive: false));
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['concept' => 'Otro'])->call('save')->assertHasNoFormErrors();
+        Livewire::test(CreateTreasuryEntry::class)
+            // The only one left is already chosen
+            ->assertFormSet(['account_id' => $this->bank->id])
+            ->fillForm(['amount' => '1', 'concept' => 'Uno', 'category_id' => $this->usual('Seguros'), 'account_id' => $this->cash->id])
+            ->call('create')
+            ->assertHasFormErrors(['account_id']);
+    }
+
+    public function test_the_catalogues_show_what_there_is(): void
+    {
+        $loan = $this->anEquityCategory();
+        $this->anEntry(EntryKind::Equity, 12_300, '2026-02-01', categoryId: $loan->id, movement: EquityMovement::LoanReceived);
+
+        Livewire::test(ListTreasuryAccounts::class)->assertSee(['1.123,00 €', '50,00 €']);
+        Livewire::test(ListTreasuryCategories::class)->searchTable('Préstamo')->assertSee('123,00 €');
+    }
+
+    public function test_whoever_stops_managing_with_a_page_open_changes_nothing(): void
+    {
+        $entry = $this->anEntry(on: '2026-02-01');
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($user);
+        $create = Livewire::test(CreateTreasuryEntry::class)->fillForm(['amount' => '1', 'concept' => 'Uno']);
+        $edit = Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1']);
+        $vouchers = Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(EntryActions::VOUCHERS)->fillForm(['vouchers' => [['url' => 'https://example.com']]]);
+
+        $this->stopManaging($user);
+        $this->assertTrue(TreasuryEntryResource::canViewAny());
+
+        $create->call('create')->assertForbidden();
+        $edit->call('save')->assertForbidden();
+        $vouchers->call('callMountedAction');
+        $this->assertDatabaseCount('treasury_entries', 1);
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 1_000]);
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
+    public function test_a_read_only_impersonation_reads_the_history_and_changes_nothing(): void
+    {
+        $entry = $this->model($this->anEntry(on: '2026-02-01'));
+        $actor = $this->userWith(TreasuryPermissions::MANAGE);
+        $actor->forceFill(['name' => 'Marta Ejemplo', 'display_name' => 'Marta'])->save();
+        $this->actingAs($actor);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $actor, ImpersonationMode::ReadOnly, 'log-id');
+        $refused = __('filament.impersonation_read_only.refused', ['name' => 'Marta']);
+
+        Livewire::test(CreateTreasuryEntry::class)->fillForm(['amount' => '1', 'concept' => 'Uno'])->call('create')->assertNotified($refused);
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])->fillForm(['amount' => '1'])->call('save')->assertNotified($refused);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->callAction(EntryActions::VOUCHERS, ['vouchers' => [['url' => 'https://example.com']]])->assertNotified($refused);
+        Livewire::test(ListTreasuryEntries::class)->callAction(TestAction::make(DeleteAction::class)->table($entry), ['confirmation' => true])->assertNotified($refused);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(ChangeHistory::ENTRY)->assertMountedActionModalSee('Entrada apuntada');
+
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'amount_cents' => 1_000]);
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
+    public function test_without_an_open_year_there_is_nowhere_to_enter_anything(): void
+    {
+        $this->approved($this->year);
+        $second = app(\Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface::class)->last();
+        $this->approved($second);
+
+        Livewire::test(ListTreasuryEntries::class)->assertActionHidden('create');
+        Livewire::test(CreateTreasuryEntry::class)->assertForbidden();
+    }
+
+    private function model(Entry $entry): TreasuryEntryModel
+    {
+        return TreasuryEntryModel::query()->findOrFail($entry->id);
+    }
+}

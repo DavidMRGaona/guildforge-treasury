@@ -18,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -31,6 +32,7 @@ use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Exceptions\CategoryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\CreateTreasuryCategory;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\EditTreasuryCategory;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
@@ -168,6 +170,17 @@ final class TreasuryCategoryResource extends BaseResource
                     ->placeholder('—')
                     ->wrap()
                     ->visibleFrom('md'),
+
+                TextColumn::make('left')
+                    ->label(self::text('fields.left'))
+                    ->state(static function (TreasuryCategoryModel $record, ListTreasuryCategories $livewire): ?string {
+                        $left = $livewire->leftOf($record->id);
+
+                        return $left instanceof Money ? TreasuryTexts::money($left) : null;
+                    })
+                    ->placeholder('—')
+                    ->alignment(Alignment::End)
+                    ->visibleFrom('xl'),
 
                 IconColumn::make('is_active')
                     ->label(self::text('fields.is_active'))
