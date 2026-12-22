@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Tests\Support\Modules\ModuleTestCase;
+use Throwable;
 
 /**
  * The lock itself: on PostgreSQL a second connection waits for it, which SQLite (one writer at a
@@ -64,7 +65,7 @@ final class TreasuryWriteLockTest extends ModuleTestCase
 
             $this->assertThrows(
                 static fn () => $other->table('treasury_locks')->where('name', 'treasury')->lockForUpdate()->value('name'),
-                static fn (QueryException $e): bool => $e->getCode() === '55P03',
+                static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03',
             );
         } finally {
             DB::connection()->rollBack(0);

@@ -69,7 +69,8 @@ final readonly class Iban
         $remainder = 0;
 
         foreach (str_split($rearranged) as $character) {
-            $digits = ctype_digit($character) ? $character : (string) (ord($character) - 55);
+            // A letter counts as two digits, from A = 10 to Z = 35
+            $digits = base_convert($character, 36, 10);
             $remainder = ($remainder * 10 ** strlen($digits) + (int) $digits) % 97;
         }
 

@@ -54,6 +54,7 @@ return [
             'plural' => 'ejercicios',
         ],
         'title' => 'Ejercicios',
+        'view_title' => 'Ejercicio :label',
         'empty' => [
             'heading' => 'Todavía no hay ejercicios',
             'description' => 'Crea antes las cuentas de tesorería y abre el primer ejercicio con lo que tenía y debía la asociación ese día.',

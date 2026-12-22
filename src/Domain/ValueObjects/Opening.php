@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Domain\ValueObjects;
 
-use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 
 /**

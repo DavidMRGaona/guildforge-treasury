@@ -54,6 +54,7 @@ return [
             'plural' => 'fiscal years',
         ],
         'title' => 'Fiscal years',
+        'view_title' => 'Fiscal year :label',
         'empty' => [
             'heading' => 'There are no fiscal years yet',
             'description' => 'Add the treasury accounts first, and open the first fiscal year with what the association had and owed that day.',

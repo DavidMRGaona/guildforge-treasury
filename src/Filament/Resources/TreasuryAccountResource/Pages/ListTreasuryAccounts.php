@@ -13,6 +13,11 @@ final class ListTreasuryAccounts extends ListRecords
 {
     protected static string $resource = TreasuryAccountResource::class;
 
+    public function getTitle(): string
+    {
+        return TreasuryAccountResource::getNavigationLabel();
+    }
+
     /**
      * @return array<Action>
      */

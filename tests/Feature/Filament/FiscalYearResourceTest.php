@@ -177,7 +177,7 @@ final class FiscalYearResourceTest extends ModuleTestCase
 
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])
             ->assertOk()
-            ->assertSee(['Banco', '1.500,00 €', 'Fianza del local', '300,00 €', 'Luz de diciembre', '25,00 €', '1.775,00 €'])
+            ->assertSee(['Ejercicio 2026', 'Banco', '1.500,00 €', 'Fianza del local', '300,00 €', 'Luz de diciembre', '25,00 €', '1.775,00 €'])
             ->assertActionVisible('edit');
     }
 

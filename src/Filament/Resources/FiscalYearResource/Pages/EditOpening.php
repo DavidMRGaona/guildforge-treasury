@@ -12,6 +12,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Support\OpeningForm;
 use Modules\Treasury\Filament\Support\SavesOpening;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
  * «Corregir la apertura» of the first fiscal year, while it is open (TreasuryFiscalYearPolicy;
@@ -25,7 +26,9 @@ final class EditOpening extends EditRecord
 
     public function getTitle(): string
     {
-        return TreasuryTexts::text('opening.title', ['label' => (string) $this->getRecordTitle()]);
+        $year = $this->getRecord();
+
+        return TreasuryTexts::text('opening.title', ['label' => $year instanceof TreasuryFiscalYearModel ? $year->label : '']);
     }
 
     public function getBreadcrumb(): string

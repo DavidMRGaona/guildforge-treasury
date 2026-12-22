@@ -202,7 +202,7 @@ final class OpeningForm
             ->defaultItems(0)
             ->maxItems(self::MAX_ROWS)
             ->reorderable(false)
-            ->columns(['default' => 1, 'md' => 3]);
+            ->columns(['default' => 1, 'md' => 2, 'xl' => 3]);
     }
 
     /**

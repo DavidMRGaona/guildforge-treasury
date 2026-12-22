@@ -82,7 +82,7 @@ final class TreasurySettingsPage extends Page implements HasForms
                         Select::make('fiscal_year_start_month')
                             ->label(self::text('fields.fiscal_year_start_month'))
                             ->helperText(static fn (): string => self::text($fixed() ? 'helpers.fiscal_year_start_month_fixed' : 'helpers.fiscal_year_start_month'))
-                            ->options(self::months())
+                            ->options($this->months())
                             ->selectablePlaceholder(false)
                             ->disabled($fixed)
                             ->required(),
@@ -165,7 +165,7 @@ final class TreasurySettingsPage extends Page implements HasForms
     /**
      * @return array<int, string>
      */
-    private static function months(): array
+    private function months(): array
     {
         $months = [];
 

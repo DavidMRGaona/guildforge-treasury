@@ -15,6 +15,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Tests\Support\Modules\ModuleTestCase;
@@ -178,7 +179,7 @@ final class FiscalYearServiceTest extends ModuleTestCase
     {
         $id = TreasuryFiscalYearModel::query()->where('label', $label)->sole()->id;
 
-        return app(\Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface::class)->find($id) ?? $this->fail('No such year');
+        return app(FiscalYearRepositoryInterface::class)->find($id) ?? $this->fail('No such year');
     }
 
     private function assertRefused(FiscalYearRefusal $reason, callable $change): void
