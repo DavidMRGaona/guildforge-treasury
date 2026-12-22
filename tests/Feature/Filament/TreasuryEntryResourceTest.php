@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -447,7 +448,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
     public function test_without_an_open_year_there_is_nowhere_to_enter_anything(): void
     {
         $this->approved($this->year);
-        $second = app(\Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface::class)->last();
+        $second = app(FiscalYearRepositoryInterface::class)->last();
         $this->approved($second);
 
         Livewire::test(ListTreasuryEntries::class)->assertActionHidden('create');

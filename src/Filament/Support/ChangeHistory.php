@@ -78,7 +78,8 @@ final class ChangeHistory
             ->icon('heroicon-o-clock')
             ->color('gray')
             ->authorize(static fn (): bool => Gate::allows('viewAny', TreasuryFiscalYearModel::class))
-            ->visible(static fn (?Model $record): bool => $which(TreasuryChangeModel::query(), $record)->exists())
+            // An entry always has one, so its row asks nothing
+            ->visible(static fn (?Model $record): bool => $name === self::ENTRY || $which(TreasuryChangeModel::query(), $record)->exists())
             ->slideOver()
             ->modalHeading($label)
             ->modalContent(static function (?Model $record) use ($which): View {

@@ -55,7 +55,7 @@ final class PanelTablesTest extends ModuleTestCase
         return [
             'ledger' => [
                 ListTreasuryEntries::class,
-                ['occurred_on' => null, 'concept' => null, 'category' => 'md', 'account' => 'xl', 'amount' => null],
+                ['occurred_on' => 'sm', 'concept' => null, 'category' => 'md', 'account' => 'xl', 'amount' => null],
                 ['view', 'edit', EntryActions::VOUCHERS, EntryActions::REVERSE, ChangeHistory::ENTRY, 'delete'],
             ],
             'fiscal years' => [

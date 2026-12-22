@@ -63,6 +63,6 @@ final class ListTreasuryEntries extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ChangeHistory::deletedEntries()];
+        return [CreateAction::make()->label(TreasuryTexts::text('entries.create')), ChangeHistory::deletedEntries()];
     }
 }

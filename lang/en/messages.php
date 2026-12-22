@@ -274,6 +274,7 @@ return [
         'navigation' => 'Treasury',
         'title' => 'Cash and bank ledger',
         'view_title' => 'Ledger entry',
+        'create' => 'Make an entry',
         'model' => [
             'singular' => 'ledger entry',
             'plural' => 'ledger entries',

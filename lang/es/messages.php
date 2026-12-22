@@ -274,6 +274,7 @@ return [
         'navigation' => 'Tesorería',
         'title' => 'Libro de caja y bancos',
         'view_title' => 'Entrada del libro',
+        'create' => 'Apuntar una entrada',
         'model' => [
             'singular' => 'entrada del libro',
             'plural' => 'entradas del libro',

@@ -21,6 +21,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -180,10 +181,13 @@ final class TreasuryEntryResource extends BaseResource
                 TextColumn::make('occurred_on')
                     ->label(self::text('fields.occurred_on'))
                     ->date('d/m/Y')
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('sm'),
 
                 TextColumn::make('concept')
                     ->label(self::text('fields.concept'))
+                    // On phones the day goes here: its column would push the actions out
+                    ->description(static fn (TreasuryEntryModel $record): HtmlString => new HtmlString('<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'))
                     ->searchable()
                     ->wrap(),
 
