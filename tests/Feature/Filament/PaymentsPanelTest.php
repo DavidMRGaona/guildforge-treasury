@@ -232,6 +232,39 @@ final class PaymentsPanelTest extends ModuleTestCase
             ->assertTableActionVisible(DeleteAction::class, TreasuryEntryModel::query()->findOrFail($byHand->id));
     }
 
+    public function test_the_row_marks_what_somebody_has_to_look_at(): void
+    {
+        $this->followPayments();
+        $this->paid(method: PaymentMethod::Other);
+        $this->announce(PaymentNotice::Recorded);
+        $page = Livewire::test(ListTreasuryEntries::class)->instance();
+        $this->assertInstanceOf(ListTreasuryEntries::class, $page);
+        $this->assertSame(['Pendiente de clasificar'], $page->marksOf($this->theEntry()));
+
+        InMemoryPaymentSource::remove(self::FEE);
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame(['Pendiente de clasificar', 'Origen no disponible'], $page->marksOf($this->theEntry()));
+        $this->assertSame([], $page->marksOf(TreasuryEntryModel::query()->findOrFail($this->anEntry(accountId: $this->accounts['unclassified'])->id)));
+    }
+
+    public function test_one_waiting_that_its_source_lost_is_annulled_from_its_page(): void
+    {
+        $this->followPayments();
+        $this->paid(on: '2026-07-01');
+        $this->announce(PaymentNotice::Recorded);
+        InMemoryPaymentSource::remove(self::FEE);
+        $this->announce(PaymentNotice::Changed);
+        $payment = TreasuryPaymentModel::query()->sole();
+
+        Livewire::test(ManagePayments::class)
+            ->assertSee('Con fecha futura · Origen no disponible')
+            ->callAction(TestAction::make(PaymentActions::ANNUL)->table($payment), ['confirmation' => true])
+            ->assertHasNoActionErrors()
+            ->assertCountTableRecords(0);
+
+        $this->assertSame('annulled', $payment->refresh()->state);
+    }
+
     public function test_one_its_source_lost_is_told_and_looked_at(): void
     {
         $entry = $this->lostOne();

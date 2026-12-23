@@ -10,11 +10,13 @@ use Filament\Resources\Pages\ListRecords;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PaymentState;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
 use Modules\Treasury\Filament\Support\ShowsPayers;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
@@ -28,6 +30,9 @@ final class ListTreasuryEntries extends ListRecords
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryEntryResource::class;
+
+    /** The account of those to be classified, read once per request; blank without one */
+    private ?string $unclassified = null;
 
     public function getTitle(): string
     {
@@ -53,6 +58,25 @@ final class ListTreasuryEntries extends ListRecords
         }
 
         return $lines === [] ? null : new HtmlString(implode('<br>', $lines));
+    }
+
+    /**
+     * What somebody has to look at of an automatic entry: which account it goes to, and whether it was paid
+     *
+     * @return list<string>
+     */
+    public function marksOf(TreasuryEntryModel $entry): array
+    {
+        if ($entry->payment_id === null) {
+            return [];
+        }
+
+        $this->unclassified ??= app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId ?? '';
+
+        return array_values(array_filter([
+            $entry->account_id === $this->unclassified && $entry->reverses_entry_id === null ? TreasuryTexts::text('entries.filters.notices.unclassified') : null,
+            PaymentActions::isToReview($entry) ? TreasuryTexts::text('entries.filters.notices.source_unavailable') : null,
+        ]));
     }
 
     private function linked(string $text, string $url): string

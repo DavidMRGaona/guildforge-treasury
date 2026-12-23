@@ -220,6 +220,7 @@ final class TreasuryEntryResource extends BaseResource
                     ->description(static fn (TreasuryEntryModel $record, ListTreasuryEntries $livewire): HtmlString => new HtmlString(
                         '<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'
                         .'<span class="block">'.e($livewire->payerOf($record)?->title).'</span>'
+                        .implode('', array_map(static fn (string $mark): string => '<span class="block" style="font-weight: 600">'.e($mark).'</span>', $livewire->marksOf($record)))
                         .($record->activity === null ? '' : '<span class="block 2xl:hidden">'.e($record->activity->name).'</span>'),
                     ))
                     ->searchable()
