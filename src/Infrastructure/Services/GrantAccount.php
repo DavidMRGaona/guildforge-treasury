@@ -17,15 +17,19 @@ use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Domain\Entities\Grant;
+use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
@@ -44,17 +48,21 @@ final readonly class GrantAccount implements GrantAccountInterface
     {
         $grant = $this->grants->find($grantId) ?? throw GrantNotFoundException::withId($grantId);
         $entries = $this->entries($grant);
-        $expenses = $entries->where('kind', EntryKind::Expense->value);
+        $expenses = $this->expenses($grant, array_values($entries->where('kind', EntryKind::Expense->value)->all()));
+        $otherGrants = $this->otherGrants($grant);
+        [$otherIncome, $unshared] = $this->otherIncome([$grant->id, ...array_keys($otherGrants)], array_values($entries->where('kind', EntryKind::Income->value)->where('activity_id', $grant->activityId)->all()));
 
         return new GrantAccountDTO(
             grant: $grant,
             activity: $this->activities->names()[$grant->activityId] ?? '',
             figures: $this->figures->of($grant->id),
-            expenses: $this->expenses($grant, array_values($expenses->all())),
-            settlement: $this->withoutRepaid($this->settlements->ofActivity($grant->activityId)->total, array_values($expenses->where('activity_id', $grant->activityId)->all())),
-            otherIncome: $this->otherIncome(array_values($entries->where('kind', EntryKind::Income->value)->where('activity_id', $grant->activityId)->all())),
-            otherGrants: $this->otherGrants($grant),
+            expenses: $expenses,
+            settlement: $this->costing($this->settlements->ofActivity($grant->activityId)->total, $expenses),
+            otherIncome: $otherIncome,
+            otherGrants: array_values($otherGrants),
             movements: $this->movements($grant, array_values($entries->all())),
+            unshared: $unshared,
+            spentElsewhere: $this->spentElsewhere($grant, array_keys($otherGrants)),
         );
     }
 
@@ -105,6 +113,7 @@ final readonly class GrantAccount implements GrantAccountInterface
                     shared: Money::fromCents($shared),
                     sharedLeft: Money::fromCents($entry->reverses_entry_id === null ? $shared + (int) $undone : 0),
                     isOfActivity: $isOfActivity,
+                    isReversal: $entry->reverses_entry_id !== null,
                 );
             }
         }
@@ -115,39 +124,67 @@ final readonly class GrantAccount implements GrantAccountInterface
     }
 
     /**
-     * What came in for the activity and is of no grant
+     * What came in for the activity and is of none of its grants, by category; and apart, what came in
+     * as money of a grant and nobody has said of which: it is of one of them, told already
      *
+     * @param  list<string>  $grantIds  those of the activity
      * @param  list<TreasuryEntryModel>  $entries
-     * @return array<string, Money>
+     * @return array{array<string, Money>, Money}
      */
-    private function otherIncome(array $entries): array
+    private function otherIncome(array $grantIds, array $entries): array
     {
-        $cents = [];
+        [$cents, $unshared] = [[], 0];
         foreach ($entries as $entry) {
             $name = (string) $entry->category?->name;
-            $cents[$name] = ($cents[$name] ?? 0) + $entry->effect_cents - $this->counted($entry, GrantShareKind::Received);
+            $shared = $this->counted($entry, GrantShareKind::Received);
+            $isOfAGrant = $entry->category?->reserved === ReservedCategory::Grants->value;
+            $unshared += $isOfAGrant ? $entry->effect_cents - $shared : 0;
+            $rest = $isOfAGrant ? $shared : $entry->effect_cents;
+            foreach ($grantIds as $grantId) {
+                $rest -= $this->counted($entry, GrantShareKind::Received, $grantId);
+            }
+            $cents[$name] = ($cents[$name] ?? 0) + $rest;
         }
         ksort($cents, SORT_NATURAL | SORT_FLAG_CASE);
 
-        return array_map(Money::fromCents(...), array_filter($cents, static fn (int $sum): bool => $sum !== 0));
+        return [array_map(Money::fromCents(...), array_filter($cents, static fn (int $sum): bool => $sum !== 0)), Money::fromCents($unshared)];
     }
 
     /**
-     * @return list<OtherGrantDTO>
+     * What the other grants of the activity pay of expenses that are not of it
+     *
+     * @param  list<string>  $grantIds
+     */
+    private function spentElsewhere(Grant $grant, array $grantIds): Money
+    {
+        return Money::fromCents((int) TreasuryGrantShareModel::query()
+            ->whereIn('grant_id', $grantIds)
+            ->where('kind', GrantShareKind::Spent->value)
+            ->whereHas('entry', static fn (Builder $entries): Builder => $entries->where(static fn (Builder $entries): Builder => $entries->whereNull('activity_id')->orWhere('activity_id', '!=', $grant->activityId)))
+            ->sum('counted_cents'));
+    }
+
+    /**
+     * @return array<string, OtherGrantDTO> by grant
      */
     private function otherGrants(Grant $grant): array
     {
         $statuses = array_values(array_filter(GrantStatus::cases(), static fn (GrantStatus $status): bool => $status->wasGranted()));
 
-        return array_values(TreasuryGrantModel::query()
+        $grants = TreasuryGrantModel::query()
             ->where('activity_id', $grant->activityId)
             ->whereKeyNot($grant->id)
             ->whereIn('status', $statuses)
             ->orderBy('granter')
             ->orderBy('reference')
-            ->get()
-            ->map(fn (TreasuryGrantModel $other): OtherGrantDTO => new OtherGrantDTO($other->label(), $this->figures->of($other->id)))
-            ->all());
+            ->get();
+        $figures = $this->figures->ofEach(array_values($grants->map(static fn (TreasuryGrantModel $other): string => $other->id)->all()));
+        $others = [];
+        foreach ($grants as $other) {
+            $others[$other->id] = new OtherGrantDTO($other->label(), $figures[$other->id]);
+        }
+
+        return $others;
     }
 
     /**
@@ -170,25 +207,31 @@ final readonly class GrantAccount implements GrantAccountInterface
     }
 
     /**
-     * Money given back is no cost of the activity, though it was entered as one of it
+     * With what the account counts as spent, so both add up to the same: money given back is no cost
+     * of the activity, though it was entered as one of it, and what the grant pays of expenses of
+     * others is
      *
-     * @param  list<TreasuryEntryModel>  $expenses
+     * @param  list<GrantExpenseDTO>  $expenses
      */
-    private function withoutRepaid(SettlementDTO $settlement, array $expenses): SettlementDTO
+    private function costing(SettlementDTO $settlement, array $expenses): SettlementDTO
     {
-        $repaid = [];
-        foreach ($expenses as $entry) {
-            $category = (string) $entry->category_id;
-            $repaid[$category] = ($repaid[$category] ?? 0) + $this->counted($entry, GrantShareKind::Repaid);
+        $costs = [];
+        foreach ($expenses as $expense) {
+            $costs[$expense->categoryId] = ($costs[$expense->categoryId] ?? Money::zero())->plus($expense->cost());
         }
 
         $lines = [];
         foreach ($settlement->lines as $line) {
-            $actual = $line->actual->minus(Money::fromCents($repaid[$line->categoryId] ?? 0));
+            $actual = $line->type === CategoryType::Expense ? $costs[$line->categoryId] ?? Money::zero() : $line->actual;
+            unset($costs[$line->categoryId]);
             if ($line->planned instanceof Money || $actual->cents !== 0) {
                 $lines[] = new SettlementLineDTO($line->categoryId, $line->type, $line->line, $line->name, $line->nameNow, $line->planned, $actual);
             }
         }
+        foreach (TreasuryCategoryModel::query()->whereKey(array_keys($costs))->get() as $category) {
+            $lines[] = new SettlementLineDTO($category->id, CategoryType::Expense, ModelLine::from((string) $category->model_line), $category->name, null, null, $costs[$category->id]);
+        }
+        usort($lines, static fn (SettlementLineDTO $one, SettlementLineDTO $other): int => $one->position() <=> $other->position());
 
         return new SettlementDTO($settlement->budget, $lines);
     }

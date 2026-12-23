@@ -27,10 +27,12 @@ final readonly class GrantAccountDTO
 
     /**
      * @param  list<GrantExpenseDTO>  $expenses  of the activity, and what of others is of the grant, by category and day
-     * @param  SettlementDTO  $settlement  of the activity, without the money given back
-     * @param  array<string, Money>  $otherIncome  of the activity and of no grant, by category
+     * @param  SettlementDTO  $settlement  of the activity, whose expenses add up to cost()
+     * @param  array<string, Money>  $otherIncome  of the activity and of none of its grants, by category
      * @param  list<OtherGrantDTO>  $otherGrants  granted for the same activity
      * @param  list<GrantMovementDTO>  $movements  what came in of it and what was given back, by day
+     * @param  Money  $unshared  what came in for the activity as money of a grant, and nobody has said of which
+     * @param  Money  $spentElsewhere  what the other grants of the activity pay of expenses that are not of it
      */
     public function __construct(
         public Grant $grant,
@@ -41,6 +43,8 @@ final readonly class GrantAccountDTO
         public array $otherIncome,
         public array $otherGrants,
         public array $movements,
+        public Money $unshared,
+        public Money $spentElsewhere,
     ) {}
 
     public function cost(): Money
@@ -82,6 +86,7 @@ final readonly class GrantAccountDTO
             $granted->cents >= self::SIMPLIFIED_BELOW_CENTS ? new GrantNoticeDTO(GrantNotice::TooBig) : null,
             $this->figures->spent->cents > $granted->cents ? new GrantNoticeDTO(GrantNotice::OverGranted, amount: $this->figures->spent, limit: $granted) : null,
             $this->overCost($day),
+            $this->unshared->isPositive() ? new GrantNoticeDTO(GrantNotice::UnsharedIncome, amount: $this->unshared) : null,
             $this->about(GrantNotice::PaidLate, static fn (GrantExpenseDTO $expense): bool => $grant->justifyBy instanceof DateTimeImmutable && $expense->paidOn->format('Y-m-d') > $grant->justifyBy->format('Y-m-d')),
             $this->about(GrantNotice::IssuedOutside, static fn (GrantExpenseDTO $expense): bool => array_any($expense->vouchers->vouchers, static fn (Voucher $voucher): bool => $voucher->issuedOn instanceof DateTimeImmutable
                 && (($grant->runsFrom instanceof DateTimeImmutable && $voucher->issuedOn < $grant->runsFrom) || ($grant->runsUntil instanceof DateTimeImmutable && $voucher->issuedOn > $grant->runsUntil)))),
@@ -97,21 +102,24 @@ final readonly class GrantAccountDTO
 
     /**
      * While it goes on nobody knows what the activity will cost, so it is compared with its budget, and
-     * with nothing when it has none
+     * with nothing when it has none. Without an end, it is over when it had to be justified. What its
+     * grants pay of expenses of others is a cost they are given for too, which no budget of the
+     * activity has.
      */
     private function overCost(string $today): ?GrantNoticeDTO
     {
-        $cost = $this->cost();
-        $isGoingOn = $this->grant->status === GrantStatus::Granted
-            && (! $this->grant->runsUntil instanceof DateTimeImmutable || $this->grant->runsUntil->format('Y-m-d') >= $today);
-        if ($isGoingOn) {
+        $ownCost = Money::sum(array_map(static fn (GrantExpenseDTO $expense): Money => $expense->isOfActivity ? $expense->cost() : Money::zero(), $this->expenses));
+        $elsewhere = $this->cost()->minus($ownCost)->plus($this->spentElsewhere);
+        $until = $this->grant->runsUntil ?? $this->grant->justifyBy;
+        if ($this->grant->status === GrantStatus::Granted && (! $until instanceof DateTimeImmutable || $until->format('Y-m-d') >= $today)) {
             $planned = $this->settlement->planned(CategoryType::Expense);
             if (! $planned instanceof Money) {
                 return null;
             }
-            $cost = $planned->cents > $cost->cents ? $planned : $cost;
+            $ownCost = $planned->cents > $ownCost->cents ? $planned : $ownCost;
         }
 
+        $cost = $ownCost->plus($elsewhere);
         $funds = self::kept($this->figures)->plus($this->otherFunds());
 
         return $funds->cents > $cost->cents ? new GrantNoticeDTO(GrantNotice::OverCost, amount: $funds, limit: $cost) : null;

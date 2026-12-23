@@ -62,7 +62,7 @@
 
         .toolbar button.print { background: #1c1917; border-color: #1c1917; color: #ffffff; font-weight: 600; }
 
-        .toolbar a:focus-visible, .toolbar button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+        .toolbar a:focus-visible, .toolbar button:focus-visible, .scroll:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
 
         .stage { padding: 24px 12px; overflow-x: auto; }
 
@@ -75,8 +75,6 @@
         }
 
         .sheet header { border-bottom: 2px solid #1c1917; padding-bottom: 8px; margin-bottom: 16px; }
-
-        .site { margin: 0; font-size: 13px; letter-spacing: 0.02em; text-transform: uppercase; color: #44403c; }
 
         h1 { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
 
@@ -134,6 +132,8 @@
             .toolbar, .impersonation { display: none; }
             .stage { padding: 0; overflow: visible; }
             .sheet { max-width: none; padding: 0; box-shadow: none; }
+            /* A total is told once, not at the foot of every page */
+            tfoot { display: table-row-group; }
         }
     </style>
 </head>

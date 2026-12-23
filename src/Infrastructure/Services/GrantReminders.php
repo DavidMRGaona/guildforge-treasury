@@ -59,6 +59,8 @@ final readonly class GrantReminders implements GrantRemindersInterface
 
     public function settle(string $grantId): void
     {
+        // Back to that deadline, or open again, it is reminded of again
+        DB::table('treasury_grant_reminders')->where('grant_id', $grantId)->delete();
         $this->afterCommit($grantId, static function () use ($grantId): void {
             app(SiteNotificationServiceInterface::class)->resolveSubject(TreasuryServiceProvider::MAIL_GRANTS, GrantDeadlineNotification::SUBJECT_TYPE, $grantId);
         });

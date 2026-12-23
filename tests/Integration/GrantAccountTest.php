@@ -74,8 +74,9 @@ final class GrantAccountTest extends ModuleTestCase
         ], array_map(static fn (GrantExpenseDTO $expense): array => [$expense->concept, $expense->amount->cents, $expense->shared->cents, $expense->cost()->cents], $account->expenses));
         $this->assertSame(36_500, $account->cost()->cents);
         $this->assertSame([20_000 + 1_000, 2_000], [$account->figures->spent->cents, $account->figures->repaid->cents]);
-        // What is given back does not count against the budget either
-        $this->assertSame(35_500, $account->settlement->actual(CategoryType::Expense)->cents);
+        // Compared with the budget, what it cost is the same: nothing given back, and the part of the rent
+        $this->assertSame($account->cost()->cents, $account->settlement->actual(CategoryType::Expense)->cents);
+        $this->assertSame(['Premios en especie' => 30_000, 'Alquiler del local' => 1_500, 'Publicidad e imprenta' => 5_000], array_map(static fn (Money $actual): int => $actual->cents, array_column($account->settlement->of(CategoryType::Expense), 'actual', 'name')));
         $this->assertThrows(fn () => app(GrantAccountInterface::class)->of('0190a000-0000-7000-8000-000000000000'), GrantNotFoundException::class);
     }
 
@@ -93,10 +94,11 @@ final class GrantAccountTest extends ModuleTestCase
 
         $account = $this->account($grant);
 
-        // What came in of a grant is told with it; what is of none, with the rest of the income
-        $this->assertSame(['Inscripciones y aportaciones de participantes' => 12_000, 'Subvenciones de la actividad' => 10_000], array_map(static fn (Money $amount): int => $amount->cents, $account->otherIncome));
+        // What came in of a grant is told with it, and what nobody has said of which, apart
+        $this->assertSame(10_000, $account->unshared->cents);
+        $this->assertSame(['Inscripciones y aportaciones de participantes' => 12_000], array_map(static fn (Money $amount): int => $amount->cents, $account->otherIncome));
         $this->assertSame([['Ayuntamiento · 2026/99', 100_000, 7_000]], array_map(static fn (OtherGrantDTO $one): array => [$one->label, $one->figures->granted?->cents, $one->figures->received->cents], $account->otherGrants));
-        $this->assertSame(22_000 + 100_000, $account->otherFunds()->cents);
+        $this->assertSame(12_000 + 100_000, $account->otherFunds()->cents);
         $this->assertSame([[GrantShareKind::Received, 50_000]], array_map(static fn (GrantMovementDTO $movement): array => [$movement->kind, $movement->amount->cents], $account->movements));
     }
 
@@ -251,7 +253,7 @@ final class GrantAccountTest extends ModuleTestCase
 
         $extra = $this->income($grant, 1, $this->usual('Donaciones'));
         $this->assertTrue($over());
-        app(EntryServiceInterface::class)->delete($extra->id, null);
+        $this->deleteEntry($extra->id);
 
         // Another grant counts from the day it is granted, before any of it comes in
         $other = $this->aGrant($grant->activityId, GrantStatus::Requested, '2026/99');
@@ -262,6 +264,79 @@ final class GrantAccountTest extends ModuleTestCase
         // What is given back does not count
         $this->anEntry(cents: 10_000, grants: [$this->share($grant, GrantShareKind::Repaid, 10_000)]);
         $this->assertFalse($over());
+    }
+
+    public function test_what_another_grant_pays_out_of_the_activity_is_a_cost_too(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $other = $this->aGrant($grant->activityId, reference: '2026/99');
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, [...$this->inTime(), 'granted' => Money::fromCents(90_000)]));
+        $this->editGrant($other->id, $this->grantData($grant->activityId, GrantStatus::Granted, ['reference' => '2026/99', 'granted' => Money::fromCents(50_000)]));
+        $over = fn (): bool => in_array(GrantNotice::OverCost, $this->kinds($grant), true);
+        $this->spent($grant, 100_000, 0, '2026-03-01', 'Jornadas', 'Alquiler del local');
+        $this->assertTrue($over());
+
+        $rent = $this->anEntry(cents: 80_000, concept: 'Alquiler general', grants: [$this->share($other, GrantShareKind::Spent, 40_000)]);
+        $this->assertFalse($over());
+        $this->assertSame([100_000, 40_000], [$this->account($grant)->cost()->cents, $this->account($grant)->spentElsewhere->cents]);
+
+        $this->editEntry($rent->id, $this->entryData(cents: 80_000, grants: [$this->share($other, GrantShareKind::Spent, 39_999)]));
+        $this->assertTrue($over());
+    }
+
+    public function test_income_of_a_grant_nobody_shared_is_told_and_not_counted_twice(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, [...$this->inTime(), 'justifyBy' => new DateTimeImmutable('2026-06-30')]));
+        $this->spent($grant, 100_000, 0, '2026-03-01', 'Jornadas', 'Alquiler del local');
+        $category = $this->usual('Subvenciones de la actividad');
+        $payment = $this->income($grant, 60_000, $category);
+
+        $this->assertSame([GrantNotice::UnsharedIncome], $this->kinds($grant));
+        $this->assertSame([[], 60_000], [$this->account($grant)->otherIncome, $this->account($grant)->unshared->cents]);
+
+        $this->editEntry($payment->id, $this->entryData(EntryKind::Income, 60_000, categoryId: $category, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Received, 60_000)]));
+        $this->assertSame([], $this->kinds($grant));
+    }
+
+    public function test_income_of_a_grant_of_another_activity_is_other_income(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $foreign = $this->aGrant($this->anActivity('Local social')->id, reference: '2026/50');
+        $this->income($grant, 9_000, $this->usual('Subvenciones de la actividad'), [$this->share($foreign, GrantShareKind::Received, 8_000)]);
+
+        $account = $this->account($grant);
+        $this->assertSame([['Subvenciones de la actividad' => 8_000], 1_000], [array_map(static fn (Money $amount): int => $amount->cents, $account->otherIncome), $account->unshared->cents]);
+    }
+
+    public function test_without_an_end_it_is_over_when_it_had_to_be_justified(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $until = fn (string $day): Grant => $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, ['justifyBy' => new DateTimeImmutable($day)]));
+        $this->spent($grant, 1_000, 0, '2026-03-01', 'Local', 'Alquiler del local');
+
+        $until('2026-06-15');
+        $this->assertNotContains(GrantNotice::OverCost, $this->kinds($grant));
+        $until('2026-06-14');
+        $this->assertContains(GrantNotice::OverCost, $this->kinds($grant));
+    }
+
+    public function test_what_is_left_of_a_reversed_expense_is_told(): void
+    {
+        $year = $this->firstYear('2025-01-01');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $grant = $this->aGrant();
+        $entry = $this->spent($grant, 40_000, 40_000, '2025-03-01', 'Trofeos', 'Premios en especie');
+        $this->approved($year);
+        $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-03-01'), Money::fromCents(15_000), 'Contraasiento', 'Uno devuelto'));
+
+        $incomplete = array_values(array_filter($this->account($grant)->notices(new DateTimeImmutable('2026-06-15')), static fn (GrantNoticeDTO $notice): bool => $notice->kind === GrantNotice::Incomplete));
+        // The one entered, by what is left of it; never its reversal
+        $this->assertSame([['Trofeos', 25_000, false]], array_map(static fn (GrantExpenseDTO $expense): array => [$expense->concept, $expense->sharedLeft->cents, $expense->isReversal], $incomplete[0]->expenses ?? []));
     }
 
     public function test_while_the_activity_goes_on_what_it_will_cost_is_what_its_budget_says(): void

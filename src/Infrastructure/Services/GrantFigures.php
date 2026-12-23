@@ -18,8 +18,12 @@ final readonly class GrantFigures implements GrantFiguresInterface
 {
     public function of(string $grantId): GrantFiguresDTO
     {
-        return $this->figures(static fn (Builder $shares): Builder => $shares->where('shares.grant_id', $grantId))[$grantId]
-            ?? $this->figuresOf([$grantId => []])[$grantId];
+        return $this->ofEach([$grantId])[$grantId];
+    }
+
+    public function ofEach(array $grantIds): array
+    {
+        return $grantIds === [] ? [] : $this->figures(static fn (Builder $shares): Builder => $shares->whereIn('shares.grant_id', $grantIds), $grantIds);
     }
 
     public function ofYear(string $fiscalYearId): array
@@ -36,11 +40,12 @@ final readonly class GrantFigures implements GrantFiguresInterface
 
     /**
      * @param  Closure(Builder): Builder  $which
+     * @param  list<string>  $always  grants told though nothing is shared to them
      * @return array<string, GrantFiguresDTO>
      */
-    private function figures(Closure $which): array
+    private function figures(Closure $which, array $always = []): array
     {
-        $cents = [];
+        $cents = array_fill_keys($always, []);
         $rows = $which(TreasuryGrantShareModel::query()->toBase()->from('treasury_grant_shares as shares')
             ->join('treasury_entries as entries', 'entries.id', '=', 'shares.entry_id'))
             ->groupBy('shares.grant_id', 'shares.kind')

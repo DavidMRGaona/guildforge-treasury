@@ -146,7 +146,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         // Only when the scheduler is resolved, so web requests do not build it
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             // In the morning: it also sends mails
-            $schedule->command('treasury:remind-grants')->dailyAt('07:30')->withoutOverlapping();
+            $schedule->command('treasury:remind-grants')->dailyAt('07:30')->withoutOverlapping(60);
         });
     }
 

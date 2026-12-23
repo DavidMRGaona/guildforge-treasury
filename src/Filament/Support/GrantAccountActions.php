@@ -56,7 +56,8 @@ final class GrantAccountActions
                 try {
                     $account = app(GrantAccountInterface::class)->of($record->id);
                     $bytes = app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets($account));
-                } catch (RuntimeException|GrantNotFoundException) {
+                } catch (RuntimeException|GrantNotFoundException $exception) {
+                    report($exception);
                     EntryActions::tell(GrantAccountTexts::text('failed'));
 
                     return null;

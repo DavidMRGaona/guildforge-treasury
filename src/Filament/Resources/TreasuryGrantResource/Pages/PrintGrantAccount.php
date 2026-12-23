@@ -36,10 +36,24 @@ final class PrintGrantAccount extends Page
     public function mount(int|string $record): void
     {
         // Whoever may not print learns nothing, not even whether the grant exists
-        abort_unless(Gate::allows('exportAny', TreasuryGrantModel::class), 403);
+        $this->onlyWhoeverMayPrint();
         abort_unless(is_string($record) && Str::isUuid($record), 404);
         $this->record = $this->resolveRecord($record);
         abort_unless(GrantStatus::from($this->grant()->status)->wasGranted(), 404);
+    }
+
+    /**
+     * Asked again in every request the open sheet makes
+     */
+    public function hydrate(): void
+    {
+        $this->onlyWhoeverMayPrint();
+        abort_unless(GrantStatus::from($this->grant()->status)->wasGranted(), 404);
+    }
+
+    private function onlyWhoeverMayPrint(): void
+    {
+        abort_unless(Gate::allows('exportAny', TreasuryGrantModel::class), 403);
     }
 
     public function getTitle(): string

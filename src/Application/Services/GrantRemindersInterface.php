@@ -20,7 +20,8 @@ interface GrantRemindersInterface
 
     /**
      * Nobody has to do it any more: justified, refused, or its deadline is another. Their notices are
-     * marked as read once the change is saved.
+     * marked as read once the change is saved, and those sent are forgotten: if it is open again, or
+     * goes back to that deadline, it is reminded of again.
      */
     public function settle(string $grantId): void;
 

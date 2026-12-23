@@ -595,7 +595,7 @@ return [
                 ],
                 'too_big' => [
                     'title' => 'The simplified account may not be enough',
-                    'text' => 'It is meant for grants below 60.000 € (article 75.1 of the Spanish Royal Decree 887/2006). Check in its rules which justification they ask for.',
+                    'text' => 'It is meant for grants below 60,000 € (article 75.1 of the Spanish Royal Decree 887/2006). Check in its rules which justification they ask for.',
                 ],
                 'over_granted' => [
                     'title' => 'More was assigned to it than it gives',
@@ -604,6 +604,10 @@ return [
                 'over_cost' => [
                     'title' => 'The activity gets more than it costs',
                     'text' => 'What was granted and the rest of its income add up to :amount, and the activity costs :limit. Grants cannot go past the cost (article 19.3 of the Spanish Law 38/2003): the difference may have to be repaid.',
+                ],
+                'unshared_income' => [
+                    'title' => 'Income of grants not assigned',
+                    'text' => 'The activity has :amount in the category of the grants not assigned to any, and it does not count here. Find it in the ledger with the filter "Income of a grant not assigned" and say which one it is of.',
                 ],
                 'paid_late' => [
                     'title' => 'Expenses paid after the justification deadline',
@@ -659,7 +663,7 @@ return [
                 'category' => 'Category',
                 'creditor' => 'Supplier',
                 'tax_id' => 'Tax number',
-                'document' => 'Document and day',
+                'document' => 'Document',
                 'issued_on' => 'Issued on',
                 'paid_on' => 'Paid on',
                 'concept' => 'Concept',
@@ -672,6 +676,7 @@ return [
                 'source' => 'Source',
                 'granted' => 'Granted',
                 'received' => 'Received',
+                'repaid' => 'Repaid',
                 'on' => 'Date',
                 'kind' => 'Kind',
             ],
@@ -685,6 +690,8 @@ return [
             'unsaid' => 'Not said',
             'no_day' => 'No date',
             'no_voucher' => 'No voucher',
+            'reversal' => 'Reversal',
+            'unshared' => 'The activity also has :amount of income of grants not assigned to any. It is not in this account.',
             'only_shared' => 'Of a shared expense: only what is assigned counts in the total.',
             'elsewhere' => ':concept (shared expense)',
             'no_report' => 'No activity report.',

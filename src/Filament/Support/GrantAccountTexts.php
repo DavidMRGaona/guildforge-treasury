@@ -69,30 +69,56 @@ final class GrantAccountTexts
     }
 
     /**
-     * A detail of every voucher of an expense, one per line; null when none says it
+     * The same detail of every voucher of an expense, a line for each and in their order, so those of
+     * one are told side by side; null without vouchers
      *
      * @param  callable(Voucher): ?string  $detail
      */
-    public static function ofVouchers(GrantExpenseDTO $expense, callable $detail): ?string
+    private static function ofVouchers(GrantExpenseDTO $expense, callable $detail): ?string
     {
-        $details = array_values(array_unique(array_filter(array_map($detail, $expense->vouchers->vouchers), static fn (?string $said): bool => $said !== null)));
-
-        return $details === [] ? null : implode("\n", $details);
+        return $expense->vouchers->vouchers === [] ? null : implode("\n", array_map(static fn (Voucher $voucher): string => $detail($voucher) ?? self::text('unsaid'), $expense->vouchers->vouchers));
     }
 
-    public static function documents(GrantExpenseDTO $expense): ?string
+    /**
+     * What is said of an expense without vouchers
+     */
+    public static function noVoucher(GrantExpenseDTO $expense): string
     {
-        return self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->documentNumber);
+        return self::text($expense->isReversal ? 'reversal' : 'no_voucher');
     }
 
-    public static function issuedOn(GrantExpenseDTO $expense): ?string
+    /**
+     * What came in and nobody has said of which grant; null when there is nothing of it
+     */
+    public static function unshared(GrantAccountDTO $account): ?string
     {
-        return self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->issuedOn?->format('d/m/Y'));
+        return $account->unshared->isPositive() ? self::text('unshared', ['amount' => TreasuryTexts::money($account->unshared)]) : null;
     }
 
-    public static function taxIds(GrantExpenseDTO $expense): ?string
+    /**
+     * What else pays for the activity, by where it comes from: what was granted, what came in and what was given back
+     *
+     * @return list<array{string, ?Money, Money, ?Money}>
+     */
+    public static function otherFunds(GrantAccountDTO $account): array
     {
-        return self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->issuerTaxId);
+        return [
+            ...array_map(static fn (OtherGrantDTO $other): array => [$other->label, $other->figures->granted, $other->figures->received, $other->figures->repaid], $account->otherGrants),
+            ...array_map(static fn (string $source, Money $amount): array => [$source, null, $amount, null], array_keys($account->otherIncome), array_values($account->otherIncome)),
+        ];
+    }
+
+    /**
+     * What those add up to
+     *
+     * @return array{Money, Money, Money}
+     */
+    public static function otherFundsTotal(GrantAccountDTO $account): array
+    {
+        $rows = self::otherFunds($account);
+        $sum = static fn (int $column): Money => Money::sum(array_map(static fn (array $row): Money => $row[$column] instanceof Money ? $row[$column] : Money::zero(), $rows));
+
+        return [$sum(1), $sum(2), $sum(3)];
     }
 
     public static function fileName(GrantAccountDTO $account): string
@@ -117,23 +143,16 @@ final class GrantAccountTexts
                 static fn (string $paragraph): array => [$paragraph],
                 preg_split('/\R+/u', $account->grant->report ?? self::text('no_report'), -1, PREG_SPLIT_NO_EMPTY) ?: [],
             )),
-            new ExportSheet(self::text('sheets.expenses'), array_map(self::column(...), ['category', 'creditor', 'tax_id', 'document', 'issued_on', 'paid_on', 'concept', 'amount', 'cost', 'shared']), array_map(
-                static fn (GrantExpenseDTO $expense): array => [
-                    $expense->category, $expense->creditor, self::taxIds($expense), self::documents($expense), self::issuedOn($expense), $expense->paidOn,
-                    $expense->isOfActivity ? $expense->concept : self::text('elsewhere', ['concept' => $expense->concept]), $expense->amount, $expense->cost(), $expense->shared,
-                ],
-                $account->expenses,
-            ), [[self::text('total'), null, null, null, null, null, null, null, $account->cost(), $account->figures->spent]]),
+            self::expenses($account),
             $settlement->budget instanceof Budget
                 ? new ExportSheet(self::text('sheets.deviations'), array_map(self::column(...), ['category', 'planned', 'actual', 'difference']), array_map(
                     static fn (SettlementLineDTO $line): array => [$line->name, $line->planned, $line->actual, $line->difference()],
                     $settlement->lines,
                 ), $totals)
                 : new ExportSheet(self::text('sheets.deviations'), [], [[self::text('no_budget')]]),
-            new ExportSheet(self::text('sheets.other_funds'), array_map(self::column(...), ['source', 'granted', 'received']), [
-                ...array_map(static fn (OtherGrantDTO $other): array => [$other->label, $other->figures->granted, $other->figures->received], $account->otherGrants),
-                ...array_map(static fn (string $source, Money $amount): array => [$source, null, $amount], array_keys($account->otherIncome), array_values($account->otherIncome)),
-            ]),
+            self::otherFunds($account) === []
+                ? new ExportSheet(self::text('sheets.other_funds'), [], [[self::text('no_other_funds')]])
+                : new ExportSheet(self::text('sheets.other_funds'), array_map(self::column(...), ['source', 'granted', 'received', 'repaid']), self::otherFunds($account), [[self::text('total'), ...self::otherFundsTotal($account)]]),
             new ExportSheet(self::text('sheets.movements'), array_map(self::column(...), ['on', 'kind', 'concept', 'amount']), array_map(
                 static fn (GrantMovementDTO $movement): array => [$movement->on, TreasuryTexts::text('grants.shares.kinds.'.$movement->kind->value), $movement->concept, $movement->amount],
                 $account->movements,
@@ -141,10 +160,35 @@ final class GrantAccountTexts
         ];
     }
 
+    private static function expenses(GrantAccountDTO $account): ExportSheet
+    {
+        if ($account->expenses === []) {
+            return new ExportSheet(self::text('sheets.expenses'), [], [[self::text('no_expenses')]]);
+        }
+
+        return new ExportSheet(
+            self::text('sheets.expenses'),
+            array_map(self::column(...), ['category', 'creditor', 'document', 'issued_on', 'tax_id', 'paid_on', 'concept', 'amount', 'cost', 'shared']),
+            array_map(static fn (GrantExpenseDTO $expense): array => [
+                $expense->category,
+                $expense->creditor,
+                self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->documentNumber) ?? self::noVoucher($expense),
+                self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->issuedOn?->format('d/m/Y')),
+                self::ofVouchers($expense, static fn (Voucher $voucher): ?string => $voucher->issuerTaxId),
+                $expense->paidOn,
+                $expense->isOfActivity ? $expense->concept : self::text('elsewhere', ['concept' => $expense->concept]),
+                $expense->amount,
+                $expense->cost(),
+                $expense->shared,
+            ], $account->expenses),
+            [[self::text('total'), null, null, null, null, null, null, null, $account->cost(), $account->figures->spent]],
+        );
+    }
+
     /**
      * What came in, was spent and is left, as the last lines of its movements
      *
-     * @return list<array{string, null, null, Money}>
+     * @return list<list<string|Money|null>>
      */
     private static function summary(GrantAccountDTO $account): array
     {
@@ -152,9 +196,11 @@ final class GrantAccountTexts
 
         return [
             [self::field('received'), null, null, $figures->received],
+            [self::field('pending'), null, null, $figures->pending()],
             [self::field('spent'), null, null, $figures->spent],
             [self::field('repaid'), null, null, $figures->repaid],
             [self::field('left'), null, null, $figures->left()],
+            ...self::unshared($account) === null ? [] : [[self::unshared($account)]],
         ];
     }
 

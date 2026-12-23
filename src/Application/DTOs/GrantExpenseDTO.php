@@ -21,6 +21,7 @@ final readonly class GrantExpenseDTO
      * @param  Money  $shared  the part of it that is of the grant
      * @param  Money  $sharedLeft  what is left of that part once its reversals are counted; zero for a reversal
      * @param  bool  $isOfActivity  of the one the grant pays for
+     * @param  bool  $isReversal  undoes another, whose vouchers say what it was
      */
     public function __construct(
         public string $entryId,
@@ -35,6 +36,7 @@ final readonly class GrantExpenseDTO
         public Money $shared,
         public Money $sharedLeft,
         public bool $isOfActivity,
+        public bool $isReversal = false,
     ) {}
 
     /**

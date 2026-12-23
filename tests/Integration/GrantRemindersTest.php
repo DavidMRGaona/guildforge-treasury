@@ -106,6 +106,32 @@ final class GrantRemindersTest extends ModuleTestCase
         Notification::assertSentTo($this->manager, GrantDeadlineNotification::class, static fn (GrantDeadlineNotification $notice): bool => $notice->justifyBy === '2026-06-25');
     }
 
+    public function test_back_to_a_deadline_or_open_again_it_is_told_again(): void
+    {
+        $grant = $this->aGrantUntil('2026-06-05');
+        $change = fn (string $day, GrantStatus $status = GrantStatus::Granted): Grant => $this->editGrant($grant->id, $this->grantData($grant->activityId, $status, ['justifyBy' => new DateTimeImmutable($day)]));
+        $this->remind();
+
+        foreach ([fn (): Grant => $change('2026-06-25'), fn (): Grant => $change('2026-06-05', GrantStatus::Justified)] as $away) {
+            $away();
+            $change('2026-06-05');
+            Notification::fake();
+            $this->remind();
+            Notification::assertSentToTimes($this->manager, GrantDeadlineNotification::class, 1);
+        }
+    }
+
+    public function test_one_that_waited_until_its_deadline_was_over_is_not_told(): void
+    {
+        $grant = $this->aGrantUntil('2026-06-08');
+        $notice = new GrantDeadlineNotification($grant->id, '2026-06-08');
+
+        $this->travelTo('2026-06-08 20:00:00');
+        $this->assertTrue($notice->shouldSend($this->manager, 'mail'));
+        $this->travelTo('2026-06-09 08:00:00');
+        $this->assertFalse($notice->shouldSend($this->manager, 'mail'));
+    }
+
     public function test_only_what_is_granted_is_told_and_only_to_whoever_manages_it(): void
     {
         Notification::fake();

@@ -49,7 +49,8 @@ final class GrantDeadlineNotification extends Notification implements HasMailCat
 
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $this->grant() instanceof TreasuryGrantModel;
+        // One that waited until the deadline was over reminds of nothing
+        return $this->justifyBy >= app(TimezoneServiceInterface::class)->today()->format('Y-m-d') && $this->grant() instanceof TreasuryGrantModel;
     }
 
     public function mailCategory(): string

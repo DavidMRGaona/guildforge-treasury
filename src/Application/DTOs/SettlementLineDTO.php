@@ -38,6 +38,16 @@ final readonly class SettlementLineDTO
     }
 
     /**
+     * Where it goes among others: income before expenses, each in the order of the income statement, then by name
+     *
+     * @return array{int, int, string}
+     */
+    public function position(): array
+    {
+        return [(int) ($this->type === CategoryType::Expense), (int) array_search($this->line, ModelLine::cases(), true), mb_strtolower($this->name)];
+    }
+
+    /**
      * How much of what was expected there has been, in whole percent rounded down; null when nothing was
      */
     public function executed(): ?int

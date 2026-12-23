@@ -72,7 +72,7 @@ final readonly class SettlementService implements SettlementServiceInterface
             );
         }
 
-        usort($lines, static fn (SettlementLineDTO $one, SettlementLineDTO $other): int => self::order($one) <=> self::order($other));
+        usort($lines, static fn (SettlementLineDTO $one, SettlementLineDTO $other): int => $one->position() <=> $other->position());
 
         return new SettlementDTO($budget, $lines);
     }
@@ -125,15 +125,5 @@ final readonly class SettlementService implements SettlementServiceInterface
         }
 
         return $sums;
-    }
-
-    /**
-     * Income before expenses, each in the order of the income statement, then by name
-     *
-     * @return array{int, int, string}
-     */
-    private static function order(SettlementLineDTO $line): array
-    {
-        return [(int) ($line->type === CategoryType::Expense), (int) array_search($line->line, ModelLine::cases(), true), mb_strtolower($line->name)];
     }
 }
