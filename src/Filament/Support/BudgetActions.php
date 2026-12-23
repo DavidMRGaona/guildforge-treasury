@@ -365,7 +365,7 @@ final class BudgetActions
     }
 
     /**
-     * «Asamblea del 14 de marzo de 2027, Acta 1/2027»; null until both are written
+     * "Asamblea del 14 de marzo de 2027, Acta 1/2027". Null until both are written
      */
     private static function assembly(mixed $day, mixed $minutes): ?string
     {
