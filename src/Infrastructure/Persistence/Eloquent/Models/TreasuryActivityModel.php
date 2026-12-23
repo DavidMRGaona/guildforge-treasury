@@ -31,6 +31,9 @@ final class TreasuryActivityModel extends Model
     use HasUuids;
     use StoresInstantsInStorageTimezone;
 
+    /** What keeps it from being deleted */
+    public const array USES = ['entries', 'budgets', 'grants'];
+
     protected $table = 'treasury_activities';
 
     protected $keyType = 'string';
@@ -60,6 +63,14 @@ final class TreasuryActivityModel extends Model
         return $this->hasMany(TreasuryBudgetModel::class, 'activity_id')->orderByDesc('version');
     }
 
+    /**
+     * @return HasMany<TreasuryGrantModel, $this>
+     */
+    public function grants(): HasMany
+    {
+        return $this->hasMany(TreasuryGrantModel::class, 'activity_id')->orderBy('granter')->orderBy('reference');
+    }
+
     public function isArchived(): bool
     {
         return $this->is_archived;
@@ -67,13 +78,11 @@ final class TreasuryActivityModel extends Model
 
     /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
-     * a row read withExists(['entries', 'budgets']).
+     * a row read withExists(self::USES).
      */
     public function mayBeDeleted(): bool
     {
-        return ! ($this->hasAttribute('entries_exists') && $this->hasAttribute('budgets_exists')
-            ? $this->getAttribute('entries_exists') || $this->getAttribute('budgets_exists')
-            : $this->entries()->exists() || $this->budgets()->exists());
+        return array_all(self::USES, fn (string $use): bool => ! ($this->hasAttribute($use.'_exists') ? $this->getAttribute($use.'_exists') : $this->{$use}()->exists()));
     }
 
     /**

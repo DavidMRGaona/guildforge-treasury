@@ -21,6 +21,7 @@ use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
@@ -32,6 +33,7 @@ final readonly class ActivityService implements ActivityServiceInterface
         private ActivityRepositoryInterface $activities,
         private EntryRepositoryInterface $entries,
         private BudgetRepositoryInterface $budgets,
+        private GrantRepositoryInterface $grants,
         private ChangeLogInterface $changes,
         private LinkableRecordLookupInterface $records,
         private TreasuryWriteLock $lock,
@@ -103,6 +105,7 @@ final readonly class ActivityService implements ActivityServiceInterface
         return match (true) {
             $this->entries->anyInActivity($id) => ActivityRefusal::HasEntries,
             $this->budgets->anyOf(BudgetOwner::activity($id)) => ActivityRefusal::HasBudget,
+            $this->grants->anyOfActivity($id) => ActivityRefusal::HasGrants,
             default => null,
         };
     }
@@ -114,6 +117,7 @@ final readonly class ActivityService implements ActivityServiceInterface
             $activity = $this->find($id);
 
             if ($activity->isArchived !== $isArchived) {
+                $this->refuse($isArchived && $this->grants->anyOpenOfActivity($id) ? ActivityRefusal::HasOpenGrants : null);
                 $this->activities->save($activity->withArchived($isArchived));
                 $this->changes->add(ChangeSubject::Activity, $id, $isArchived ? ChangeAction::Archived : ChangeAction::Recovered, [], $actorId);
             }

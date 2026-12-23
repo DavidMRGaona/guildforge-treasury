@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 
 final readonly class EloquentEntryRepository implements EntryRepositoryInterface
 {
@@ -44,10 +49,13 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             'created_by' => $entry->createdBy,
             'activity_id' => $entry->activityId,
         ])->save();
+
+        $this->saveShares($entry);
     }
 
     public function delete(string $id): void
     {
+        TreasuryGrantShareModel::query()->where('entry_id', $id)->delete();
         TreasuryEntryModel::query()->whereKey($id)->delete();
     }
 
@@ -57,6 +65,21 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             ->where('reverses_entry_id', $id)
             ->when($exceptId !== null, static fn ($query) => $query->whereKeyNot($exceptId))
             ->sum('amount_cents'));
+    }
+
+    public function undoneSharesOf(string $id, ?string $exceptId = null): array
+    {
+        $cents = [];
+        $shares = TreasuryGrantShareModel::query()
+            ->whereHas('entry', static fn (Builder $entries): Builder => $entries
+                ->where('reverses_entry_id', $id)
+                ->when($exceptId !== null, static fn (Builder $entries): Builder => $entries->whereKeyNot($exceptId)))
+            ->get();
+        foreach ($shares as $share) {
+            $cents[$share->grant_id] = ($cents[$share->grant_id] ?? 0) + $share->amount_cents;
+        }
+
+        return $cents;
     }
 
     public function anyInYear(string $fiscalYearId): bool
@@ -101,6 +124,29 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             reversesEntryId: $model->reverses_entry_id,
             createdBy: $model->created_by,
             activityId: $model->activity_id,
+            grants: new GrantShareList(array_values($model->grantShares()->get()
+                ->map(static fn (TreasuryGrantShareModel $share): GrantShare => new GrantShare($share->grant_id, GrantShareKind::from($share->kind), Money::fromCents($share->amount_cents)))
+                ->all())),
         );
+    }
+
+    /**
+     * Each grant keeps its row, and what is not shared any more goes
+     */
+    private function saveShares(Entry $entry): void
+    {
+        $stored = TreasuryGrantShareModel::query()->where('entry_id', $entry->id)->get()->toBase()->keyBy('grant_id');
+
+        foreach ($entry->grants->shares as $share) {
+            ($stored->pull($share->grantId) ?? new TreasuryGrantShareModel)->fill([
+                'entry_id' => $entry->id,
+                'grant_id' => $share->grantId,
+                'kind' => $share->kind->value,
+                'amount_cents' => $share->amount->cents,
+                'counted_cents' => $entry->isReversal() ? -$share->amount->cents : $share->amount->cents,
+            ])->save();
+        }
+
+        $stored->each(static fn (TreasuryGrantShareModel $share): ?bool => $share->delete());
     }
 }

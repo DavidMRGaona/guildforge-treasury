@@ -19,7 +19,7 @@ interface EntryRepositoryInterface
     public function save(Entry $entry): void;
 
     /**
-     * Its vouchers go first
+     * With what is shared of it; its vouchers go first
      */
     public function delete(string $id): void;
 
@@ -29,6 +29,14 @@ interface EntryRepositoryInterface
      * @param  string|null  $exceptId  a reversal left out of the sum
      */
     public function reversedOf(string $id, ?string $exceptId = null): Money;
+
+    /**
+     * What its reversals undo of what is shared to each grant
+     *
+     * @param  string|null  $exceptId  a reversal left out of the sums
+     * @return array<string, int> cents, by grant
+     */
+    public function undoneSharesOf(string $id, ?string $exceptId = null): array;
 
     public function anyInYear(string $fiscalYearId): bool;
 

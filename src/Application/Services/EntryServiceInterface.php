@@ -64,6 +64,17 @@ interface EntryServiceInterface
     public function reverse(string $id, ReversalDataDTO $data, Money $left, ?string $actorId): Entry;
 
     /**
+     * Shares to a grant, as spent, all that is still of none of some expenses. All of them or none.
+     *
+     * @param  array<string, Money>  $amounts  what was of none when they were read, by entry: refused
+     *                                         when it is not that any more
+     *
+     * @throws EntryNotFoundException
+     * @throws EntryRefusedException
+     */
+    public function spendOnGrant(string $grantId, array $amounts, ?string $actorId): void;
+
+    /**
      * Why it cannot be reversed, if it cannot
      *
      * @throws EntryNotFoundException

@@ -143,6 +143,16 @@ final class TreasuryEntryModel extends Model
     }
 
     /**
+     * The part of it that is of each grant
+     *
+     * @return HasMany<TreasuryGrantShareModel, $this>
+     */
+    public function grantShares(): HasMany
+    {
+        return $this->hasMany(TreasuryGrantShareModel::class, 'entry_id')->orderBy('id');
+    }
+
+    /**
      * Who entered it, read when shown, deactivated accounts included
      *
      * @return BelongsTo<UserModel, $this>

@@ -9,7 +9,10 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -70,6 +73,10 @@ final class EntryTest extends TestCase
             'long notes' => [['notes' => str_repeat('ñ', 1001)]],
             'a transfer for an activity' => [['kind' => EntryKind::Transfer, 'categoryId' => null, 'toAccountId' => 'cash', 'activityId' => 'conference']],
             'a loan for an activity' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanRepaid, 'activityId' => 'conference']],
+            'more shared among grants than there is' => [['grants' => self::shares(GrantShareKind::Spent, 1_051)]],
+            'an expense received from a grant' => [['grants' => self::shares(GrantShareKind::Received, 1_000)]],
+            'income spent on a grant' => [['kind' => EntryKind::Income, 'grants' => self::shares(GrantShareKind::Spent, 1_000)]],
+            'a transfer of a grant' => [['kind' => EntryKind::Transfer, 'categoryId' => null, 'toAccountId' => 'cash', 'grants' => self::shares(GrantShareKind::Spent, 1_000)]],
             'a reversal that does not say why' => [['reversesEntryId' => 'other', 'notes' => ' ']],
         ];
     }
@@ -112,6 +119,16 @@ final class EntryTest extends TestCase
         $this->assertSame([['activity', null, 'Jornadas']], $said($before->changesTo($assigned, [...$names, 'conference' => 'Jornadas'])));
         $this->assertNotSame($before->fingerprint(), $assigned->fingerprint());
         $this->assertSame($before->fingerprint(), $this->entry()->fingerprint());
+
+        $shared = $this->entry(['grants' => self::shares(GrantShareKind::Spent, 1_050)]);
+        $this->assertSame([['grant_spent', null, '1050']], $said($before->changesTo($shared, [...$names, 'grant' => 'Ayuntamiento'])));
+        $this->assertContains(['grant_spent', '1050', null], $said($shared->changesTo(null, $names)));
+        $this->assertNotSame($before->fingerprint(), $shared->fingerprint());
+    }
+
+    private static function shares(GrantShareKind $kind, int $cents): GrantShareList
+    {
+        return new GrantShareList([new GrantShare('grant', $kind, Money::fromCents($cents))]);
     }
 
     /**

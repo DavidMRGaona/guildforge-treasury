@@ -22,6 +22,9 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
@@ -30,8 +33,11 @@ use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -45,6 +51,7 @@ final readonly class EntryService implements EntryServiceInterface
         private AccountRepositoryInterface $accounts,
         private CategoryRepositoryInterface $categories,
         private ActivityRepositoryInterface $activities,
+        private GrantRepositoryInterface $grants,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
@@ -55,7 +62,7 @@ final readonly class EntryService implements EntryServiceInterface
         return DB::transaction(function () use ($data, $vouchers, $actorId): Entry {
             $this->lock->share();
             $entry = $this->entry(Str::uuid7()->toString(), $data, $this->openYearOf($data->occurredOn), null, $actorId);
-            $this->refuse($this->placesRefusal($entry, null));
+            $this->refuse($this->placesRefusal($entry, null) ?? $this->sharesRefusal($entry, null));
             $this->entries->save($entry);
             $this->vouchers->replace($entry->id, $vouchers);
             $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Created, [], $actorId);
@@ -73,6 +80,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $after = $this->entry($id, $before->isReversal() ? $this->keepingWhatItUndoes($before, $data) : $data, $this->openYearOf($data->occurredOn), $before->reversesEntryId, $before->createdBy);
             $this->refuse($before->reversesEntryId === null ? $this->placesRefusal($after, $before) : $this->reversalFits($after, $before->reversesEntryId, $before->fiscalYearId));
+            $this->refuse($this->sharesRefusal($after, $before));
             $changes = $before->changesTo($after, $this->names());
 
             // Saved as it was: nothing to tell
@@ -90,7 +98,7 @@ final readonly class EntryService implements EntryServiceInterface
         DB::transaction(function () use ($id, $actorId): void {
             $this->lock->share();
             $entry = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
-            $this->refuse($this->stateRefusal($this->yearOf($entry)));
+            $this->refuse($this->stateRefusal($this->yearOf($entry)) ?? $this->sharesRefusal(null, $entry));
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -114,12 +122,35 @@ final readonly class EntryService implements EntryServiceInterface
                 concept: $data->concept,
                 counterparty: $original->counterparty,
                 notes: $data->notes,
+                grants: $data->grants ?? new ReversalOptionsDTO($left, $data->occurredOn, $data->occurredOn, $this->sharesLeftOf($original))->proposal($data->amount),
             )), $this->openYearOf($data->occurredOn), $id, $actorId);
-            $this->refuse($this->reversalFits($reversal, $id));
+            $this->refuse($this->reversalFits($reversal, $id) ?? $this->sharesRefusal($reversal, null));
             $this->entries->save($reversal);
             $this->changes->add(ChangeSubject::Entry, $reversal->id, ChangeAction::Created, [], $actorId);
 
             return $reversal;
+        });
+    }
+
+    public function spendOnGrant(string $grantId, array $amounts, ?string $actorId): void
+    {
+        DB::transaction(function () use ($grantId, $amounts, $actorId): void {
+            $this->lock->share();
+            // Always in the same order, so two people sharing the same ones never wait for each other
+            ksort($amounts);
+
+            foreach ($amounts as $id => $read) {
+                $before = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
+                $this->refuse($this->stateRefusal($this->yearOf($before)));
+                $left = $before->amount->minus($before->grants->total());
+                $had = $before->grants->byGrant()[$grantId] ?? null;
+                $this->refuse($left->cents === $read->cents && $left->isPositive() ? null : EntryRefusal::ChangedMeanwhile);
+                $this->refuse($before->kind !== EntryKind::Expense || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
+                $after = $before->sharedAs($before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero()))));
+                $this->refuse($this->sharesRefusal($after, $before));
+                $this->entries->save($after);
+                $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $this->names()), $actorId);
+            }
         });
     }
 
@@ -137,7 +168,7 @@ final readonly class EntryService implements EntryServiceInterface
             return null;
         }
 
-        return new ReversalOptionsDTO($this->leftOf($entry), $year->startsOn, min($year->endsOn, $this->today()));
+        return new ReversalOptionsDTO($this->leftOf($entry), $year->startsOn, min($year->endsOn, $this->today()), $this->sharesLeftOf($entry));
     }
 
     private function reversalRefusalOf(Entry $entry): ?EntryRefusal
@@ -159,6 +190,25 @@ final readonly class EntryService implements EntryServiceInterface
     private function leftOf(Entry $entry): Money
     {
         return $entry->amount->minus($this->entries->reversedOf($entry->id));
+    }
+
+    /**
+     * What is still to be undone of what is shared to each grant
+     *
+     * @param  string|null  $exceptId  a reversal left out
+     */
+    private function sharesLeftOf(Entry $entry, ?string $exceptId = null): GrantShareList
+    {
+        $undone = $this->entries->undoneSharesOf($entry->id, $exceptId);
+        $left = [];
+        foreach ($entry->grants->shares as $share) {
+            $amount = $share->amount->minus(Money::fromCents($undone[$share->grantId] ?? 0));
+            if ($amount->isPositive()) {
+                $left[] = new GrantShare($share->grantId, $share->kind, $amount);
+            }
+        }
+
+        return new GrantShareList($left);
     }
 
     /**
@@ -186,11 +236,49 @@ final readonly class EntryService implements EntryServiceInterface
     {
         $original = $this->entries->lock($originalId) ?? throw EntryNotFoundException::withId($originalId);
 
+        $left = $original->amount->minus($this->entries->reversedOf($originalId, $reversal->id))->minus($reversal->amount);
+        $sharesLeft = $this->sharesLeftOf($original, $reversal->id);
+
         return match (true) {
             $reversal->fiscalYearId !== $yearId && $this->years->oldestOpen()?->id !== $reversal->fiscalYearId => EntryRefusal::NotInOldestOpenYear,
-            $this->entries->reversedOf($originalId, $reversal->id)->plus($reversal->amount)->cents > $original->amount->cents => EntryRefusal::ReversedTooMuch,
+            $left->isNegative() => EntryRefusal::ReversedTooMuch,
+            // Each grant loses at most what it had, and what is left of the entry still covers what is left shared
+            ! $this->areWithin($reversal->grants, $sharesLeft) || $sharesLeft->total()->minus($reversal->grants->total())->cents > $left->cents => EntryRefusal::UndoneShares,
             default => null,
         };
+    }
+
+    private function areWithin(GrantShareList $undone, GrantShareList $left): bool
+    {
+        $byGrant = $left->byGrant();
+
+        return array_all($undone->shares, static fn (GrantShare $share): bool => ($byGrant[$share->grantId] ?? null)?->kind === $share->kind
+            && $share->amount->cents <= $byGrant[$share->grantId]->amount->cents);
+    }
+
+    /**
+     * Whether its grants take what changes of its shares, an entry added or deleted included. What
+     * stays as it was needs nothing of them.
+     */
+    private function sharesRefusal(?Entry $after, ?Entry $before): ?EntryRefusal
+    {
+        if ($after?->kind === EntryKind::Income && $after->grants->shares !== [] && $after->categoryId !== $this->categories->reserved(ReservedCategory::Grants)?->id) {
+            return EntryRefusal::GrantCategory;
+        }
+
+        [$had, $has] = [$before?->grants->byGrant() ?? [], $after?->grants->byGrant() ?? []];
+        foreach (array_keys([...$had, ...$has]) as $grantId) {
+            $shares = array_filter([$had[$grantId] ?? null, $has[$grantId] ?? null]);
+            if (count($shares) === 2 && $had[$grantId]->sameAs($has[$grantId])) {
+                continue;
+            }
+            $status = $this->grants->find($grantId)?->status;
+            if (! $status instanceof GrantStatus || array_any($shares, static fn (GrantShare $share): bool => ! $status->takes($share->kind))) {
+                return EntryRefusal::GrantUnavailable;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -211,11 +299,16 @@ final readonly class EntryService implements EntryServiceInterface
             counterparty: $data->counterparty,
             notes: $data->notes,
             activityId: $original->activityId,
+            grants: $data->grants,
         );
     }
 
     private function entry(string $id, EntryDataDTO $data, FiscalYear $year, ?string $reversesEntryId, ?string $createdBy): Entry
     {
+        $grants = GrantShareKind::of($data->kind) === [] ? new GrantShareList : $data->grants;
+        // Said as what it is, before it is no entry at all
+        $this->refuse($grants->total()->cents > $data->amount->cents ? EntryRefusal::SharedTooMuch : null);
+
         return new Entry(
             id: $id,
             fiscalYearId: $year->id,
@@ -232,6 +325,7 @@ final readonly class EntryService implements EntryServiceInterface
             reversesEntryId: $reversesEntryId,
             createdBy: $createdBy,
             activityId: $data->kind->takesActivity() ? $data->activityId : null,
+            grants: $grants,
         );
     }
 
@@ -313,7 +407,7 @@ final readonly class EntryService implements EntryServiceInterface
      */
     private function names(): array
     {
-        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names()];
+        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names(), ...$this->grants->names()];
     }
 
     private function refuse(?EntryRefusal $refusal): void

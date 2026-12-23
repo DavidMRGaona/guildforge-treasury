@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Support;
 
 use DateTimeImmutable;
+use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\ActivityDataDTO;
 use Modules\Treasury\Application\DTOs\BalanceCheckDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
@@ -18,6 +20,7 @@ use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -27,6 +30,7 @@ use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\BudgetSource;
 use Modules\Treasury\Domain\Enums\CategoryType;
@@ -34,6 +38,8 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
@@ -41,9 +47,12 @@ use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Domain\ValueObjects\OpeningBalance;
@@ -97,6 +106,7 @@ trait CreatesTreasury
      * category made up when none is given
      *
      * @param  list<Voucher>  $vouchers
+     * @param  list<GrantShare>  $grants
      */
     protected function anEntry(
         EntryKind $kind = EntryKind::Expense,
@@ -110,14 +120,18 @@ trait CreatesTreasury
         array $vouchers = [],
         ?string $actorId = null,
         ?string $activityId = null,
+        array $grants = [],
     ): Entry {
         return app(EntryServiceInterface::class)->create(
-            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept, activityId: $activityId),
+            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept, activityId: $activityId, grants: $grants),
             new VoucherList($vouchers),
             $actorId,
         );
     }
 
+    /**
+     * @param  list<GrantShare>  $grants
+     */
     protected function entryData(
         EntryKind $kind = EntryKind::Expense,
         int $cents = 1_000,
@@ -130,6 +144,7 @@ trait CreatesTreasury
         ?string $counterparty = null,
         ?string $notes = null,
         ?string $activityId = null,
+        array $grants = [],
     ): EntryDataDTO {
         return new EntryDataDTO(
             kind: $kind,
@@ -147,12 +162,48 @@ trait CreatesTreasury
             counterparty: $counterparty,
             notes: $notes,
             activityId: $activityId,
+            grants: new GrantShareList($grants),
         );
     }
 
     protected function anActivity(string $name = 'Jornadas 2026'): Activity
     {
         return app(ActivityServiceInterface::class)->create(new ActivityDataDTO($name), null);
+    }
+
+    /**
+     * One of 1.000 €, granted on 1 February 2026 for an activity made up when none is given
+     */
+    protected function aGrant(?string $activityId = null, GrantStatus $status = GrantStatus::Granted, string $reference = '2026/14'): Grant
+    {
+        return app(GrantServiceInterface::class)->create(
+            $this->grantData($activityId ?? $this->anActivity('Jornadas '.Str::random(8))->id, $status, ['reference' => $reference]),
+            null,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    protected function grantData(string $activityId, GrantStatus $status = GrantStatus::Granted, array $data = []): GrantDataDTO
+    {
+        return new GrantDataDTO(...[...[
+            'granter' => 'Ayuntamiento', 'reference' => '2026/14', 'activityId' => $activityId, 'status' => $status,
+            'granted' => Money::fromCents(100_000), 'grantedOn' => new DateTimeImmutable('2026-02-01'),
+        ], ...$data]);
+    }
+
+    /**
+     * Edits a grant having read it as it is now
+     */
+    protected function editGrant(string $id, GrantDataDTO $data, ?string $actorId = null): Grant
+    {
+        return app(GrantServiceInterface::class)->update($id, $data, app(GrantRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    protected function share(Grant $grant, GrantShareKind $kind, int $cents): GrantShare
+    {
+        return new GrantShare($grant->id, $kind, Money::fromCents($cents));
     }
 
     /**

@@ -8,8 +8,11 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -39,6 +42,7 @@ final readonly class Entry
      * @param  EquityMovement|null  $movement  only for one of equity
      * @param  string|null  $reversesEntryId  the entry this one undoes, whole or in part
      * @param  string|null  $activityId  what it was for, only for income and expenses
+     * @param  GrantShareList  $grants  the part of it that is of each grant, only for income and expenses
      *
      * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
      *                                  not above zero or is past the cap, or a text is too long
@@ -59,6 +63,7 @@ final readonly class Entry
         public ?string $reversesEntryId = null,
         public ?string $createdBy = null,
         public ?string $activityId = null,
+        public GrantShareList $grants = new GrantShareList,
     ) {
         if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
             throw new InvalidArgumentException('An entry is above zero and up to the cap');
@@ -82,6 +87,10 @@ final readonly class Entry
             throw new InvalidArgumentException('Only income and expenses are of an activity');
         }
 
+        if ($grants->total()->cents > $amount->cents || array_any($grants->shares, static fn (GrantShare $share): bool => ! in_array($share->kind, GrantShareKind::of($kind), true))) {
+            throw new InvalidArgumentException('An entry is shared as its kind allows, and never more than there is of it');
+        }
+
         $this->concept = $this->text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
         $this->counterparty = $this->text($counterparty, self::COUNTERPARTY_MAX_LENGTH);
         $this->notes = $this->text($notes, self::NOTES_MAX_LENGTH);
@@ -94,6 +103,17 @@ final readonly class Entry
     public function isReversal(): bool
     {
         return $this->reversesEntryId !== null;
+    }
+
+    /**
+     * The same one, shared otherwise
+     */
+    public function sharedAs(GrantShareList $grants): self
+    {
+        return new self(
+            $this->id, $this->fiscalYearId, $this->kind, $this->occurredOn, $this->accountId, $this->amount, $this->concept, $this->toAccountId, $this->categoryId,
+            $this->movement, $this->counterparty, $this->notes, $this->reversesEntryId, $this->createdBy, $this->activityId, $grants,
+        );
     }
 
     /**
@@ -119,20 +139,21 @@ final readonly class Entry
         return hash('sha256', serialize([
             $this->kind->value, $this->occurredOn->format('Y-m-d'), $this->accountId, $this->toAccountId, $this->amount->cents,
             $this->categoryId, $this->movement?->value, $this->concept, $this->counterparty, $this->notes, $this->activityId,
+            $this->grants->state(),
         ]));
     }
 
     /**
      * What changes from this entry to another; to none when it is deleted
      *
-     * @param  array<string, string>  $names  of accounts, categories and activities, by id
+     * @param  array<string, string>  $names  of accounts, categories, activities and grants, by id
      * @return list<FieldChange>
      */
     public function changesTo(?self $after, array $names): array
     {
         $name = static fn (?string $id): ?string => $id === null ? null : $names[$id] ?? null;
 
-        return FieldChange::real([
+        return [...FieldChange::real([
             new FieldChange('kind', $this->kind->value, $after?->kind->value),
             new FieldChange('occurred_on', $this->occurredOn->format('Y-m-d'), $after?->occurredOn->format('Y-m-d')),
             new FieldChange('account', $name($this->accountId), $name($after?->accountId)),
@@ -144,7 +165,7 @@ final readonly class Entry
             new FieldChange('concept', $this->concept, $after?->concept),
             new FieldChange('counterparty', $this->counterparty, $after?->counterparty),
             new FieldChange('notes', $this->notes, $after?->notes),
-        ]);
+        ]), ...$this->grants->changesTo($after->grants ?? new GrantShareList, $names)];
     }
 
     /**
