@@ -145,7 +145,7 @@ final readonly class EntryService implements EntryServiceInterface
                 $left = $before->amount->minus($before->grants->total());
                 $had = $before->grants->byGrant()[$grantId] ?? null;
                 $this->refuse($left->cents === $read->cents && $left->isPositive() ? null : EntryRefusal::ChangedMeanwhile);
-                $this->refuse($before->kind !== EntryKind::Expense || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
+                $this->refuse(! in_array(GrantShareKind::Spent, $before->shareKinds(), true) || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
                 $after = $before->sharedAs($before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero()))));
                 $this->refuse($this->sharesRefusal($after, $before));
                 $this->entries->save($after);

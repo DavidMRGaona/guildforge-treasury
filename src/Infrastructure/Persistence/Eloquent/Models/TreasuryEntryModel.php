@@ -6,12 +6,15 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 
 /**
  * An entry of the ledger as stored. Written only through EntryServiceInterface; the panel reads it.
@@ -150,6 +153,17 @@ final class TreasuryEntryModel extends Model
     public function grantShares(): HasMany
     {
         return $this->hasMany(TreasuryGrantShareModel::class, 'entry_id')->orderBy('id');
+    }
+
+    /**
+     * Those a grant may take that way, as Entry::shareKinds() says
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeTakingShares(Builder $query, GrantShareKind $kind): Builder
+    {
+        return $query->whereIn('kind', array_filter(EntryKind::cases(), static fn (EntryKind $entry): bool => in_array($kind, GrantShareKind::of($entry), true)));
     }
 
     /**

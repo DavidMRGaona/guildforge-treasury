@@ -20,6 +20,7 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -242,6 +243,22 @@ final class GrantSharesTest extends ModuleTestCase
         $this->assertSame([[$grant->id, 'spent', 1_000, 1_000]], $this->stored($one->id));
         $this->assertEqualsCanonicalizing([[$other->id, 'spent', 500, 500], [$grant->id, 'spent', 1_500, 1_500]], $this->stored($shared->id));
         $this->assertSame(['updated', null, ['grant_spent Ayuntamiento · 2026/14: 300 → 1500']], $this->history(ChangeSubject::Entry, $shared->id)[1]);
+    }
+
+    public function test_what_is_offered_to_a_grant_is_what_the_ledger_lets_be_shared(): void
+    {
+        $this->firstYear();
+        $entries = [
+            $this->anEntry(EntryKind::Income),
+            $this->anEntry(),
+            $this->anEntry(EntryKind::Transfer, toAccountId: $this->anAccount('Caja de las jornadas')->id),
+        ];
+
+        foreach (GrantShareKind::cases() as $kind) {
+            $taking = array_filter($entries, static fn (Entry $entry): bool => in_array($kind, $entry->shareKinds(), true));
+
+            $this->assertEqualsCanonicalizing(array_column($taking, 'id'), TreasuryEntryModel::query()->takingShares($kind)->pluck('id')->all(), $kind->value);
+        }
     }
 
     public function test_spending_several_at_once_is_all_or_nothing(): void

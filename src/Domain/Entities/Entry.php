@@ -87,7 +87,7 @@ final readonly class Entry
             throw new InvalidArgumentException('Only income and expenses are of an activity');
         }
 
-        if ($grants->total()->cents > $amount->cents || array_any($grants->shares, static fn (GrantShare $share): bool => ! in_array($share->kind, GrantShareKind::of($kind), true))) {
+        if ($grants->total()->cents > $amount->cents || array_any($grants->shares, fn (GrantShare $share): bool => ! in_array($share->kind, $this->shareKinds(), true))) {
             throw new InvalidArgumentException('An entry is shared as its kind allows, and never more than there is of it');
         }
 
@@ -106,13 +106,38 @@ final readonly class Entry
     }
 
     /**
+     * What it may be for a grant; nothing when no grant takes it. The one place that says so: what the
+     * panel offers (TreasuryEntryModel::takingShares()) says the same.
+     *
+     * @return list<GrantShareKind>
+     */
+    public function shareKinds(): array
+    {
+        return GrantShareKind::of($this->kind);
+    }
+
+    /**
      * The same one, shared otherwise
      */
     public function sharedAs(GrantShareList $grants): self
     {
         return new self(
-            $this->id, $this->fiscalYearId, $this->kind, $this->occurredOn, $this->accountId, $this->amount, $this->concept, $this->toAccountId, $this->categoryId,
-            $this->movement, $this->counterparty, $this->notes, $this->reversesEntryId, $this->createdBy, $this->activityId, $grants,
+            id: $this->id,
+            fiscalYearId: $this->fiscalYearId,
+            kind: $this->kind,
+            occurredOn: $this->occurredOn,
+            accountId: $this->accountId,
+            amount: $this->amount,
+            concept: $this->concept,
+            toAccountId: $this->toAccountId,
+            categoryId: $this->categoryId,
+            movement: $this->movement,
+            counterparty: $this->counterparty,
+            notes: $this->notes,
+            reversesEntryId: $this->reversesEntryId,
+            createdBy: $this->createdBy,
+            activityId: $this->activityId,
+            grants: $grants,
         );
     }
 
