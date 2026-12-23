@@ -7,9 +7,11 @@ namespace Modules\Treasury\Tests\Integration;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Modules\Treasury\Application\DTOs\StartedDraftDTO;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Enums\BudgetRefusal;
+use Modules\Treasury\Domain\Enums\BudgetSource;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Exceptions\BudgetRefusedException;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
@@ -19,8 +21,8 @@ use Tests\Support\Modules\ModuleTestCase;
 use Throwable;
 
 /**
- * Somebody approves a draft while another person is saving it: what is approved is what was read,
- * or nothing
+ * Two people write the same budget at once: what is approved is what was read, or nothing, and only
+ * one draft is started
  */
 final class SimultaneousBudgetsTest extends ModuleTestCase
 {
@@ -54,6 +56,27 @@ final class SimultaneousBudgetsTest extends ModuleTestCase
             DB::connection($first)->commit();
             $this->assertThrows($approve, static fn (Throwable $e): bool => $e instanceof BudgetRefusedException && $e->reason === BudgetRefusal::ChangedMeanwhile);
             $this->assertDatabaseHas('treasury_budgets', ['status' => 'draft']);
+        });
+    }
+
+    public function test_two_people_start_one_draft(): void
+    {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            $first = DB::getDefaultConnection();
+            $owner = BudgetOwner::fiscalYear($this->firstYear()->id);
+            $start = static fn (): StartedDraftDTO => app(BudgetServiceInterface::class)->startDraft($owner, BudgetSource::Blank, null);
+
+            DB::beginTransaction();
+            $start();
+
+            DB::setDefaultConnection($other);
+            DB::statement("SET lock_timeout = '200ms'");
+            $this->assertThrows($start, static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03' && str_contains($e->getSql(), 'treasury_locks'));
+
+            DB::connection($first)->commit();
+            $this->assertThrows($start, static fn (Throwable $e): bool => $e instanceof BudgetRefusedException && $e->reason === BudgetRefusal::DraftExists);
+            $this->assertDatabaseCount('treasury_budgets', 1);
         });
     }
 }

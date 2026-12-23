@@ -53,9 +53,11 @@ interface BudgetServiceInterface
     public function saveDraft(BudgetOwner $owner, array $amounts, string $read, ?string $actorId): Budget;
 
     /**
-     * @throws BudgetRefusedException when there is none
+     * @param  string  $read  as in saveDraft()
+     *
+     * @throws BudgetRefusedException when there is none, or it is not the one that was read
      */
-    public function deleteDraft(BudgetOwner $owner, ?string $actorId): void;
+    public function deleteDraft(BudgetOwner $owner, string $read, ?string $actorId): void;
 
     /**
      * The general assembly approved the draft of a fiscal year, as it was read

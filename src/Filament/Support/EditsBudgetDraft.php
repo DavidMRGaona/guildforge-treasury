@@ -15,6 +15,7 @@ use Livewire\Attributes\Locked;
 use LogicException;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Domain\Entities\Budget;
+use Modules\Treasury\Domain\Enums\BudgetRefusal;
 use Modules\Treasury\Domain\Exceptions\ActivityNotFoundException;
 use Modules\Treasury\Domain\Exceptions\BudgetRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
@@ -77,6 +78,7 @@ trait EditsBudgetDraft
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         try {
+            $this->refuseWhatIsLost($data);
             app(BudgetServiceInterface::class)->saveDraft(BudgetActions::owner($this->budgeted()), BudgetForm::read($data), $this->read, EntryActions::actor());
         } catch (BudgetRefusedException $refused) {
             // About the whole page, not about any field
@@ -94,6 +96,26 @@ trait EditsBudgetDraft
         }
 
         return $record;
+    }
+
+    /**
+     * Told once and then forgotten: there is no field left to blank it in
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws BudgetRefusedException
+     */
+    private function refuseWhatIsLost(array $data): void
+    {
+        $lost = BudgetForm::lost($this->data[BudgetForm::AMOUNTS] ?? null, $data);
+
+        foreach ($lost as $categoryId) {
+            unset($this->data[BudgetForm::AMOUNTS][$categoryId]);
+        }
+
+        if ($lost !== []) {
+            throw BudgetRefusedException::because(BudgetRefusal::CategoryUnavailable);
+        }
     }
 
     protected function getHeaderActions(): array

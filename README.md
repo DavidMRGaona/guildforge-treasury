@@ -19,7 +19,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Una actividad con entradas o presupuesto no se borra: se archiva. Archivada, no cambia ni se ofrece en entradas nuevas hasta que se recupera.
 - **Presupuestos** de cada ejercicio, en *Asociación → Tesorería → Presupuestos*: lo previsto por partida, frente a lo que dice el libro.
   - Se prepara como borrador: en blanco, desde la versión vigente o copiando el aprobado del ejercicio anterior. Aprobarlo pide la fecha de la asamblea y el acta, y desde entonces no cambia, tampoco los nombres de sus partidas. Para modificarlo se aprueba otra versión, y las anteriores se conservan.
-  - Sin ninguno aprobado se ve lo que ha habido, sin compararlo con ceros. Una partida con movimientos que no estaba prevista sale como «Sin presupuestar».
+  - Sin ninguno aprobado se ve lo que ha habido, sin compararlo con ceros. Una partida con movimientos que no estaba prevista sale como "Sin presupuestar".
   - Con el ejercicio cerrado o aprobado, su presupuesto no cambia.
 - **Ejercicios** de doce meses, en *Asociación → Tesorería → Ejercicios*: abierto, cerrado sin aprobar y aprobado. El primero se abre con lo que tenía y debía la asociación (saldos de cada cuenta; préstamos, fianzas y fondos de terceros; pendientes de cobro y de pago), y el fondo social se calcula solo. Por ahora se abren; cerrarlos y aprobarlos llegará con las cuentas anuales.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo.

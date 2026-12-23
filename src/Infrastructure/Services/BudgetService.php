@@ -100,11 +100,11 @@ final readonly class BudgetService implements BudgetServiceInterface
         });
     }
 
-    public function deleteDraft(BudgetOwner $owner, ?string $actorId): void
+    public function deleteDraft(BudgetOwner $owner, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($owner, $actorId): void {
+        DB::transaction(function () use ($owner, $read, $actorId): void {
             $this->lock->acquire();
-            $draft = $this->draft($owner);
+            $draft = $this->draftAsRead($owner, $read);
             $this->budgets->delete($draft->id);
             $this->tell($draft, ChangeAction::Deleted, [$this->versionOf($draft, null), ...$draft->changesTo(null, $this->categories->names())], $actorId);
         });

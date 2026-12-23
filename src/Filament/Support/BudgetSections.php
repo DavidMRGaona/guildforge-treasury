@@ -31,13 +31,19 @@ final class BudgetSections
             }))
             ->collapsible()
             ->visible(static fn (TreasuryFiscalYearModel|TreasuryActivityModel $record): bool => BudgetActions::draftOf($record) instanceof TreasuryBudgetModel)
-            ->schema([
-                self::table(static function (TreasuryFiscalYearModel|TreasuryActivityModel $record): array {
-                    $draft = BudgetActions::draftOf($record);
+            ->schema([self::draftTable()]);
+    }
 
-                    return ['table' => $draft instanceof TreasuryBudgetModel ? BudgetTables::version($draft) : ['columns' => [], 'rows' => []]];
-                }),
-            ]);
+    /**
+     * What the draft says, or nothing when there is none any more
+     */
+    public static function draftTable(): View
+    {
+        return self::table(static function (TreasuryFiscalYearModel|TreasuryActivityModel $record): array {
+            $draft = BudgetActions::draftOf($record)?->loadMissing('lines.category');
+
+            return ['table' => $draft instanceof TreasuryBudgetModel ? BudgetTables::version($draft) : ['columns' => [], 'rows' => []]];
+        });
     }
 
     /**

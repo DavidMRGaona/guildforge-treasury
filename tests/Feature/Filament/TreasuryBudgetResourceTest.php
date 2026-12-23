@@ -13,6 +13,7 @@ use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
+use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\BudgetRefusal;
@@ -50,6 +51,8 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
     use ReadsNotices;
 
     private const string CHANGED = 'Alguien ha cambiado el borrador o el nombre de alguna partida mientras lo tenías abierto, y no se ha guardado nada. Recarga la página para ver cómo está.';
+
+    private const string UNAVAILABLE = 'Alguna partida ya no existe o no está activa, y no se ha guardado nada. Deja en blanco las desactivadas y vuelve a guardar.';
 
     private const array APPROVAL = ['assembly_on' => '2026-03-14', 'minutes' => 'Acta 1/2026', 'confirmation' => true];
 
@@ -195,17 +198,19 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         $view = fn () => Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id]);
         $edit = Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id]);
         $approve = $view()->mountAction(BudgetActions::APPROVE)->setActionData(self::APPROVAL);
+        $delete = $view()->mountAction(BudgetActions::DELETE)->assertMountedActionModalSee(['Alquiler del local', '300,00 €'])->setActionData(['confirmation' => true]);
         $this->saveDraft($this->owner, ['Donaciones' => 1]);
 
         $edit->fillForm(['amounts' => [$rent => '5']])->call('save')->assertNotified(self::CHANGED);
         $approve->callMountedAction()->assertNotified(self::CHANGED);
+        $delete->callMountedAction()->assertNotified(self::CHANGED);
         $this->assertDatabaseHas('treasury_budgets', ['status' => 'draft']);
 
         $gone = 'Ya no hay ningún borrador: alguien lo ha borrado, aprobado o fijado. No se ha guardado nada.';
         $edit = Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id]);
         $approve = $view()->mountAction(BudgetActions::APPROVE)->setActionData(self::APPROVAL);
         $delete = $view()->mountAction(BudgetActions::DELETE)->setActionData(['confirmation' => true]);
-        app(BudgetServiceInterface::class)->deleteDraft($this->owner, null);
+        $this->deleteDraft($this->owner);
         $edit->fillForm(['amounts' => [$rent => '5']])->call('save')->assertNotified($gone);
         $approve->callMountedAction()->assertNotified($gone);
         $delete->callMountedAction()->assertNotified($gone);
@@ -229,8 +234,86 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         $page = Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id])->fillForm(['amounts' => [$category->id => '5']]);
         $this->editCategory($category->id, new CategoryDataDTO('Antigua', CategoryType::Expense, ModelLine::OtherCosts, isActive: false));
 
-        $page->call('save')->assertNotified('Alguna partida ya no existe o no está activa, y no se ha guardado nada. Deja en blanco las desactivadas.');
+        $page->call('save')->assertNotified(self::UNAVAILABLE);
         $this->assertDatabaseCount('treasury_budget_lines', 2);
+    }
+
+    public function test_an_amount_written_for_a_category_deleted_since_is_never_lost_in_silence(): void
+    {
+        $category = $this->aCategory('Antigua');
+        $this->aDraft($this->owner);
+        $page = Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id])->fillForm(['amounts' => [$category->id => '5', $this->usual('Donaciones') => '7']]);
+        app(CategoryServiceInterface::class)->delete($category->id);
+
+        $page->call('save')->assertNotified(self::UNAVAILABLE);
+        $this->assertDatabaseMissing('treasury_budget_lines', ['amount_cents' => 700]);
+
+        // Told once: its field is not there to be left blank
+        $page->call('save')->assertHasNoFormErrors()->assertRedirect(TreasuryBudgetResource::getUrl('view', ['record' => $this->year->id]));
+        $this->assertDatabaseHas('treasury_budget_lines', ['amount_cents' => 700]);
+    }
+
+    public function test_the_dialog_repeats_the_assembly_before_it_is_approved(): void
+    {
+        $this->aDraft($this->owner);
+
+        Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])
+            ->mountAction(BudgetActions::APPROVE)
+            ->assertMountedActionModalDontSee('Quedará así para siempre')
+            ->setActionData(['assembly_on' => '2026-03-14', 'minutes' => 'Acta 1/2026'])
+            ->assertMountedActionModalSee(['Quedará así para siempre', 'Asamblea del 14 de marzo de 2026, Acta 1/2026']);
+    }
+
+    public function test_the_pages_ask_the_database_the_same_with_more_categories_and_versions(): void
+    {
+        $page = fn () => Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->assertOk();
+        $queries = static function (callable $show): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $show();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $shows = [
+            'page' => $page,
+            'versions' => static fn () => $page()->mountAction(BudgetActions::VERSIONS)->assertMountedActionModalSee('Versión 1'),
+            'approve' => static fn () => $page()->mountAction(BudgetActions::APPROVE)->assertMountedActionModalSee('Donaciones'),
+        ];
+        $actor = $this->userWith(TreasuryPermissions::MANAGE)->id;
+        $this->aDraft($this->owner, ['Donaciones' => 1]);
+        $this->approveBudget($this->year, actorId: $actor);
+        $this->aDraft($this->owner, ['Donaciones' => 2]);
+        array_map($queries, $shows);
+        $short = array_map($queries, $shows);
+
+        $many = ['Donaciones' => 1, 'Ventas' => 2, 'Seguros' => 3, 'Suministros' => 4, 'Alquiler del local' => 5];
+        $this->saveDraft($this->owner, $many);
+        $this->approveBudget($this->year, actorId: $this->userWith(TreasuryPermissions::MANAGE)->id);
+        $this->aDraft($this->owner, $many);
+
+        $this->assertSame($short, array_map($queries, $shows));
+    }
+
+    public function test_only_whoever_manages_the_treasury_fixes_the_budget_of_an_activity(): void
+    {
+        $activity = $this->anActivity();
+        $this->aDraft(BudgetOwner::activity($activity->id));
+        $page = fn () => Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])->assertOk();
+        $user = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE);
+        $this->actingAs($user);
+        $open = $page()->mountAction(BudgetActions::FIX);
+
+        foreach ([TreasuryPermissions::VIEW_ANY, TreasuryPermissions::CLOSE] as $permission) {
+            $this->actingAs($this->userWith($permission));
+            $page()->assertActionHidden(BudgetActions::FIX)->assertActionHidden(BudgetActions::START)->assertActionHidden(BudgetActions::DELETE);
+        }
+
+        // With the dialog open already
+        $this->actingAs($user);
+        $this->stopManaging($user);
+        $open->call('callMountedAction');
+        $this->assertDatabaseHas('treasury_budgets', ['activity_id' => $activity->id, 'status' => 'draft']);
     }
 
     public function test_copying_the_year_before_says_what_it_leaves_out(): void
@@ -275,7 +358,7 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])
             ->callAction(BudgetActions::FIX)
             ->assertNotified('Presupuesto fijado')
-            ->assertSee(['Versión 1, fijada', '100,00 €', '-20,00 €', '80 %', 'Por ejercicio']);
+            ->assertSee(['Versión 1, fijada', '100,00 €', '-20,00 €', 'Ejecutado: 80 %', 'Por ejercicio']);
         Livewire::test(ListTreasuryActivities::class)->assertSee('Fijado');
         $this->assertDatabaseHas('treasury_budgets', ['activity_id' => $activity->id, 'status' => 'fixed']);
 
@@ -290,11 +373,15 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
         $this->aDraft($this->owner);
         $edit = Livewire::test(EditTreasuryBudgetDraft::class, ['record' => $this->year->id])->fillForm(['amounts' => [$this->usual('Donaciones') => '1']]);
         $delete = Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->mountAction(BudgetActions::DELETE)->setActionData(['confirmation' => true]);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $start = Livewire::test(ViewTreasuryBudget::class, ['record' => $next->id])->mountAction(BudgetActions::START)->setActionData(['source' => 'blank']);
         $this->stopManaging($user);
 
         $edit->call('save')->assertForbidden();
         $delete->call('callMountedAction');
+        $start->call('callMountedAction');
         $this->assertDatabaseHas('treasury_budget_lines', ['amount_cents' => 50_000]);
+        $this->assertDatabaseMissing('treasury_budgets', ['fiscal_year_id' => $next->id]);
     }
 
     public function test_a_read_only_impersonation_reads_everything_and_changes_nothing(): void

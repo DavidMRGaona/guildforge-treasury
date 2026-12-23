@@ -83,7 +83,7 @@ final class BudgetServiceTest extends ModuleTestCase
         // Nothing is left to be changed: it is another version that is prepared
         $this->assertRefused(BudgetRefusal::NoDraft, fn () => $this->saveDraft($this->owner, ['Donaciones' => 1]));
         $this->assertRefused(BudgetRefusal::NoDraft, fn () => $this->approveBudget($this->year));
-        $this->assertRefused(BudgetRefusal::NoDraft, fn () => $this->service()->deleteDraft($this->owner, null));
+        $this->assertRefused(BudgetRefusal::NoDraft, fn () => $this->deleteDraft($this->owner));
         $this->assertSame([BudgetSource::Current, BudgetSource::Blank], $this->service()->sources($this->owner));
 
         $second = $this->service()->startDraft($this->owner, BudgetSource::Current, null)->draft;
@@ -117,6 +117,7 @@ final class BudgetServiceTest extends ModuleTestCase
         $this->saveDraft($this->owner, ['Donaciones' => 1]);
 
         $this->assertRefused(BudgetRefusal::ChangedMeanwhile, fn () => $this->service()->saveDraft($this->owner, [], $read, null));
+        $this->assertRefused(BudgetRefusal::ChangedMeanwhile, fn () => $this->service()->deleteDraft($this->owner, $read, null));
         $this->assertRefused(BudgetRefusal::ChangedMeanwhile, fn () => $this->service()->approve($this->year->id, new DateTimeImmutable('2026-03-14'), 'Acta', $read, null));
 
         // A name is part of what is approved
@@ -124,6 +125,49 @@ final class BudgetServiceTest extends ModuleTestCase
         $this->editCategory($this->usual('Donaciones'), new CategoryDataDTO('Regalos', CategoryType::Income, ModelLine::GrantsAndDonations));
         $this->assertRefused(BudgetRefusal::ChangedMeanwhile, fn () => $this->service()->approve($this->year->id, new DateTimeImmutable('2026-03-14'), 'Acta', $read, null));
         $this->assertDatabaseHas('treasury_budgets', ['id' => $draft->id, 'status' => 'draft']);
+    }
+
+    public function test_the_draft_of_another_version_is_not_deleted_for_the_one_read(): void
+    {
+        $this->aDraft($this->owner);
+        $read = $this->readDraft($this->owner);
+        $this->approveBudget($this->year);
+        $this->service()->startDraft($this->owner, BudgetSource::Current, null);
+
+        $this->assertRefused(BudgetRefusal::ChangedMeanwhile, fn () => $this->service()->deleteDraft($this->owner, $read, null));
+        $this->assertSame(2, $this->budgets()->draftOf($this->owner)?->version);
+    }
+
+    public function test_the_assembly_of_today_is_the_display_zone_s(): void
+    {
+        $this->aDraft($this->owner);
+        // Half past midnight of the 16th in Madrid
+        $this->travelTo('2026-06-15 22:30:00 UTC');
+
+        $this->assertRefused(BudgetRefusal::AssemblyInFuture, fn () => $this->approveBudget($this->year, '2026-06-17'));
+        $this->assertSame('2026-06-16', $this->approveBudget($this->year, '2026-06-16')->assemblyOn?->format('Y-m-d'));
+    }
+
+    public function test_a_reopened_year_takes_changes_to_its_budget_again(): void
+    {
+        $this->aDraft($this->owner);
+        $this->closed($this->year);
+        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $this->saveDraft($this->owner, ['Donaciones' => 1]);
+
+        $this->assertSame(1, $this->approveBudget($this->year)->version);
+        $this->assertSame([BudgetSource::Current, BudgetSource::Blank], $this->service()->sources($this->owner));
+    }
+
+    public function test_what_an_approved_budget_names_is_neither_deleted_nor_changes_its_type(): void
+    {
+        $category = $this->aCategory('Nueva');
+        $this->aDraft($this->owner, ['Nueva' => 100]);
+        $this->approveBudget($this->year);
+        $inBudget = static fn (Throwable $e): bool => $e instanceof CategoryRefusedException && $e->reason === CategoryRefusal::InBudget;
+
+        $this->assertThrows(fn () => app(CategoryServiceInterface::class)->delete($category->id), $inBudget);
+        $this->assertThrows(fn () => $this->editCategory($category->id, new CategoryDataDTO('Nueva', CategoryType::Income, ModelLine::OtherIncome)), $inBudget);
     }
 
     public function test_a_budget_that_says_nothing_is_not_decided(): void
@@ -188,7 +232,7 @@ final class BudgetServiceTest extends ModuleTestCase
             $this->assertRefused($reason, fn () => $this->approveBudget($this->year));
         }
 
-        $this->service()->deleteDraft($this->owner, null);
+        $this->deleteDraft($this->owner);
         $this->assertDatabaseCount('treasury_budgets', 0);
         $this->assertDatabaseCount('treasury_budget_lines', 0);
         $this->assertSame(
@@ -209,7 +253,7 @@ final class BudgetServiceTest extends ModuleTestCase
         app(ActivityServiceInterface::class)->archive($activity->id, null);
         $this->assertRefused(BudgetRefusal::ActivityArchived, fn () => $this->fixBudget($activity));
         $this->assertRefused(BudgetRefusal::ActivityArchived, fn () => $this->saveDraft($owner, ['Donaciones' => 1]));
-        $this->service()->deleteDraft($owner, null);
+        $this->deleteDraft($owner);
         $this->assertRefused(BudgetRefusal::ActivityArchived, fn () => $this->service()->startDraft($owner, BudgetSource::Blank, null));
         $this->assertSame(['created', 'updated', 'fixed', 'created', 'deleted'], array_column($this->history(ChangeSubject::Budget, $activity->id), 0));
     }
@@ -230,7 +274,7 @@ final class BudgetServiceTest extends ModuleTestCase
         $this->assertThrows(fn () => app(ActivityServiceInterface::class)->delete($activity->id, null), static fn (Throwable $e): bool => $e instanceof ActivityRefusedException && $e->reason === ActivityRefusal::HasBudget);
         $this->assertThrows(fn () => app(FiscalYearServiceInterface::class)->delete($this->year->id, null), static fn (Throwable $e): bool => $e instanceof FiscalYearRefusedException && $e->reason === FiscalYearRefusal::HasBudget);
 
-        $this->service()->deleteDraft($this->owner, null);
+        $this->deleteDraft($this->owner);
         $categories->delete($category->id);
         $this->assertDatabaseMissing('treasury_categories', ['id' => $category->id]);
     }

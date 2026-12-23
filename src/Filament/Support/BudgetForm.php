@@ -67,6 +67,19 @@ final class BudgetForm
         return $amounts;
     }
 
+    /**
+     * The categories with something written that the form does not send any more: somebody deleted
+     * them, or made them of another kind, and their field is gone with what it said
+     *
+     * @param  mixed  $written  the amounts as they are in the page
+     * @param  array<string, mixed>  $data  what the form sends
+     * @return list<string>
+     */
+    public static function lost(mixed $written, array $data): array
+    {
+        return array_map(strval(...), array_keys(array_diff_key(self::written($written), self::written($data[self::AMOUNTS] ?? null))));
+    }
+
     private static function section(CategoryType $type): Section
     {
         return Section::make(self::text('table.totals.'.$type->value))

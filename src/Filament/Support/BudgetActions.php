@@ -14,9 +14,11 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\View as ViewComponent;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
@@ -110,12 +112,14 @@ final class BudgetActions
                 ->native(false)
                 ->displayFormat('d/m/Y')
                 ->maxDate(static fn (): string => app(TimezoneServiceInterface::class)->today()->format('Y-m-d'))
+                ->live()
                 ->required(),
 
             TextInput::make('minutes')
                 ->label(self::text('fields.minutes'))
                 ->helperText(self::text('helpers.minutes'))
                 ->maxLength(Budget::MINUTES_MAX_LENGTH)
+                ->live(onBlur: true)
                 ->required()
                 // `required` lets Unicode spaces through
                 ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
@@ -123,6 +127,12 @@ final class BudgetActions
                         $fail(TreasuryTexts::text('validation.blank'));
                     }
                 }),
+
+            // In words, where a slip in the day is seen: it cannot be put right afterwards
+            Callout::make(self::text('approve.check'))
+                ->description(static fn (Get $get): ?string => self::assembly($get('assembly_on'), $get('minutes')))
+                ->warning()
+                ->visible(static fn (Get $get): bool => self::assembly($get('assembly_on'), $get('minutes')) !== null),
 
             Checkbox::make('confirmation')
                 ->label(self::text('approve.confirmation'))
@@ -155,7 +165,9 @@ final class BudgetActions
             ->hidden(static fn (TreasuryFiscalYearModel|TreasuryActivityModel $record, object $livewire): bool => ! self::draftOf($record) instanceof TreasuryBudgetModel && ! OpenDialog::isOf($livewire, self::DELETE, $record))
             ->modalHeading(self::text('delete.heading'))
             ->modalDescription(self::text('delete.description'))
+            ->fillForm(static fn (TreasuryFiscalYearModel|TreasuryActivityModel $record): array => self::readDraft($record))
             ->schema([
+                ...self::draftRead(),
                 Checkbox::make('confirmation')
                     ->label(TreasuryTexts::text('common.delete_confirmation'))
                     ->accepted()
@@ -163,9 +175,9 @@ final class BudgetActions
             ])
             ->modalSubmitActionLabel(self::text('delete.label'))
             ->successNotificationTitle(self::text('delete.done'))
-            ->action(static function (Action $action, TreasuryFiscalYearModel|TreasuryActivityModel $record): void {
-                self::attempt($action, static function () use ($record): void {
-                    self::service()->deleteDraft(self::owner($record), EntryActions::actor());
+            ->action(static function (Action $action, TreasuryFiscalYearModel|TreasuryActivityModel $record, array $data): void {
+                self::attempt($action, static function () use ($record, $data): void {
+                    self::service()->deleteDraft(self::owner($record), self::readIn($data), EntryActions::actor());
                 });
                 $record->unsetRelation('budgets');
                 $action->success();
@@ -188,8 +200,9 @@ final class BudgetActions
             ->modalContent(static function (TreasuryFiscalYearModel|TreasuryActivityModel $record): View {
                 /** @var view-string $view */
                 $view = 'treasury::filament.budget-versions';
+                $versions = $record->budgets->reject(static fn (TreasuryBudgetModel $budget): bool => $budget->isDraft())->loadMissing(['lines.category', 'decider']);
 
-                return view($view, ['versions' => array_values($record->budgets->reject(static fn (TreasuryBudgetModel $budget): bool => $budget->isDraft())->map(static fn (TreasuryBudgetModel $budget): array => [
+                return view($view, ['versions' => array_values($versions->map(static fn (TreasuryBudgetModel $budget): array => [
                     'title' => self::title($budget),
                     'by' => self::decidedBy($budget),
                     'table' => BudgetTables::version($budget),
@@ -258,9 +271,6 @@ final class BudgetActions
      */
     private static function deciding(string $name, string $text, array $fields, Closure $decide): Action
     {
-        /** @var view-string $table */
-        $table = 'treasury::filament.budget-table';
-
         return Action::make($name)
             ->label(self::text($text.'.label'))
             ->icon('heroicon-o-check-badge')
@@ -270,36 +280,63 @@ final class BudgetActions
             ->modalHeading(self::text($text.'.heading'))
             ->modalDescription(self::text($text.'.description'))
             ->fillForm(static function (Action $action, TreasuryFiscalYearModel|TreasuryActivityModel $record): array {
-                $draft = app(BudgetRepositoryInterface::class)->draftOf(self::owner($record));
+                $read = self::readDraft($record);
 
                 // Told instead of opening the dialog
-                if ($draft instanceof Budget && $draft->lines === []) {
+                if (self::draftOf($record)?->lines->isEmpty() === true) {
                     EntryActions::tell(self::refusal(BudgetRefusal::IsEmpty));
                     $action->halt();
                 }
 
-                return ['read' => $draft instanceof Budget ? self::service()->fingerprint($draft) : ''];
+                return $read;
             })
             ->schema([
-                // The one shown when it was opened: the service refuses to decide another one
-                Hidden::make('read'),
-                ViewComponent::make($table)
-                    ->viewData(static function (TreasuryFiscalYearModel|TreasuryActivityModel $record): array {
-                        $draft = self::draftOf($record);
-
-                        return ['table' => $draft instanceof TreasuryBudgetModel ? BudgetTables::version($draft) : ['columns' => [], 'rows' => []]];
-                    }),
+                ...self::draftRead(),
                 ...$fields,
             ])
             ->modalSubmitActionLabel(self::text($text.'.label'))
             ->successNotificationTitle(self::text($text.'.done'))
             ->action(static function (Action $action, TreasuryFiscalYearModel|TreasuryActivityModel $record, array $data) use ($decide): void {
                 self::attempt($action, static function () use ($record, $data, $decide): void {
-                    $decide($record->id, is_string($data['read'] ?? null) ? $data['read'] : '', $data);
+                    $decide($record->id, self::readIn($data), $data);
                 });
                 $record->unsetRelation('budgets');
                 $action->success();
             });
+    }
+
+    /**
+     * What a dialog about the draft is filled with. Its lines are read again afterwards, never before:
+     * when somebody writes in between, what is shown is newer than what was read and it is refused,
+     * rather than decided as it was not shown.
+     *
+     * @return array{read: string}
+     */
+    private static function readDraft(TreasuryFiscalYearModel|TreasuryActivityModel $record): array
+    {
+        $draft = app(BudgetRepositoryInterface::class)->draftOf(self::owner($record));
+        $read = $draft instanceof Budget ? self::service()->fingerprint($draft) : '';
+        $record->unsetRelation('budgets');
+
+        return ['read' => $read];
+    }
+
+    /**
+     * The draft whole, and which one it was when the dialog was opened: the service refuses another
+     *
+     * @return list<Component>
+     */
+    private static function draftRead(): array
+    {
+        return [Hidden::make('read'), BudgetSections::draftTable()];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function readIn(array $data): string
+    {
+        return is_string($data['read'] ?? null) ? $data['read'] : '';
     }
 
     /**
@@ -325,6 +362,25 @@ final class BudgetActions
             EntryActions::tell(TreasuryTexts::text('validation.not_saved'));
             $action->halt();
         }
+    }
+
+    /**
+     * «Asamblea del 14 de marzo de 2027, Acta 1/2027»; null until both are written
+     */
+    private static function assembly(mixed $day, mixed $minutes): ?string
+    {
+        try {
+            $day = VoucherFields::day(is_string($day) && $day !== '' ? $day : null);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        $minutes = is_string($minutes) ? CatalogueName::normalise($minutes) : '';
+
+        return ! $day instanceof \DateTimeImmutable || $minutes === '' ? null : self::text('approve.assembly', [
+            'day' => Carbon::instance($day)->locale(app()->getLocale())->isoFormat('LL'),
+            'minutes' => $minutes,
+        ]);
     }
 
     /**

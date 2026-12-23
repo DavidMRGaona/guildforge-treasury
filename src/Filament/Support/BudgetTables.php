@@ -61,19 +61,21 @@ final class BudgetTables
     /**
      * What was expected against what there has been. With no budget there is nothing to compare.
      *
-     * @param  list<ActivityYearDTO>  $years  told apart when there are two or three
+     * @param  list<ActivityYearDTO>  $years  told apart when there is more than one
      * @return Table
      */
     public static function settlement(SettlementDTO $settlement, array $years = []): array
     {
-        // With more they do not fit, and the table of the years tells them anyway
-        $years = in_array(count($years), [2, 3], true) ? $years : [];
+        // One says the same as the total. More than three have no room for a column each, so they are
+        // told under the name at every width
+        $told = count($years) > 1 ? $years : [];
+        $years = count($told) > 3 ? [] : $told;
         $isCompared = $settlement->budget instanceof Budget;
         $rows = [];
 
         foreach (self::TYPES as $type) {
             foreach ($settlement->of($type) as $line) {
-                $rows[] = self::settlementRow($line, $isCompared, $years);
+                $rows[] = self::settlementRow($line, $isCompared, $years, $told);
             }
 
             $rows[] = self::totalRow(
@@ -152,10 +154,11 @@ final class BudgetTables
     }
 
     /**
-     * @param  list<ActivityYearDTO>  $years
+     * @param  list<ActivityYearDTO>  $years  those with a column
+     * @param  list<ActivityYearDTO>  $told  those told under the name where they have none
      * @return Row
      */
-    private static function settlementRow(SettlementLineDTO $line, bool $isCompared, array $years): array
+    private static function settlementRow(SettlementLineDTO $line, bool $isCompared, array $years, array $told): array
     {
         $notes = [];
 
@@ -168,10 +171,23 @@ final class BudgetTables
         }
 
         $executed = $line->executed();
+        $below = [];
+
+        if ($executed !== null) {
+            $below[] = self::cell(self::text('table.executed_note', ['percent' => (string) $executed]), 'below-xl');
+        }
+
+        if ($told !== []) {
+            $below[] = self::cell(implode(' · ', array_map(static fn (ActivityYearDTO $year): string => self::text('table.year_note', [
+                'year' => $year->label,
+                'amount' => TreasuryTexts::money($year->byCategory[$line->categoryId] ?? Money::zero()),
+            ]), $told)), $years === [] ? '' : 'below-xl');
+        }
 
         return self::compared(
             $line->name,
             $notes,
+            $below,
             $line->planned,
             $line->actual,
             $isCompared ? $line->difference() : null,
@@ -188,19 +204,20 @@ final class BudgetTables
      */
     private static function totalRow(string $name, ?Money $planned, Money $actual, array $years): array
     {
-        return self::compared($name, [], $planned, $actual, $planned instanceof Money ? $actual->minus($planned) : null, '', '', $years, isTotal: true);
+        return self::compared($name, [], [], $planned, $actual, $planned instanceof Money ? $actual->minus($planned) : null, '', '', $years, isTotal: true);
     }
 
     /**
      * On phones, where only what there has been has room, the rest goes under the name
      *
      * @param  list<Cell>  $notes
+     * @param  list<Cell>  $below  what goes after what was expected
      * @param  Money|null  $difference  none when there is nothing to compare with
      * @param  string  $above  how a difference above zero is coloured
      * @param  list<Money|null>  $years
      * @return Row
      */
-    private static function compared(string $name, array $notes, ?Money $planned, Money $actual, ?Money $difference, string $above, string $executed, array $years, bool $isTotal = false): array
+    private static function compared(string $name, array $notes, array $below, ?Money $planned, Money $actual, ?Money $difference, string $above, string $executed, array $years, bool $isTotal = false): array
     {
         $expected = $planned instanceof Money ? TreasuryTexts::money($planned) : '—';
         $cells = array_map(static fn (?Money $money): array => self::cell($money instanceof Money ? TreasuryTexts::money($money) : '—'), $years);
@@ -216,7 +233,7 @@ final class BudgetTables
             $cells[] = self::cell(TreasuryTexts::money($actual));
         }
 
-        return self::row($name, $notes, $cells, $isTotal);
+        return self::row($name, [...$notes, ...$below], $cells, $isTotal);
     }
 
     /**

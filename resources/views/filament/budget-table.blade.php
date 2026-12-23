@@ -17,6 +17,7 @@
         @media (max-width: 639.98px) { .treasury-budget .from-sm { display: none; } }
         @media (max-width: 1279.98px) { .treasury-budget .from-xl { display: none; } }
         @media (min-width: 640px) { .treasury-budget .below-sm { display: none; } }
+        @media (min-width: 1280px) { .treasury-budget .below-xl { display: none; } }
     </style>
     <table>
         <thead>

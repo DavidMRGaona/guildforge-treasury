@@ -180,6 +180,14 @@ trait CreatesTreasury
         return app(BudgetServiceInterface::class)->saveDraft($owner, $amounts, $this->readDraft($owner), $actorId);
     }
 
+    /**
+     * Deletes a draft having read it as it is now
+     */
+    protected function deleteDraft(BudgetOwner $owner, ?string $actorId = null): void
+    {
+        app(BudgetServiceInterface::class)->deleteDraft($owner, $this->readDraft($owner), $actorId);
+    }
+
     protected function readDraft(BudgetOwner $owner): string
     {
         $draft = app(BudgetRepositoryInterface::class)->draftOf($owner);
