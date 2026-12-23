@@ -16,7 +16,13 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Actividades**, en *Asociación → Tesorería → Actividades*: unas jornadas, un torneo… Los ingresos y gastos del libro se asignan a una de forma optativa, y así se sabe cuánto cuesta cada una, en todos los ejercicios.
   - Se puede enlazar a un evento, un torneo o una mesa de la web. Solo se guarda cuál es: el título se lee al mostrarlo, para quien puede verlo.
   - Puede tener su propio presupuesto, para toda la actividad aunque dure más de un ejercicio. Lo fija quien gestiona la tesorería, sin pasar por la asamblea, y se compara con todo lo que ha habido.
-  - Una actividad con entradas o presupuesto no se borra: se archiva. Archivada, no cambia ni se ofrece en entradas nuevas hasta que se recupera.
+  - Una actividad con entradas, presupuesto o subvenciones no se borra: se archiva, cuando todas sus subvenciones estén cerradas o denegadas. Archivada, no cambia ni se ofrece en entradas nuevas hasta que se recupera.
+- **Subvenciones**, en *Asociación → Tesorería → Subvenciones*: las que se piden y se conceden, con su organismo, su convocatoria, la actividad que pagan, los importes, los plazos, la memoria de actuación y el estado (solicitada, concedida, justificada, cerrada o denegada).
+  - Una entrada del libro se imputa a una o varias subvenciones, entera o en parte y sin pasar de su importe. Los cobros, desde la partida de subvenciones. Los gastos, como gasto o como reintegro de lo que sobró. Desde la ficha se imputan de una vez los gastos de la actividad.
+  - La ficha dice lo cobrado, lo pendiente de cobro, lo aplicado, lo reintegrado y el remanente. El libro se filtra por subvención y encuentra los cobros sin imputar.
+  - Con la subvención justificada ya no cambian sus gastos. Cerrada o denegada, no cambia nada. El estado se puede volver atrás para corregir.
+  - Un contraasiento deshace también su parte de cada subvención: la propone en proporción y se puede cambiar.
+  - Con entradas de un ejercicio aprobado, su actividad ya no cambia. Los plazos, el importe concedido, la memoria, el estado y las notas sí.
 - **Presupuestos** de cada ejercicio, en *Asociación → Tesorería → Presupuestos*: lo previsto por partida, frente a lo que dice el libro.
   - Se prepara como borrador: en blanco, desde la versión vigente o copiando el aprobado del ejercicio anterior. Aprobarlo pide la fecha de la asamblea y el acta, y desde entonces no cambia, tampoco los nombres de sus partidas. Para modificarlo se aprueba otra versión, y las anteriores se conservan. Vale siempre la última versión aprobada, por su número. Su asamblea puede ser anterior a la de la vigente, para corregir una fecha mal puesta, y el diálogo lo avisa.
   - Sin ninguno aprobado se ve lo que ha habido, sin compararlo con ceros. Una partida con movimientos que no estaba prevista sale como "Sin presupuestar".
@@ -31,6 +37,6 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
-Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, abrir ejercicios, actividades, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
+Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
 
 En desarrollo: el trabajo se sigue en las issues de este repositorio.

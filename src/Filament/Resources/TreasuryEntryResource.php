@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
@@ -33,12 +34,15 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasury
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\EntryForm;
+use Modules\Treasury\Filament\Support\GrantActions;
+use Modules\Treasury\Filament\Support\GrantShareFields;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 
 /**
  * «Asociación → Tesorería»: the ledger, the module's main entry. Seen with any treasury permission,
@@ -145,6 +149,12 @@ final class TreasuryEntryResource extends BaseResource
                         ->visible(static fn (TreasuryEntryModel $record): bool => $record->activity !== null)
                         ->state(static fn (TreasuryEntryModel $record): ?string => $record->activity?->name)
                         ->url(static fn (TreasuryEntryModel $record): ?string => $record->activity_id === null ? null : TreasuryActivityResource::getUrl('view', ['record' => $record->activity_id])),
+                    TextEntry::make('grants')
+                        ->label(TreasuryTexts::text('grants.shares.title'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->grantShares->isNotEmpty())
+                        ->state(GrantShareFields::told(...))
+                        ->listWithLineBreaks()
+                        ->columnSpanFull(),
                     TextEntry::make('counterparty')
                         ->label(self::text('fields.counterparty'))
                         ->placeholder('—'),
@@ -256,17 +266,30 @@ final class TreasuryEntryResource extends BaseResource
                     ->options(self::activities(...))
                     ->searchable(),
 
+                SelectFilter::make('grant')
+                    ->excludeWhenResolvingRecord()
+                    ->label(self::text('filters.grant'))
+                    ->options(static fn (): array => TreasuryGrantModel::query()->orderBy('granter')->orderBy('reference')->get()->mapWithKeys(static fn (TreasuryGrantModel $grant): array => [$grant->id => $grant->label()])->all())
+                    ->searchable()
+                    ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
+                        ? $query->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $data['value']))
+                        : $query),
                 SelectFilter::make('notice')
                     ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.notice'))
                     ->options([
                         'unclassified' => self::text('filters.notices.unclassified'),
                         'big_prize' => self::text('filters.notices.big_prize'),
+                        'grant_unshared' => self::text('filters.notices.grant_unshared'),
                     ])
                     ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         'unclassified' => self::unclassified($query),
                         'big_prize' => $query->where('amount_cents', '>', EntryForm::PRIZE_NOTICE_CENTS)
                             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('is_prize', true)),
+                        // Of an open year or not: in an approved one it only says what was left
+                        'grant_unshared' => GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
+                            ->whereNull('reverses_entry_id')
+                            ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value))),
                         default => $query,
                     }),
             ])
@@ -292,6 +315,14 @@ final class TreasuryEntryResource extends BaseResource
     public static function urlOfActivity(string $activityId): string
     {
         return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'activity_id' => ['value' => $activityId]]]);
+    }
+
+    /**
+     * The ledger with what is shared to a grant, whatever the year
+     */
+    public static function urlOfGrant(string $grantId): string
+    {
+        return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'grant' => ['value' => $grantId]]]);
     }
 
     public static function getPages(): array

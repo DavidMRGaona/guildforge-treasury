@@ -8,14 +8,17 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\Shortfalls;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 
 final class ListTreasuryEntries extends ListRecords
 {
@@ -54,10 +57,38 @@ final class ListTreasuryEntries extends ListRecords
         $income = Money::fromCents((int) ($sums[EntryKind::Income->value] ?? 0));
         $expenses = Money::fromCents(-(int) ($sums[EntryKind::Expense->value] ?? 0));
 
-        return TreasuryTexts::text('entries.totals', [
+        return trim(TreasuryTexts::text('entries.totals', [
             'income' => TreasuryTexts::money($income),
             'expenses' => TreasuryTexts::money($expenses),
             'difference' => TreasuryTexts::money($income->minus($expenses)),
+        ]).' '.$this->sharedToTheGrant());
+    }
+
+    /**
+     * Filtered by a grant, what of those entries is of it: an entry may be only in part
+     */
+    private function sharedToTheGrant(): string
+    {
+        $grantId = $this->getTableFilterState('grant')['value'] ?? null;
+        $entries = $this->getFilteredTableQuery();
+
+        if (! is_string($grantId) || $grantId === '' || ! $entries instanceof Builder) {
+            return '';
+        }
+
+        $cents = TreasuryGrantShareModel::query()
+            ->where('grant_id', $grantId)
+            ->whereIn('entry_id', $entries->clone()->reorder()->select('treasury_entries.id'))
+            ->groupBy('kind')
+            ->selectRaw('kind, sum(counted_cents) as cents')
+            ->toBase()
+            ->pluck('cents', 'kind');
+        $of = static fn (GrantShareKind $kind): string => TreasuryTexts::money(Money::fromCents((int) ($cents[$kind->value] ?? 0)));
+
+        return TreasuryTexts::text('entries.grant_totals', [
+            'received' => $of(GrantShareKind::Received),
+            'spent' => $of(GrantShareKind::Spent),
+            'repaid' => $of(GrantShareKind::Repaid),
         ]);
     }
 

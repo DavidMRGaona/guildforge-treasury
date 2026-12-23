@@ -21,7 +21,9 @@ use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -63,6 +65,7 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
+                            $set(GrantShareFields::NAME, []);
                         })
                         ->required()
                         ->columnSpanFull(),
@@ -163,6 +166,8 @@ final class EntryForm
                         ->columnSpanFull(),
                 ]),
 
+            GrantShareFields::section(),
+
             Section::make(TreasuryTexts::text('vouchers.title'))
                 ->description(TreasuryTexts::text('vouchers.description'))
                 ->visibleOn('create')
@@ -171,7 +176,7 @@ final class EntryForm
     }
 
     /**
-     * @return array<string, string|null>
+     * @return array<string, mixed>
      */
     public static function fill(Entry $entry): array
     {
@@ -187,6 +192,7 @@ final class EntryForm
             'concept' => $entry->concept,
             'counterparty' => $entry->counterparty,
             'notes' => $entry->notes,
+            GrantShareFields::NAME => GrantShareFields::fill($entry->grants),
         ];
     }
 
@@ -202,8 +208,10 @@ final class EntryForm
     {
         $value = static fn (string $key): ?string => is_string($data[$key] ?? null) && $data[$key] !== '' ? $data[$key] : null;
 
+        $kind = EntryKind::tryFrom($value('kind') ?? $edited->kind ?? '') ?? throw new InvalidArgumentException('Unknown kind');
+
         return new EntryDataDTO(
-            kind: EntryKind::tryFrom($value('kind') ?? $edited->kind ?? '') ?? throw new InvalidArgumentException('Unknown kind'),
+            kind: $kind,
             occurredOn: VoucherFields::day($value('occurred_on')) ?? throw new InvalidArgumentException('An entry has a day'),
             accountId: $value('account_id') ?? $edited->account_id ?? throw new InvalidArgumentException('An entry has an account'),
             amount: MoneyInput::read($data['amount'] ?? null) ?? throw new InvalidArgumentException('Not an amount'),
@@ -214,6 +222,7 @@ final class EntryForm
             counterparty: $value('counterparty'),
             notes: $value('notes'),
             activityId: $value('activity_id'),
+            grants: GrantShareKind::of($kind) === [] ? new GrantShareList : GrantShareFields::read($data, $kind),
         );
     }
 
@@ -276,7 +285,7 @@ final class EntryForm
      *
      * @return array<string, string>
      */
-    private static function activities(?string $current): array
+    public static function activities(?string $current): array
     {
         /** @var array<string, string> $activities */
         $activities = TreasuryActivityModel::query()

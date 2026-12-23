@@ -19,6 +19,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -38,6 +39,7 @@ use Modules\Treasury\Filament\Support\LinkedRecords;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 
 /**
  * «Asociación → Tesorería → Actividades»: what the association organizes and what each one costs.
@@ -117,6 +119,13 @@ final class TreasuryActivityResource extends BaseResource
                         ->state(static fn (TreasuryActivityModel $record): ?string => self::link($record) instanceof RecordLink ? LinkedRecords::describe(self::link($record)) : null)
                         ->url(static fn (TreasuryActivityModel $record): ?string => LinkedRecords::find($record->link_type, $record->link_id)?->panelUrl)
                         ->placeholder('—'),
+                    TextEntry::make('grants')
+                        ->label(TreasuryTexts::text('grants.navigation'))
+                        ->visible(static fn (TreasuryActivityModel $record): bool => $record->grants->isNotEmpty())
+                        ->state(static fn (TreasuryActivityModel $record): HtmlString => new HtmlString($record->grants
+                            ->map(static fn (TreasuryGrantModel $grant): string => '<a class="fi-link underline" href="'.e(TreasuryGrantResource::getUrl('view', ['record' => $grant])).'">'.e($grant->label()).'</a>')
+                            ->implode('<br>')))
+                        ->columnSpanFull(),
                     TextEntry::make('description')
                         ->label(self::text('fields.description'))
                         ->visible(static fn (TreasuryActivityModel $record): bool => $record->description !== null)
@@ -178,7 +187,7 @@ final class TreasuryActivityResource extends BaseResource
                     ->color(static fn (TreasuryActivityModel $record): string => TreasuryTexts::moneyColour(self::result($record)))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with('budgets')->withExists(['entries', 'budgets'])->withSum([
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with('budgets')->withExists(TreasuryActivityModel::USES)->withSum([
                 'entries as income_cents' => static fn (Builder $entries): Builder => $entries->where('kind', EntryKind::Income->value),
                 'entries as expense_cents' => static fn (Builder $entries): Builder => $entries->where('kind', EntryKind::Expense->value),
             ], 'effect_cents'))
