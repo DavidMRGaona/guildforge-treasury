@@ -378,7 +378,7 @@ final class BudgetActions
         $minutes = is_string($minutes) ? CatalogueName::normalise($minutes) : '';
 
         return ! $day instanceof \DateTimeImmutable || $minutes === '' ? null : self::text('approve.assembly', [
-            'day' => Carbon::instance($day)->locale(app()->getLocale())->isoFormat('LL'),
+            'day' => Carbon::instance($day)->isoFormat('LL'),
             'minutes' => $minutes,
         ]);
     }
