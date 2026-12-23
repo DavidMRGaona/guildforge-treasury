@@ -44,4 +44,15 @@ final class BudgetTablesTest extends ModuleTestCase
         $told = array_filter($notes, static fn (string $text): bool => str_contains($text, '2025: '), ARRAY_FILTER_USE_KEY);
         $this->assertSame($note === null ? [] : [$note], array_values($told));
     }
+
+    public function test_a_year_with_nothing_of_the_category_is_left_out_of_its_note(): void
+    {
+        $line = new SettlementLineDTO('rent', CategoryType::Expense, ModelLine::OtherCosts, 'Alquiler', null, Money::fromCents(1_000), Money::fromCents(500));
+        $year = static fn (string $label, array $of): ActivityYearDTO => new ActivityYearDTO($label, $label, Money::zero(), Money::zero(), $of);
+        $table = BudgetTables::settlement(new SettlementDTO(new Budget('one', BudgetOwner::activity('conference'), 1), [$line]), [$year('2025', ['rent' => Money::fromCents(500)]), $year('2026', [])]);
+        $told = implode(' ', array_column($table['rows'][1]['notes'], 'text'));
+
+        $this->assertStringContainsString('2025: ', $told);
+        $this->assertStringNotContainsString('2026: ', $told);
+    }
 }

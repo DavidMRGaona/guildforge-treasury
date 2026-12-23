@@ -177,11 +177,12 @@ final class BudgetTables
             $below[] = self::cell(self::text('table.executed_note', ['percent' => (string) $executed]), 'below-xl');
         }
 
-        if ($told !== []) {
-            $below[] = self::cell(implode(' · ', array_map(static fn (ActivityYearDTO $year): string => self::text('table.year_note', [
-                'year' => $year->label,
-                'amount' => TreasuryTexts::money($year->byCategory[$line->categoryId] ?? Money::zero()),
-            ]), $told)), $years === [] ? '' : 'below-xl');
+        // Those with nothing of the category are left out
+        $byYear = array_map(static fn (ActivityYearDTO $year): string => self::text('table.year_note', ['year' => $year->label, 'amount' => TreasuryTexts::money($year->byCategory[$line->categoryId])]),
+            array_values(array_filter($told, static fn (ActivityYearDTO $year): bool => isset($year->byCategory[$line->categoryId]))));
+
+        if ($byYear !== []) {
+            $below[] = self::cell(implode(' · ', $byYear), $years === [] ? '' : 'below-xl');
         }
 
         return self::compared(
