@@ -6,12 +6,17 @@ namespace Modules\Treasury\Tests\Integration;
 
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\BalanceCheck;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
@@ -51,7 +56,7 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
 
         foreach ([$this->bank, $this->cash] as $account) {
             $balances = app(TreasuryBalancesInterface::class);
-            $on = $balances->onDays($account->id, $days);
+            $on = $balances->onDays([$this->bank->id => $days, $this->cash->id => $days])[$account->id];
 
             $this->assertCount(4, $on);
             foreach ($days as $day) {
@@ -59,7 +64,7 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
             }
         }
 
-        $this->assertSame([], app(TreasuryBalancesInterface::class)->onDays($this->bank->id, []));
+        $this->assertSame([], app(TreasuryBalancesInterface::class)->onDays([]));
     }
 
     public function test_one_that_was_off_squares_once_the_missing_entry_is_there(): void
@@ -106,6 +111,7 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
         $this->aCheck($this->cash, 500);
 
         $this->assertArrayNotHasKey($this->bank->id, $this->standings()->summaries());
+        $this->assertNull($this->standings()->summaryOf($this->bank->id));
         $this->assertSame([], $this->standings()->ofAccount($this->bank->id));
     }
 
@@ -134,6 +140,79 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
         $this->assertSame(['Banco', 'Banco antiguo'], $this->unchecked($day));
     }
 
+    public function test_the_last_one_made_of_the_day_is_the_one_that_has_to_square(): void
+    {
+        $this->aCheck($this->cash, 500, '2026-05-31');
+        $this->aCheck($this->bank, 10_000, '2026-05-31');
+        $this->assertSame([], $this->unchecked('2026-05-31'));
+
+        $this->aCheck($this->bank, 9_000, '2026-05-31');
+        $this->assertSame(['Banco'], $this->unchecked('2026-05-31'));
+
+        $this->aCheck($this->bank, 10_000, '2026-05-31');
+        $this->assertSame([], $this->unchecked('2026-05-31'));
+    }
+
+    public function test_an_account_there_was_not_that_day_yet_is_not_missed(): void
+    {
+        config()->set('app.display_timezone', 'Europe/Madrid');
+        // Already the 1st of June in Madrid
+        $this->travelTo(new DateTimeImmutable('2026-05-31 22:30:00 UTC'));
+        $new = $this->anAccount('Nueva');
+        $this->assertSame(['Banco', 'Caja', 'Nueva'], $this->unchecked('2026-06-01'));
+        $this->assertSame(['Banco', 'Caja'], $this->unchecked('2026-05-31'));
+
+        // What is entered of the days before makes it one of them, whatever it adds up to
+        $this->anEntry(EntryKind::Transfer, 100, '2026-05-31', $this->bank->id, $new->id);
+        $this->anEntry(EntryKind::Transfer, 100, '2026-05-31', $new->id, $this->bank->id);
+        $this->assertSame(['Banco', 'Caja', 'Nueva'], $this->unchecked('2026-05-31'));
+        $this->assertSame(['Banco', 'Caja'], $this->unchecked('2026-05-30'));
+
+        // And so does opening with money in it
+        $opened = $this->anAccount('Abierta');
+        $this->correct($this->opening([$this->bank->id => 10_000, $this->cash->id => 500, $new->id => 0, $opened->id => 1]));
+        $this->assertSame(['Banco', 'Caja', 'Abierta'], $this->unchecked('2026-05-30'));
+    }
+
+    public function test_it_tells_the_truth_whatever_changes_in_the_ledger(): void
+    {
+        $entry = $this->anEntry(cents: 1_000, on: '2026-02-20');
+        $check = $this->aCheck($this->bank, 9_000, '2026-03-01');
+        $difference = fn (): int => $this->standing($this->bank, $check->id)[0];
+        $this->assertSame(0, $difference());
+
+        // Another amount
+        $this->editEntry($entry->id, $this->entryData(cents: 1_500, on: '2026-02-20'));
+        $this->assertSame(500, $difference());
+
+        // Another day, after the one checked and back
+        $this->editEntry($entry->id, $this->entryData(cents: 1_500, on: '2026-03-02'));
+        $this->assertSame(-1_000, $difference());
+        $this->editEntry($entry->id, $this->entryData(cents: 1_000, on: '2026-03-01'));
+        $this->assertSame(0, $difference());
+
+        // The opening corrected
+        $this->correct($this->opening([$this->bank->id => 10_200, $this->cash->id => 500]));
+        $this->assertSame(-200, $difference());
+    }
+
+    public function test_it_tells_the_truth_after_a_reversal(): void
+    {
+        app(FiscalYearServiceInterface::class)->delete(app(FiscalYearRepositoryInterface::class)->first()->id ?? '', null);
+        $year = $this->firstYear('2025-01-01', $this->opening([$this->bank->id => 10_000, $this->cash->id => 500]));
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $entry = $this->anEntry(cents: 1_000, on: '2025-02-01');
+        $approved = $this->aCheck($this->bank, 9_000, '2025-12-31');
+        $before = $this->aCheck($this->bank, 9_000, '2026-01-31');
+        $after = $this->aCheck($this->bank, 9_400, '2026-03-01');
+        $this->approved($year);
+
+        $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-01'), Money::fromCents(400), 'Contraasiento', 'De más'));
+
+        $this->assertSame([0, 0, 0], array_map(fn (BalanceCheck $check): int => $this->standing($this->bank, $check->id)[0], [$approved, $before, $after]));
+        $this->assertSame(['2026-03-01', null, null], $this->summary($this->bank));
+    }
+
     /**
      * @return array{int, bool} the difference now, and whether it counts
      */
@@ -150,6 +229,7 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
     private function summary(Account $account): array
     {
         $summary = $this->standings()->summaries()[$account->id];
+        $this->assertEquals($summary, $this->standings()->summaryOf($account->id));
 
         return [$summary->squaredOn?->format('Y-m-d'), $summary->offOn?->format('Y-m-d'), $summary->offBy?->cents];
     }

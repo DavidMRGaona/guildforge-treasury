@@ -17,8 +17,8 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo y el último día en que se comprobó sin diferencia.
 - **Comprobar saldo**, en cada cuenta: se escribe lo que hay de verdad al acabar un día (el efectivo contado o lo que da el banco) y se compara con el libro.
   - Se guarda quién la hizo, la nota y lo que decía el libro. No apunta nada: una diferencia se enseña y lleva a las entradas de esa cuenta.
-  - Cuenta la diferencia con el libro de ahora. Si después se apunta la entrada que faltaba, la comprobación cuadra; si cambia una anterior, deja de cuadrar. La de entonces se ve al lado cuando es otra.
-  - De varias del mismo día vale la última. No se editan. Se borran solo con el ejercicio abierto, y queda qué decían, quién las borró y cuándo.
+  - Cuenta la diferencia con el libro de ahora. Si después se apunta la entrada que faltaba, la comprobación cuadra. Si cambia una anterior, deja de cuadrar. La de entonces se ve al lado cuando es otra.
+  - De varias del mismo día vale la última. No se editan. Se borran solo con el ejercicio abierto, y queda qué decían, quién las hizo, quién las borró y cuándo.
 - **Partidas** (en qué se ingresa y se gasta), en *Catálogos*. Cada una va a una línea de la cuenta de resultados del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos (Resolución del ICAC de 26 de marzo de 2013). El módulo trae las habituales, y todas se pueden cambiar o borrar menos dos que usa por su cuenta: la de las cuotas y la de las subvenciones, que solo se renombran.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.

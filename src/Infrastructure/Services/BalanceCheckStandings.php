@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Infrastructure\Services;
 
+use App\Application\Services\TimezoneServiceInterface;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -15,6 +16,7 @@ use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
 
 final readonly class BalanceCheckStandings implements BalanceCheckStandingsInterface
@@ -23,63 +25,101 @@ final readonly class BalanceCheckStandings implements BalanceCheckStandingsInter
         private TreasuryBalancesInterface $balances,
         private AccountRepositoryInterface $accounts,
         private TreasurySettingsInterface $settings,
+        private TimezoneServiceInterface $timezones,
     ) {}
 
     public function ofAccount(string $accountId): array
     {
-        return $this->standings($accountId, $this->newestFirst()->where('account_id', $accountId)->get());
+        return $this->standings($this->newestFirst()->where('account_id', $accountId)->get());
     }
 
     public function summaries(): array
     {
+        $checks = $this->newestFirst()->get();
+        $standings = $this->standings($checks);
         $summaries = [];
 
-        foreach ($this->newestFirst()->get()->groupBy('account_id') as $accountId => $checks) {
-            $summaries[(string) $accountId] = $this->summary($checks, $this->standings((string) $accountId, $checks));
+        foreach ($checks->groupBy('account_id') as $accountId => $ofAccount) {
+            $summaries[(string) $accountId] = $this->summary($ofAccount, $standings);
         }
 
         return $summaries;
+    }
+
+    public function summaryOf(string $accountId): ?AccountChecksDTO
+    {
+        $checks = $this->newestFirst()->where('account_id', $accountId)->get();
+
+        return $checks->isEmpty() ? null : $this->summary($checks, $this->standings($checks));
     }
 
     public function uncheckedOn(DateTimeImmutable $day): array
     {
         $balances = $this->balances->accounts($day);
         $unclassified = $this->settings->current()->unclassifiedAccountId;
+        $later = $this->addedAfter($day);
         $last = [];
 
         foreach ($this->newestFirst()->whereDate('checked_on', $day->format('Y-m-d'))->get() as $check) {
             $last[$check->account_id] ??= $check->real_cents;
         }
 
-        return array_values(array_filter($this->accounts->all(), static function (Account $account) use ($balances, $unclassified, $last): bool {
+        return array_values(array_filter($this->accounts->all(), static function (Account $account) use ($balances, $unclassified, $later, $last): bool {
             $book = ($balances[$account->id] ?? Money::zero())->cents;
 
-            return $account->id !== $unclassified && ($account->isActive || $book !== 0) && ($last[$account->id] ?? null) !== $book;
+            return $account->id !== $unclassified && ! isset($later[$account->id]) && ($account->isActive || $book !== 0) && ($last[$account->id] ?? null) !== $book;
         }));
     }
 
     /**
-     * @param  Collection<int, TreasuryBalanceCheckModel>  $checks  of one account, newest first
+     * The accounts added after a day that nothing of the ledger puts there by then
+     *
+     * @return array<string, true> by id
+     */
+    private function addedAfter(DateTimeImmutable $day): array
+    {
+        $on = $day->format('Y-m-d');
+        // The end of that day where people are
+        $until = $this->timezones->displayDayRange($on)[1];
+        $untilThen = static fn (Builder $entries): Builder => $entries->whereDate('occurred_on', '<=', $on);
+
+        return array_fill_keys(TreasuryAccountModel::query()
+            ->where('created_at', '>=', $until)
+            ->whereDoesntHave('openingBalance', static fn (Builder $opening): Builder => $opening->where('amount_cents', '!=', 0))
+            ->whereDoesntHave('entries', $untilThen)
+            ->whereDoesntHave('entriesTo', $untilThen)
+            ->pluck('id')
+            ->all(), true);
+    }
+
+    /**
+     * @param  Collection<int, TreasuryBalanceCheckModel>  $checks  of any account, newest first
      * @return array<string, BalanceCheckStandingDTO>
      */
-    private function standings(string $accountId, Collection $checks): array
+    private function standings(Collection $checks): array
     {
-        $day = static fn (TreasuryBalanceCheckModel $check): DateTimeImmutable => new DateTimeImmutable($check->checked_on->format('Y-m-d'));
-        $books = $this->balances->onDays($accountId, array_values($checks->map($day)->all()));
+        $days = [];
+
+        foreach ($checks as $check) {
+            $days[$check->account_id][] = new DateTimeImmutable($check->checked_on->format('Y-m-d'));
+        }
+
+        $books = $this->balances->onDays($days);
         $standings = [];
         $seen = [];
 
         foreach ($checks as $check) {
             $on = $check->checked_on->format('Y-m-d');
-            $standings[$check->id] = new BalanceCheckStandingDTO($books[$on], Money::fromCents($check->real_cents)->minus($books[$on]), ! isset($seen[$on]));
-            $seen[$on] = true;
+            $book = $books[$check->account_id][$on];
+            $standings[$check->id] = new BalanceCheckStandingDTO($book, Money::fromCents($check->real_cents)->minus($book), ! isset($seen[$check->account_id][$on]));
+            $seen[$check->account_id][$on] = true;
         }
 
         return $standings;
     }
 
     /**
-     * @param  Collection<int, TreasuryBalanceCheckModel>  $checks  newest first
+     * @param  Collection<int, TreasuryBalanceCheckModel>  $checks  of one account, newest first
      * @param  array<string, BalanceCheckStandingDTO>  $standings
      */
     private function summary(Collection $checks, array $standings): AccountChecksDTO

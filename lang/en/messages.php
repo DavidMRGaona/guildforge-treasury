@@ -522,6 +522,8 @@ return [
             'real_balance' => 'Real balance',
             'book_balance' => 'In the ledger when checked',
             'check_note' => 'Note',
+            'checked_by' => 'Made by',
+            'checked_at' => 'Made on',
         ],
     ],
 

@@ -522,6 +522,8 @@ return [
             'real_balance' => 'Saldo real',
             'book_balance' => 'En el libro al comprobarlo',
             'check_note' => 'Nota',
+            'checked_by' => 'Hecha por',
+            'checked_at' => 'Hecha el',
         ],
     ],
 

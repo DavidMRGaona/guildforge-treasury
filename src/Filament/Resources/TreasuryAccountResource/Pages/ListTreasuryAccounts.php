@@ -12,7 +12,9 @@ use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\TellsWhenRowGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
@@ -28,11 +30,19 @@ final class ListTreasuryAccounts extends ListRecords
     /** @var array<string, AccountChecksDTO>|null worked out once per request */
     private ?array $checks = null;
 
+    /** Read once per request */
+    private ?TreasurySettings $settings = null;
+
     public function balanceOf(string $accountId): Money
     {
         $this->balances ??= app(TreasuryBalancesInterface::class)->accounts();
 
         return $this->balances[$accountId] ?? Money::zero();
+    }
+
+    public function settings(): TreasurySettings
+    {
+        return $this->settings ??= app(TreasurySettingsInterface::class)->current();
     }
 
     /**
@@ -71,7 +81,7 @@ final class ListTreasuryAccounts extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make(), ChangeHistory::deletedBalanceChecks()];
     }
 
     protected function rowGoneText(): string
@@ -84,7 +94,7 @@ final class ListTreasuryAccounts extends ListRecords
      */
     private function isUnclassified(string $accountId): bool
     {
-        return app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId === $accountId;
+        return $this->settings()->unclassifiedAccountId === $accountId;
     }
 
     private function checksOf(string $accountId): ?AccountChecksDTO

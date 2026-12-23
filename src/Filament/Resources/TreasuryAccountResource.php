@@ -14,6 +14,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -21,7 +22,9 @@ use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
@@ -163,6 +166,7 @@ final class TreasuryAccountResource extends BaseResource
                     ->dateTime('d/m/Y H:i')
                     ->visibleFrom('2xl'),
             ])
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists(TreasuryAccountModel::HOLDERS))
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
@@ -193,7 +197,8 @@ final class TreasuryAccountResource extends BaseResource
 
             return null;
         })
-            ->hidden(static fn (TreasuryAccountModel $record): bool => app(AccountServiceInterface::class)->deletionRefusal($record->id) instanceof AccountRefusal)
+            ->hidden(static fn (TreasuryAccountModel $record, Page $livewire): bool => $record->isHeld()
+                || ($livewire instanceof ListTreasuryAccounts ? $livewire->settings() : app(TreasurySettingsInterface::class)->current())->uses($record->id))
             ->modalDescription(self::text('delete_description'));
     }
 

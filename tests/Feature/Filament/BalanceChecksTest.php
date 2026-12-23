@@ -13,10 +13,12 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -39,6 +41,7 @@ use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ReadsNotices;
@@ -296,6 +299,63 @@ final class BalanceChecksTest extends ModuleTestCase
             ->assertMountedActionModalSee(['Comprobación borrada', 'Día: 01/03/2026', 'Saldo real: 46,50 €', 'En el libro al comprobarlo: 50,00 €', 'Falta un tique', 'Marta']);
         // Each account has its own
         Livewire::test(ManageBalanceChecks::class, ['record' => $this->bank->id])->assertActionHidden(ChangeHistory::DELETED_BALANCE_CHECKS);
+    }
+
+    public function test_what_was_deleted_tells_who_had_made_it_with_the_name_there_is_now(): void
+    {
+        $maker = UserModel::factory()->create(['name' => 'Ana Ejemplo', 'display_name' => 'Ana']);
+        $check = $this->aCheck($this->cash, 4_650, actorId: $maker->id);
+        app(BalanceCheckServiceInterface::class)->delete($check->id, $this->userWith(TreasuryPermissions::MANAGE)->id);
+        $deleted = fn (): Testable => Livewire::test(ManageBalanceChecks::class, ['record' => $this->cash->id])->mountAction(ChangeHistory::DELETED_BALANCE_CHECKS);
+
+        $deleted()->assertMountedActionModalSee(['Hecha por: Ana →', 'Hecha el: 15/06/2026 12:00 →']);
+        // Only the account is kept, never its name
+        $this->assertStringNotContainsString('Ana', (string) json_encode(TreasuryChangeModel::query()->where('subject_type', 'balance_check')->sole()->changes));
+
+        $maker->forceFill(['display_name' => 'Ana María'])->save();
+        $deleted()->assertMountedActionModalSee('Hecha por: Ana María →');
+        $maker->delete();
+        $deleted()->assertMountedActionModalSee('Hecha por: Ana María →');
+        $maker->forceDelete();
+        $deleted()->assertMountedActionModalSee('Hecha por: Sin autor registrado →');
+    }
+
+    public function test_the_trace_is_still_seen_once_the_account_is_deleted_too(): void
+    {
+        $new = $this->anAccount('Nueva');
+        Livewire::test(ListTreasuryAccounts::class)->assertActionHidden(ChangeHistory::DELETED_BALANCE_CHECKS);
+        app(BalanceCheckServiceInterface::class)->delete($this->aCheck($new, 777)->id, null);
+        app(AccountServiceInterface::class)->delete($new->id);
+
+        Livewire::test(ListTreasuryAccounts::class)
+            ->mountAction(ChangeHistory::DELETED_BALANCE_CHECKS)
+            ->assertMountedActionModalSee(['Cuenta: Nueva →', 'Saldo real: 7,77 €']);
+    }
+
+    public function test_more_accounts_ask_the_database_no_more(): void
+    {
+        $queries = static function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Livewire::test(ListTreasuryAccounts::class)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $this->anEntry(on: '2026-02-01', accountId: $this->bank->id);
+        $this->aCheck($this->bank, 1);
+        $this->aCheck($this->cash, 1);
+        $queries();
+        $few = $queries();
+
+        foreach (range(1, 5) as $number) {
+            $account = $this->anAccount('Cuenta '.$number);
+            $this->anEntry(on: '2026-02-01', accountId: $account->id);
+            $this->aCheck($account, $number, '2026-03-0'.$number);
+            $this->anAccount('Sin usar '.$number);
+        }
+
+        $this->assertSame($few, $queries());
     }
 
     public function test_one_of_a_closed_year_is_not_deleted_and_it_is_told_why(): void

@@ -168,6 +168,34 @@ final class BalanceCheckServiceTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_balance_checks', 0);
     }
 
+    public function test_it_keeps_the_ledger_still_while_it_is_made_and_deleted(): void
+    {
+        $lock = new class extends TreasuryWriteLock
+        {
+            /** @var list<string> */
+            public array $asked = [];
+
+            public function acquire(): void
+            {
+                $this->asked[] = 'for itself';
+                parent::acquire();
+            }
+
+            public function share(): void
+            {
+                $this->asked[] = 'shared';
+                parent::share();
+            }
+        };
+        $this->app->instance(TreasuryWriteLock::class, $lock);
+
+        $check = $this->aCheck($this->bank, 0);
+        $this->checks()->delete($check->id, null);
+
+        // Shared, an entry could be written between reading the ledger and keeping what it said
+        $this->assertSame(['for itself', 'for itself'], $lock->asked);
+    }
+
     public function test_an_account_that_is_not_there_is_not_found(): void
     {
         $this->expectException(AccountNotFoundException::class);
@@ -177,15 +205,20 @@ final class BalanceCheckServiceTest extends ModuleTestCase
 
     public function test_one_is_deleted_while_its_year_is_open_and_leaves_what_it_said(): void
     {
+        $maker = UserModel::factory()->create();
         $actor = UserModel::factory()->create();
-        $check = $this->aCheck($this->bank, 9_000, '2026-03-01', 'Mal contado');
+        $check = $this->aCheck($this->bank, 9_000, '2026-03-01', 'Mal contado', $maker->id);
+        $this->travelTo('2026-06-20 10:00:00');
 
         $this->checks()->delete($check->id, $actor->id);
 
         $this->assertDatabaseCount('treasury_balance_checks', 0);
         // Under the account it was of
         $this->assertSame(
-            [['deleted', $actor->id, ['checked_on: 2026-03-01 → -', 'real_balance: 9000 → -', 'book_balance: 10000 → -', 'check_note: Mal contado → -']]],
+            [['deleted', $actor->id, [
+                'account: Banco → -', 'checked_on: 2026-03-01 → -', 'real_balance: 9000 → -', 'book_balance: 10000 → -', 'check_note: Mal contado → -',
+                'checked_by: '.$maker->id.' → -', 'checked_at: 2026-06-15T10:00:00+00:00 → -',
+            ]]],
             $this->history(ChangeSubject::BalanceCheck, $this->bank->id),
         );
         $this->expectException(BalanceCheckNotFoundException::class);

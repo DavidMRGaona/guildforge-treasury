@@ -27,9 +27,15 @@ interface BalanceCheckStandingsInterface
     public function summaries(): array;
 
     /**
+     * As summaries(), of one account alone: null when it has never been checked
+     */
+    public function summaryOf(string $accountId): ?AccountChecksDTO;
+
+    /**
      * The accounts that no check of that very day squares with: the active ones, and those switched
-     * off that held something then. The one the settings keep for payments not classified yet is left
-     * out: there is nothing behind it to check.
+     * off that held something then. One added after that day, with neither an opening balance nor
+     * entries until then, was not there to be checked. The one the settings keep for payments not
+     * classified yet is left out too: there is nothing behind it.
      *
      * @return list<Account>
      */

@@ -59,7 +59,7 @@ final class ManageBalanceChecks extends ManageRelatedRecords
      */
     public function getSubheading(): string
     {
-        $summary = app(BalanceCheckStandingsInterface::class)->summaries()[$this->getRecord()->id] ?? null;
+        $summary = app(BalanceCheckStandingsInterface::class)->summaryOf($this->getRecord()->id);
 
         return match (true) {
             ! $summary instanceof AccountChecksDTO => $this->text('summary.never'),

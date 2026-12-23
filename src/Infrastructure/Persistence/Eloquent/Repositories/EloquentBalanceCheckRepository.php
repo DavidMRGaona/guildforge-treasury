@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Modules\Treasury\Domain\Entities\BalanceCheck;
 use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -25,6 +26,7 @@ final readonly class EloquentBalanceCheckRepository implements BalanceCheckRepos
             book: Money::fromCents($model->book_cents),
             note: $model->note,
             checkedBy: $model->checked_by,
+            checkedAt: $model->created_at === null ? null : DateTimeImmutable::createFromInterface($model->created_at)->setTimezone(new DateTimeZone('UTC')),
         ) : null;
     }
 

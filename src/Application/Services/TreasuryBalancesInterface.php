@@ -22,13 +22,13 @@ interface TreasuryBalancesInterface
     public function accounts(?DateTimeImmutable $at = null): array;
 
     /**
-     * What one account held at the end of each of those days: as accounts() for every one, asking
-     * the database the same however many they are
+     * What each account held at the end of the days asked of it: as accounts() for every one, asking
+     * the database the same however many accounts and days they are
      *
-     * @param  list<DateTimeImmutable>  $days  in any order, repeated or not
-     * @return array<string, Money> by day, as Y-m-d
+     * @param  array<string, list<DateTimeImmutable>>  $days  by account id, in any order, repeated or not
+     * @return array<string, array<string, Money>> by account id, and then by day, as Y-m-d
      */
-    public function onDays(string $accountId, array $days): array;
+    public function onDays(array $days): array;
 
     /**
      * What is left of each loan, deposit and money held for others, by category id

@@ -102,7 +102,7 @@ final readonly class BalanceCheckService implements BalanceCheckServiceInterface
             $check = $this->find($id);
             $this->refuse($this->deletionRefusalOf($check));
             $this->checks->delete($id);
-            $this->changes->add(ChangeSubject::BalanceCheck, $check->accountId, ChangeAction::Deleted, $check->toldOnDeletion(), $actorId);
+            $this->changes->add(ChangeSubject::BalanceCheck, $check->accountId, ChangeAction::Deleted, $check->toldOnDeletion($this->account($check->accountId)->name->value), $actorId);
         });
     }
 
