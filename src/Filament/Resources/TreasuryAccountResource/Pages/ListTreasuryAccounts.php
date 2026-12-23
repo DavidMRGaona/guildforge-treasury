@@ -15,12 +15,12 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
-use Modules\Treasury\Filament\Support\TellsWhenRowGone;
+use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryAccounts extends ListRecords
 {
-    use TellsWhenRowGone;
+    use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryAccountResource::class;
 
@@ -84,7 +84,7 @@ final class ListTreasuryAccounts extends ListRecords
         return [CreateAction::make(), ChangeHistory::deletedBalanceChecks()];
     }
 
-    protected function rowGoneText(): string
+    protected function goneText(): string
     {
         return 'accounts.gone';
     }

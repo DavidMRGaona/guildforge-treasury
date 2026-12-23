@@ -27,6 +27,9 @@ enum EntryRefusal: string
     /** The category does not exist, is switched off or is not for this kind of entry */
     case CategoryUnavailable = 'category_unavailable';
 
+    /** The activity does not exist or is archived */
+    case ActivityUnavailable = 'activity_unavailable';
+
     /** Only an entry of an approved year is reversed: any other is corrected or deleted */
     case NotApproved = 'not_approved';
 

@@ -197,6 +197,8 @@ final class TreasuryCategoryResource extends BaseResource
             ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists(['opening', 'entries']))
             ->filters([
                 SelectFilter::make('type')
+                    // The dialog of a row stays open when somebody changes its type meanwhile
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('fields.type'))
                     ->options(TreasuryTexts::options('categories.types', CategoryType::cases())),
             ])

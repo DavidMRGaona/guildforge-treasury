@@ -52,6 +52,7 @@ use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
 use Modules\Treasury\Tests\Support\ReadsNotices;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -662,6 +663,35 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         $page->call('callMountedAction')->assertNotified('La entrada ya no existe: alguien la ha borrado.');
     }
 
+    /**
+     * @param  array<string, mixed>  $meanwhile
+     */
+    #[TestWith(['fiscal_year_id', ['occurred_on' => '2025-02-01']])]
+    #[TestWith(['account', ['account_id' => 'cash']])]
+    #[TestWith(['category_id', ['category_id' => 'Seguros']])]
+    #[TestWith(['activity_id', ['activity_id' => null]])]
+    #[TestWith(['notice', ['account_id' => 'cash']])]
+    public function test_the_dialog_of_a_row_stays_when_a_change_takes_it_out_of_the_filter(string $filter, array $meanwhile): void
+    {
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), [], $this->bank->id));
+        $rent = $this->usual('Alquiler del local');
+        $activity = $this->anActivity();
+        $entry = $this->model($this->anEntry(on: '2026-02-01', accountId: $this->bank->id, categoryId: $rent, activityId: $activity->id));
+        $value = ['fiscal_year_id' => $entry->fiscal_year_id, 'account' => $this->bank->id, 'category_id' => $rent, 'activity_id' => $activity->id, 'notice' => 'unclassified'][$filter];
+        $page = Livewire::test(ListTreasuryEntries::class)->filterTable($filter, $value)->assertCanSeeTableRecords([$entry])->mountAction(TestAction::make(EntryActions::VOUCHERS)->table($entry));
+
+        $this->editEntry($entry->id, $this->entryData(
+            on: $meanwhile['occurred_on'] ?? '2026-02-01',
+            accountId: isset($meanwhile['account_id']) ? $this->cash->id : $this->bank->id,
+            categoryId: isset($meanwhile['category_id']) ? $this->usual('Seguros') : $rent,
+            activityId: array_key_exists('activity_id', $meanwhile) ? null : $activity->id,
+        ));
+
+        $page->fillForm(['vouchers' => [['url' => 'https://example.com/uno.pdf']]])->callMountedAction()->assertNotified('Justificantes guardados');
+        $page->assertCanNotSeeTableRecords([$entry]);
+        $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => $entry->id]);
+    }
+
     public function test_one_row_that_makes_no_sense_does_not_take_the_ledger_down(): void
     {
         $entry = $this->model($this->anEntry(on: '2025-02-01'));
@@ -684,9 +714,9 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
             return count(DB::getQueryLog());
         };
-        $first = $this->anEntry(on: '2025-02-01');
+        $first = $this->anEntry(on: '2025-02-01', activityId: $this->anActivity('Una')->id);
         foreach (range(1, 4) as $day) {
-            $this->anEntry(on: '2025-03-0'.$day);
+            $this->anEntry(on: '2025-03-0'.$day, activityId: $this->anActivity('Otra '.$day)->id);
         }
         $this->approved($this->year);
         $queries();

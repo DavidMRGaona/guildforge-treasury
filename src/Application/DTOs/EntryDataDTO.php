@@ -18,6 +18,7 @@ final readonly class EntryDataDTO
      * @param  string|null  $toAccountId  only for a transfer; left out otherwise
      * @param  string|null  $categoryId  left out for a transfer
      * @param  EquityMovement|null  $movement  only for one of equity; left out otherwise
+     * @param  string|null  $activityId  only for income and expenses; left out otherwise
      */
     public function __construct(
         public EntryKind $kind,
@@ -30,5 +31,6 @@ final readonly class EntryDataDTO
         public ?EquityMovement $movement = null,
         public ?string $counterparty = null,
         public ?string $notes = null,
+        public ?string $activityId = null,
     ) {}
 }

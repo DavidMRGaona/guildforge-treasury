@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\RecordLink;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
@@ -34,6 +35,10 @@ final class ChangeHistory
     public const string ENTRY = 'entryHistory';
 
     public const string DELETED_ENTRIES = 'deletedEntries';
+
+    public const string ACTIVITY = 'activityHistory';
+
+    public const string DELETED_ACTIVITIES = 'deletedActivities';
 
     public const string DELETED_BALANCE_CHECKS = 'deletedBalanceChecks';
 
@@ -62,9 +67,15 @@ final class ChangeHistory
      */
     public static function entry(): Action
     {
-        return self::action(self::ENTRY, self::text('entry'), static fn (Builder $query, ?Model $record): Builder => $query
-            ->where('subject_type', ChangeSubject::Entry->value)
-            ->where('subject_id', (string) $record?->getKey()));
+        return self::ofRecord(self::ENTRY, ChangeSubject::Entry);
+    }
+
+    /**
+     * «Historial» of an activity
+     */
+    public static function activity(): Action
+    {
+        return self::ofRecord(self::ACTIVITY, ChangeSubject::Activity);
     }
 
     /**
@@ -72,11 +83,33 @@ final class ChangeHistory
      */
     public static function deletedEntries(): Action
     {
-        return self::action(self::DELETED_ENTRIES, self::text('deleted_entries'), static fn (Builder $query): Builder => $query
-            ->where('subject_type', ChangeSubject::Entry->value)
+        return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry);
+    }
+
+    /**
+     * «Actividades borradas»: those added by mistake, since one that has been used is archived
+     */
+    public static function deletedActivities(): Action
+    {
+        return self::deleted(self::DELETED_ACTIVITIES, 'deleted_activities', ChangeSubject::Activity);
+    }
+
+    private static function ofRecord(string $name, ChangeSubject $subject): Action
+    {
+        return self::action($name, self::text('entry'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', $subject->value)
+            ->where('subject_id', (string) $record?->getKey()))
+            // There is always something to tell, so its row asks nothing
+            ->visible();
+    }
+
+    private static function deleted(string $name, string $label, ChangeSubject $subject): Action
+    {
+        return self::action($name, self::text($label), static fn (Builder $query): Builder => $query
+            ->where('subject_type', $subject->value)
             ->where('action', ChangeAction::Deleted->value)
             ->limit(self::DELETED_SHOWN))
-            ->modalDescription(self::text('deleted_entries_description', ['count' => (string) self::DELETED_SHOWN]));
+            ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
     }
 
     /**
@@ -89,7 +122,7 @@ final class ChangeHistory
             ->where('subject_type', ChangeSubject::BalanceCheck->value)
             ->when($record instanceof Model, static fn (Builder $query): Builder => $query->where('subject_id', (string) $record?->getKey()))
             ->limit(self::DELETED_SHOWN))
-            ->modalDescription(self::text('deleted_entries_description', ['count' => (string) self::DELETED_SHOWN]));
+            ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
     }
 
     /**
@@ -102,8 +135,7 @@ final class ChangeHistory
             ->icon('heroicon-o-clock')
             ->color('gray')
             ->authorize(static fn (): bool => Gate::allows('viewAny', TreasuryFiscalYearModel::class))
-            // An entry always has one, so its row asks nothing
-            ->visible(static fn (?Model $record): bool => $name === self::ENTRY || $which(TreasuryChangeModel::query(), $record)->exists())
+            ->visible(static fn (?Model $record): bool => $which(TreasuryChangeModel::query(), $record)->exists())
             ->slideOver()
             ->modalHeading($label)
             ->modalContent(static function (?Model $record) use ($which): View {
@@ -221,7 +253,8 @@ final class ChangeHistory
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
-            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
+            'link' => LinkedRecords::describe(RecordLink::fromText($value)),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
             self::PERSON => TreasuryTexts::person($people[$value] ?? null),
             'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,

@@ -21,7 +21,7 @@ use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
-use Modules\Treasury\Filament\Support\TellsWhenRowGone;
+use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
@@ -35,7 +35,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceC
 final class ManageBalanceChecks extends ManageRelatedRecords
 {
     use TellsWhenGone;
-    use TellsWhenRowGone;
+    use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryAccountResource::class;
 

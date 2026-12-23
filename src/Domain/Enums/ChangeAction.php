@@ -14,4 +14,8 @@ enum ChangeAction: string
 
     /** Only its vouchers, which change in any fiscal year */
     case VouchersUpdated = 'vouchers_updated';
+
+    case Archived = 'archived';
+
+    case Recovered = 'recovered';
 }
