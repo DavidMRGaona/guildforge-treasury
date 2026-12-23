@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Support;
 
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use BackedEnum;
 use DateTimeInterface;
@@ -71,9 +72,7 @@ final class TreasuryTexts
             return (string) $account->name;
         }
 
-        $publicName = $account->display_name;
-
-        return is_string($publicName) && $publicName !== '' ? $publicName : self::text('common.nameless');
+        return PublicName::isMissing($account->display_name) ? self::text('common.nameless') : (string) $account->display_name;
     }
 
     /**
