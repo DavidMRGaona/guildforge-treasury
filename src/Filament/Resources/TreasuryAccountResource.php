@@ -14,6 +14,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -21,7 +22,9 @@ use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
@@ -31,6 +34,8 @@ use Modules\Treasury\Domain\ValueObjects\Iban;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\CreateTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\EditTreasuryAccount;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ListTreasuryAccounts;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages\ManageBalanceChecks;
+use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ConfirmedDeletion;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -140,21 +145,33 @@ final class TreasuryAccountResource extends BaseResource
                     ->label(self::text('fields.iban'))
                     ->state(static fn (TreasuryAccountModel $record): ?string => $record->iban !== null && Iban::isValid($record->iban) ? Iban::fromString($record->iban)->masked() : null)
                     ->placeholder('—')
-                    ->visibleFrom('md'),
+                    ->visibleFrom('xl'),
 
                 IconColumn::make('is_active')
                     ->label(self::text('fields.is_active'))
                     ->boolean()
                     ->visibleFrom('sm'),
 
+                // The last day it squared with the ledger; below, the difference found since, if any
+                TextColumn::make('squared_on')
+                    ->label(self::text('fields.squared_on'))
+                    ->state(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): string => $livewire->squaredOn($record->id))
+                    ->color(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): ?string => $livewire->offSince($record->id) === null ? null : 'warning')
+                    ->description(static fn (TreasuryAccountModel $record, ListTreasuryAccounts $livewire): ?string => $livewire->offSince($record->id))
+                    ->wrap()
+                    ->visibleFrom('md'),
+
                 TextColumn::make('updated_at')
                     ->label(TreasuryTexts::text('common.updated_at'))
                     ->dateTime('d/m/Y H:i')
-                    ->visibleFrom('xl'),
+                    ->visibleFrom('2xl'),
             ])
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists(TreasuryAccountModel::HOLDERS))
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
+                    BalanceCheckActions::check(),
+                    BalanceCheckActions::list(),
                     EditAction::make(),
                     self::deleteAction(),
                 ]),
@@ -180,7 +197,8 @@ final class TreasuryAccountResource extends BaseResource
 
             return null;
         })
-            ->hidden(static fn (TreasuryAccountModel $record): bool => app(AccountServiceInterface::class)->deletionRefusal($record->id) instanceof AccountRefusal)
+            ->hidden(static fn (TreasuryAccountModel $record, Page $livewire): bool => $record->isHeld()
+                || ($livewire instanceof ListTreasuryAccounts ? $livewire->settings() : app(TreasurySettingsInterface::class)->current())->uses($record->id))
             ->modalDescription(self::text('delete_description'));
     }
 
@@ -195,6 +213,7 @@ final class TreasuryAccountResource extends BaseResource
             'index' => ListTreasuryAccounts::route('/'),
             'create' => CreateTreasuryAccount::route('/create'),
             'edit' => EditTreasuryAccount::route('/{record}/edit'),
+            'checks' => ManageBalanceChecks::route('/{record}/comprobaciones'),
         ];
     }
 

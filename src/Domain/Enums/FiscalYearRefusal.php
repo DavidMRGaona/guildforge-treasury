@@ -39,6 +39,9 @@ enum FiscalYearRefusal: string
     /** The ledger has entries in it */
     case HasEntries = 'has_entries';
 
+    /** The balance of some account has been checked on one of its days */
+    case HasBalanceChecks = 'has_balance_checks';
+
     /** It has a budget, or a draft of one */
     case HasBudget = 'has_budget';
 }

@@ -41,6 +41,35 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         return array_map(Money::fromCents(...), $cents);
     }
 
+    public function onDays(array $days): array
+    {
+        if ($days === []) {
+            return [];
+        }
+
+        $moves = $this->movesOf(array_keys($days));
+        $opened = TreasuryOpeningBalanceModel::query()->whereIn('account_id', array_keys($days))->pluck('amount_cents', 'account_id');
+        $balances = [];
+
+        foreach ($days as $accountId => $ofAccount) {
+            $asked = array_unique(array_map(static fn (DateTimeImmutable $day): string => $day->format('Y-m-d'), $ofAccount));
+            sort($asked);
+            $left = $moves[$accountId] ?? [];
+            $balance = (int) $opened->get($accountId, 0);
+            $balances[$accountId] = [];
+
+            foreach ($asked as $day) {
+                while ($left !== [] && array_key_first($left) <= $day) {
+                    $balance += array_shift($left);
+                }
+
+                $balances[$accountId][$day] = Money::fromCents($balance);
+            }
+        }
+
+        return $balances;
+    }
+
     public function equity(?DateTimeImmutable $at = null): array
     {
         $left = [];
@@ -100,26 +129,9 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
      */
     private function shortfallOf(TreasuryAccountModel $cash, DateTimeImmutable $from): ?ShortfallDTO
     {
-        $days = [];
-
-        foreach (['account_id' => 1, 'to_account_id' => -1] as $column => $sign) {
-            $rows = TreasuryEntryModel::query()->toBase()
-                ->where($column, $cash->id)
-                ->groupBy('occurred_on')
-                ->selectRaw('occurred_on as day, sum(effect_cents) as cents')
-                ->get();
-
-            foreach ($rows as $row) {
-                // SQLite keeps a time beside the day
-                $day = substr((string) $row->day, 0, 10);
-                $days[$day] = ($days[$day] ?? 0) + $sign * (int) $row->cents;
-            }
-        }
-
-        ksort($days);
         $balance = (int) TreasuryOpeningBalanceModel::query()->where('account_id', $cash->id)->sum('amount_cents');
 
-        foreach ($days as $day => $cents) {
+        foreach ($this->movesOf([$cash->id])[$cash->id] ?? [] as $day => $cents) {
             $balance += $cents;
 
             if ($balance < 0 && $day >= $from->format('Y-m-d')) {
@@ -128,6 +140,38 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         }
 
         return $balance < 0 ? new ShortfallDTO($cash->id, $cash->name, Money::fromCents($balance), $from) : null;
+    }
+
+    /**
+     * What the entries of each day do to each account, from the oldest day
+     *
+     * @param  list<string>  $accountIds
+     * @return array<string, array<string, int>> by account id, and then by day, as Y-m-d
+     */
+    private function movesOf(array $accountIds): array
+    {
+        $moves = [];
+
+        foreach (['account_id' => 1, 'to_account_id' => -1] as $column => $sign) {
+            $rows = TreasuryEntryModel::query()->toBase()
+                ->whereIn($column, $accountIds)
+                ->groupBy($column, 'occurred_on')
+                ->select($column.' as account', 'occurred_on as day')
+                ->selectRaw('sum(effect_cents) as cents')
+                ->get();
+
+            foreach ($rows as $row) {
+                // SQLite keeps a time beside the day
+                $day = substr((string) $row->day, 0, 10);
+                $moves[(string) $row->account][$day] = ($moves[(string) $row->account][$day] ?? 0) + $sign * (int) $row->cents;
+            }
+        }
+
+        foreach (array_keys($moves) as $accountId) {
+            ksort($moves[$accountId]);
+        }
+
+        return $moves;
     }
 
     /**

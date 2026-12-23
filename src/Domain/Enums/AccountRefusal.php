@@ -18,6 +18,9 @@ enum AccountRefusal: string
     /** The ledger has entries in it */
     case HasEntries = 'has_entries';
 
+    /** Its balance has been checked */
+    case HasBalanceChecks = 'has_balance_checks';
+
     /** The settings send payments to it: they are changed first */
     case InSettings = 'in_settings';
 

@@ -7,11 +7,13 @@ namespace Modules\Treasury\Tests\Support;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\ActivityDataDTO;
+use Modules\Treasury\Application\DTOs\BalanceCheckDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
+use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
@@ -20,6 +22,7 @@ use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Activity;
+use Modules\Treasury\Domain\Entities\BalanceCheck;
 use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
@@ -230,6 +233,17 @@ trait CreatesTreasury
     protected function editEntry(string $id, EntryDataDTO $data, ?string $actorId = null): Entry
     {
         return app(EntryServiceInterface::class)->update($id, $data, app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
+     * Checks an account having seen what the ledger says now, on 1 March 2026 unless told otherwise
+     */
+    protected function aCheck(Account $account, int $cents, string $on = '2026-03-01', ?string $note = null, ?string $actorId = null): BalanceCheck
+    {
+        $checks = app(BalanceCheckServiceInterface::class);
+        $day = new DateTimeImmutable($on);
+
+        return $checks->check(new BalanceCheckDataDTO($account->id, $day, Money::fromCents($cents), $note), $checks->book($account->id, $day), $actorId);
     }
 
     /**
