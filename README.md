@@ -14,7 +14,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Un premio de más de 300 € recuerda la retención del IRPF. No la calcula.
 - **Cobros automáticos**, en *Asociación → Tesorería → Cobros automáticos*: lo que cobran otros módulos, como las cuotas de socios, entra solo en el libro, una entrada por cobro.
   - No entra nada hasta que alguien lo pide. Antes se ve cuántos cobros son, cuánto suman y a qué cuenta van. Llegan desde el primer día del primer ejercicio: los anteriores ya están en los saldos iniciales.
-  - Cada entrada sigue a su origen: el importe, la fecha y el concepto se corrigen allí. Aquí se cambian la cuenta, la partida, la actividad, las notas y los justificantes. No se borra a mano.
+  - Cada entrada sigue a su origen: el importe, la fecha y el concepto se corrigen allí. Aquí se cambian la cuenta, la partida (menos a la de subvenciones), la actividad, las notas y los justificantes. No se borra a mano.
   - La cuenta sale de los ajustes, por forma de pago. Sin una elegida, va a la de los pendientes de clasificar y la fila lo dice.
   - Con el ejercicio cerrado sin aprobar, el cobro entra igual y el ejercicio queda desfasado: no se puede aprobar hasta reabrirlo y cerrarlo otra vez. Aprobado, no cambia: lo que haga falta se deshace y se vuelve a apuntar en el ejercicio abierto más antiguo.
   - Los que todavía no pueden entrar (sin ejercicio, con fecha futura, sin cuenta) se ven en la misma página con su motivo, y entran solos después.

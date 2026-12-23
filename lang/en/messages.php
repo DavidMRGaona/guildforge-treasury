@@ -595,6 +595,7 @@ return [
             'reversed_too_much' => 'Reversals cannot add up to more than the entry they undo.',
             'nothing_left' => 'This entry is undone whole already.',
             'not_in_oldest_open_year' => 'A reversal goes to the oldest open fiscal year.',
+            'automatic_in_grants' => 'An automatic payment cannot go to the category of the grants. Choose another one.',
             'follows_its_source' => 'It comes from another module and follows its source: correct it there.',
             'changed_meanwhile' => 'Somebody changed the entry while you had the page open and nothing was saved. Reload it to see how it is now.',
         ],

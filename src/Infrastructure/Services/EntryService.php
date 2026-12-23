@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
@@ -291,6 +292,10 @@ final readonly class EntryService implements EntryServiceInterface
         }
 
         $category = $this->categories->find($entry->categoryId);
+
+        if ($entry->isAutomatic() && $category?->reserved === ReservedCategory::Grants) {
+            return EntryRefusal::AutomaticInGrants;
+        }
 
         return $category instanceof Category
             && ($category->isActive || $category->id === $before?->categoryId)

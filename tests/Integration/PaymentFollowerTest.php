@@ -13,11 +13,15 @@ use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
+use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
+use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
@@ -129,6 +133,21 @@ final class PaymentFollowerTest extends ModuleTestCase
         $after = $this->theEntry();
         $this->assertSame([$entry->id, $this->year->id, 'Donaciones', $activity->id, 'En mano'], [$after->id, $after->fiscal_year_id, $after->category?->name, $after->activity_id, $after->notes]);
         $this->assertSame(['followed', null, ['occurred_on: 2026-03-10 → 2025-12-30', 'amount: 3000 → 2500', 'concept: Cuota 2026 → Cuota reducida']], $this->lastChange($entry->id));
+    }
+
+    public function test_it_is_never_filed_as_a_grant_which_one_by_hand_may_be(): void
+    {
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $grants = (string) app(CategoryRepositoryInterface::class)->reserved(ReservedCategory::Grants)?->id;
+
+        $this->assertThrows(
+            fn () => $this->editEntry($this->theEntry()->id, $this->entryData(accountId: $this->accounts['bank'], categoryId: $grants)),
+            static fn (Throwable $e): bool => $e instanceof EntryRefusedException && $e->reason === EntryRefusal::AutomaticInGrants,
+        );
+        $this->assertSame(ReservedCategory::MembershipFees->value, $this->theEntry()->category?->reserved);
+
+        $this->assertSame($grants, $this->anEntry(EntryKind::Income, accountId: $this->accounts['bank'], categoryId: $grants)->categoryId);
     }
 
     public function test_another_method_moves_it_unless_somebody_chose_its_account(): void

@@ -21,6 +21,7 @@ use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -121,7 +122,7 @@ final class EntryForm
                     Select::make('category_id')
                         ->label(self::text('fields.category'))
                         ->helperText(static fn (Get $get): ?string => $get('kind') === EntryKind::Equity->value ? self::text('helpers.equity_category') : null)
-                        ->options(static fn (Get $get, ?TreasuryEntryModel $record): array => self::categories($get('kind'), $get('movement'), $record?->category_id))
+                        ->options(static fn (Get $get, ?TreasuryEntryModel $record): array => self::categories($get('kind'), $get('movement'), $record?->category_id, $automatic($record)))
                         ->native(false)
                         ->searchable()
                         ->live()
@@ -262,11 +263,12 @@ final class EntryForm
     }
 
     /**
-     * Those of its kind (and of the loan, deposit or fund its movement is of), and the one it had
+     * Those of its kind (and of the loan, deposit or fund its movement is of), and the one it had.
+     * One that follows its source is never of the grants: what is shared among them is written by hand
      *
      * @return array<string, string>
      */
-    private static function categories(mixed $kind, mixed $movement, ?string $current): array
+    private static function categories(mixed $kind, mixed $movement, ?string $current, bool $isAutomatic): array
     {
         $type = EntryKind::tryFrom(is_string($kind) ? $kind : '')?->categoryType();
         $equity = EquityMovement::tryFrom(is_string($movement) ? $movement : '')?->kind();
@@ -274,6 +276,7 @@ final class EntryForm
         /** @var array<string, string> $categories */
         $categories = TreasuryCategoryModel::query()
             ->where('type', $type->value ?? '')
+            ->when($isAutomatic, static fn ($query) => $query->where(static fn ($query) => $query->whereNull('reserved')->orWhere('reserved', '!=', ReservedCategory::Grants->value)))
             ->when($equity !== null, static fn ($query) => $query->where('equity_kind', $equity?->value))
             ->where(static fn ($query) => $query->where('is_active', true)->when($current !== null, static fn ($query) => $query->orWhere('id', $current)))
             ->orderBy('name')

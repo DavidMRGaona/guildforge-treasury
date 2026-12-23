@@ -6,8 +6,10 @@ namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
+use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
@@ -15,6 +17,7 @@ use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
@@ -197,6 +200,25 @@ final class PaymentsPanelTest extends ModuleTestCase
 
         $entry = $this->theEntry();
         $this->assertSame([3_000, 'Cuota 2026', 'Caja', 'Donaciones', 'En mano'], [$entry->effect_cents, $entry->concept, $entry->account->name, $entry->category?->name, $entry->notes]);
+    }
+
+    public function test_the_category_of_the_grants_is_offered_only_to_one_by_hand(): void
+    {
+        $this->followPayments();
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $grants = $this->usual('Subvenciones de la actividad');
+        $byHand = $this->anEntry(EntryKind::Income);
+        $offers = static fn (bool $offered): Closure => static fn (Select $field): bool => array_key_exists($grants, $field->getOptions()) === $offered;
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $byHand->id])->assertFormFieldExists('category_id', $offers(true));
+        Livewire::test(EditTreasuryEntry::class, ['record' => $this->theEntry()->id])
+            ->assertFormFieldExists('category_id', $offers(false))
+            ->fillForm(['category_id' => $grants])
+            ->call('save')
+            ->assertHasFormErrors(['category_id']);
+
+        $this->assertNotSame($grants, $this->theEntry()->category_id);
     }
 
     public function test_it_is_neither_deleted_nor_undone_by_hand(): void

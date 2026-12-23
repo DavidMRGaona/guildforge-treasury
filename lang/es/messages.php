@@ -595,6 +595,7 @@ return [
             'reversed_too_much' => 'Los contraasientos no pueden sumar más que la entrada que deshacen.',
             'nothing_left' => 'Esta entrada ya está deshecha entera.',
             'not_in_oldest_open_year' => 'Un contraasiento va al ejercicio abierto más antiguo.',
+            'automatic_in_grants' => 'Un cobro automático no puede ir a la partida de subvenciones. Elige otra.',
             'follows_its_source' => 'Llega de otro módulo y sigue a su origen: corrígela allí.',
             'changed_meanwhile' => 'Alguien ha cambiado la entrada mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
         ],
