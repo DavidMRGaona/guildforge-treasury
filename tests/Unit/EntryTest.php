@@ -126,6 +126,29 @@ final class EntryTest extends TestCase
         $this->assertNotSame($before->fingerprint(), $shared->fingerprint());
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<GrantShareKind>  $kinds
+     */
+    #[DataProvider('shareable')]
+    public function test_what_it_may_be_for_a_grant(array $data, array $kinds): void
+    {
+        $this->assertSame($kinds, $this->entry($data)->shareKinds());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, list<GrantShareKind>}>
+     */
+    public static function shareable(): array
+    {
+        return [
+            'income' => [['kind' => EntryKind::Income], [GrantShareKind::Received]],
+            'an expense' => [[], [GrantShareKind::Spent, GrantShareKind::Repaid]],
+            'a transfer' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null], []],
+            'a loan' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanReceived], []],
+        ];
+    }
+
     private static function shares(GrantShareKind $kind, int $cents): GrantShareList
     {
         return new GrantShareList([new GrantShare('grant', $kind, Money::fromCents($cents))]);

@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
-use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\GrantRefusal;
@@ -146,7 +145,7 @@ final class GrantActions
         return TreasuryEntryModel::query()
             ->with('grantShares')
             ->where('activity_id', $grant->activity_id)
-            ->where('kind', EntryKind::Expense->value)
+            ->takingShares(GrantShareKind::Spent)
             ->whereNull('reverses_entry_id')
             ->whereHas('fiscalYear', static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Open->value))
             ->whereHas('category', static fn (Builder $categories): Builder => $categories->where('model_line', '!=', ModelLine::RepaidGrants->value))
