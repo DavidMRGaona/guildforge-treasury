@@ -62,6 +62,7 @@ final class GrantActions
                     ->visible(static fn (TreasuryGrantModel $record): bool => self::expenses($record)->isEmpty()),
                 CheckboxList::make('entries')
                     ->label(self::text('spend.entries'))
+                    ->helperText(static fn (TreasuryGrantModel $record): ?string => self::offered($record)->count() > self::OFFERED ? self::text('spend.oldest', ['count' => (string) self::OFFERED]) : null)
                     ->options(static fn (TreasuryGrantModel $record): array => self::expenses($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [
                         $entry->id => $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(self::left($entry)),
                     ])->all())
@@ -74,12 +75,21 @@ final class GrantActions
                     ->required(),
             ])
             ->modalSubmitActionLabel(self::text('spend.submit'))
+            ->modalSubmitAction(static fn (Action $action, TreasuryGrantModel $record): Action|false => self::expenses($record)->isEmpty() ? false : $action)
             ->action(static function (Action $action, TreasuryGrantModel $record, array $data): void {
                 $read = json_decode(is_string($data['read'] ?? null) ? $data['read'] : '', true);
                 $amounts = [];
                 foreach (is_array($data['entries'] ?? null) ? $data['entries'] : [] as $id) {
                     $cents = is_string($id) && is_array($read) ? $read[$id] ?? null : null;
                     $amounts[(string) $id] = Money::fromCents(is_int($cents) ? $cents : 0);
+                }
+
+                if ($amounts === []) {
+                    // The list is not even there once the last one of it is gone
+                    if (is_array($read) && $read !== []) {
+                        EntryActions::tell(self::text('spend.changed_meanwhile'));
+                    }
+                    $action->halt();
                 }
 
                 try {
@@ -92,9 +102,7 @@ final class GrantActions
                     $action->halt();
                 }
 
-                if ($amounts !== []) {
-                    Notification::make()->success()->title(trans_choice('treasury::messages.grants.spend.done', count($amounts), ['count' => count($amounts)]))->send();
-                }
+                Notification::make()->success()->title(trans_choice('treasury::messages.grants.spend.done', count($amounts), ['count' => count($amounts)]))->send();
                 $record->refresh();
             });
     }
@@ -135,26 +143,31 @@ final class GrantActions
     }
 
     /**
-     * The expenses of its activity, of years still open, with something of no grant. What gives
-     * another grant back is not spent on this one.
+     * Those offered at once, the oldest first
      *
      * @return Collection<int, TreasuryEntryModel>
      */
     private static function expenses(TreasuryGrantModel $grant): Collection
     {
+        return self::offered($grant)->with('grantShares')->orderBy('occurred_on')->orderBy('id')->limit(self::OFFERED)->get();
+    }
+
+    /**
+     * The expenses of its activity, of years still open, with something of no grant. What gives
+     * another grant back is not spent on this one.
+     *
+     * @return Builder<TreasuryEntryModel>
+     */
+    private static function offered(TreasuryGrantModel $grant): Builder
+    {
         return TreasuryEntryModel::query()
-            ->with('grantShares')
             ->where('activity_id', $grant->activity_id)
             ->takingShares(GrantShareKind::Spent)
             ->whereNull('reverses_entry_id')
             ->whereHas('fiscalYear', static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Open->value))
             ->whereHas('category', static fn (Builder $categories): Builder => $categories->where('model_line', '!=', ModelLine::RepaidGrants->value))
             ->whereDoesntHave('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', GrantShareKind::Repaid->value))
-            ->tap(self::notWhollyShared(...))
-            ->orderBy('occurred_on')
-            ->orderBy('id')
-            ->limit(self::OFFERED)
-            ->get();
+            ->tap(self::notWhollyShared(...));
     }
 
     /**

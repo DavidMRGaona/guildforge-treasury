@@ -25,6 +25,7 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
@@ -163,17 +164,17 @@ final class EntryActions
 
     public static function delete(): DeleteAction
     {
-        return ConfirmedDeletion::configure(DeleteAction::make(), static function (string $id): ?string {
+        return ConfirmedDeletion::configure(DeleteAction::make(), static function (string $id, string $read): ?string {
             try {
-                app(EntryServiceInterface::class)->delete($id, self::actor());
+                app(EntryServiceInterface::class)->delete($id, $read, self::actor());
             } catch (EntryRefusedException $refused) {
-                return self::refusal($refused->reason);
+                return $refused->reason === EntryRefusal::ChangedMeanwhile ? self::text('delete_changed_meanwhile') : self::refusal($refused->reason);
             } catch (EntryNotFoundException) {
                 // Deleted meanwhile: what was asked is done
             }
 
             return null;
-        })
+        }, static fn (string $id): string => app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '')
             ->modalDescription(static fn (TreasuryEntryModel $record): string => $record->grantShares->isEmpty()
                 ? self::text('delete_description')
                 : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]));
@@ -195,7 +196,8 @@ final class EntryActions
             EntryRefusal::CategoryUnavailable => 'category_id',
             EntryRefusal::ActivityUnavailable => 'activity_id',
             EntryRefusal::ReversedTooMuch, EntryRefusal::SharedTooMuch => 'amount',
-            EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares => GrantShareFields::NAME,
+            // The shares are not always in sight, and nothing may be refused without a word
+            EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }

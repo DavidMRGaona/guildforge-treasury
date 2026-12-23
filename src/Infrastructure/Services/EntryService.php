@@ -93,12 +93,14 @@ final readonly class EntryService implements EntryServiceInterface
         });
     }
 
-    public function delete(string $id, ?string $actorId): void
+    public function delete(string $id, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($id, $actorId): void {
+        DB::transaction(function () use ($id, $read, $actorId): void {
             $this->lock->share();
             $entry = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
-            $this->refuse($this->stateRefusal($this->yearOf($entry)) ?? $this->sharesRefusal(null, $entry));
+            $this->refuse($this->stateRefusal($this->yearOf($entry)));
+            $this->refuse(hash_equals($entry->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
+            $this->refuse($this->sharesRefusal(null, $entry));
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -138,6 +140,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->lock->share();
             // Always in the same order, so two people sharing the same ones never wait for each other
             ksort($amounts);
+            $names = $this->names();
 
             foreach ($amounts as $id => $read) {
                 $before = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
@@ -146,10 +149,11 @@ final readonly class EntryService implements EntryServiceInterface
                 $had = $before->grants->byGrant()[$grantId] ?? null;
                 $this->refuse($left->cents === $read->cents && $left->isPositive() ? null : EntryRefusal::ChangedMeanwhile);
                 $this->refuse(! in_array(GrantShareKind::Spent, $before->shareKinds(), true) || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
+                $this->refuse(! $had instanceof GrantShare && count($before->grants->shares) >= GrantShareList::MAX ? EntryRefusal::TooManyGrants : null);
                 $after = $before->sharedAs($before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero()))));
                 $this->refuse($this->sharesRefusal($after, $before));
                 $this->entries->save($after);
-                $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $this->names()), $actorId);
+                $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
             }
         });
     }

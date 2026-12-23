@@ -24,7 +24,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\DTOs\GrantFiguresDTO;
-use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -113,7 +112,6 @@ final class TreasuryGrantResource extends BaseResource
 
     public static function infolist(Schema $schema): Schema
     {
-        $figures = static fn (TreasuryGrantModel $record): GrantFiguresDTO => app(GrantFiguresInterface::class)->of($record->id);
         /** @var view-string $amounts */
         $amounts = 'treasury::filament.budget-table';
 
@@ -155,20 +153,20 @@ final class TreasuryGrantResource extends BaseResource
                 ->columns(['default' => 2, 'md' => 4])
                 ->schema([
                     self::money('requested', static fn (TreasuryGrantModel $record): ?Money => $record->requested_cents === null ? null : Money::fromCents($record->requested_cents)),
-                    self::money('granted', static fn (TreasuryGrantModel $record): ?Money => $figures($record)->granted),
-                    self::money('received', static fn (TreasuryGrantModel $record): Money => $figures($record)->received),
-                    self::money('pending', static fn (TreasuryGrantModel $record): ?Money => $figures($record)->pending()),
-                    self::money('spent', static fn (TreasuryGrantModel $record): Money => $figures($record)->spent),
-                    self::money('repaid', static fn (TreasuryGrantModel $record): Money => $figures($record)->repaid),
-                    self::money('left', static fn (TreasuryGrantModel $record): Money => $figures($record)->left())
+                    self::money('granted', static fn (TreasuryGrantModel $record): ?Money => self::figures($record)->granted),
+                    self::money('received', static fn (TreasuryGrantModel $record): Money => self::figures($record)->received),
+                    self::money('pending', static fn (TreasuryGrantModel $record): ?Money => self::figures($record)->pending()),
+                    self::money('spent', static fn (TreasuryGrantModel $record): Money => self::figures($record)->spent),
+                    self::money('repaid', static fn (TreasuryGrantModel $record): Money => self::figures($record)->repaid),
+                    self::money('left', static fn (TreasuryGrantModel $record): Money => self::figures($record)->left())
                         ->helperText(self::text('helpers.left')),
                 ]),
 
             Section::make(self::text('sections.entries'))
-                ->description(static fn (TreasuryGrantModel $record): ?string => $record->shares()->exists() ? null : self::text('shares.none'))
+                ->description(static fn (TreasuryGrantModel $record): ?string => $record->shares->isNotEmpty() ? null : self::text('shares.none'))
                 ->schema([
                     View::make($amounts)
-                        ->visible(static fn (TreasuryGrantModel $record): bool => $record->shares()->exists())
+                        ->visible(static fn (TreasuryGrantModel $record): bool => $record->shares->isNotEmpty())
                         ->viewData(static fn (TreasuryGrantModel $record): array => ['table' => GrantTables::shares($record)]),
                 ]),
 
@@ -226,7 +224,7 @@ final class TreasuryGrantResource extends BaseResource
                     ->visibleFrom('xl'),
                 TextColumn::make('granted')
                     ->label(self::text('fields.granted'))
-                    ->state(static fn (TreasuryGrantModel $record): ?string => $record->granted_cents === null ? null : TreasuryTexts::money(Money::fromCents($record->granted_cents)))
+                    ->state(static fn (TreasuryGrantModel $record): ?string => $record->granted() instanceof Money ? TreasuryTexts::money($record->granted()) : null)
                     ->placeholder('—')
                     ->alignment(Alignment::End),
             ])
@@ -279,17 +277,17 @@ final class TreasuryGrantResource extends BaseResource
     }
 
     /**
-     * Of a row, as its query worked them out
+     * Of a row, as its query worked them out; of its page, from its shares, read once
      */
     private static function figures(TreasuryGrantModel $record): GrantFiguresDTO
     {
         $of = static function (GrantShareKind $kind) use ($record): Money {
-            $cents = $record->getAttribute($kind->value.'_cents');
+            $cents = $record->hasAttribute($kind->value.'_cents') ? $record->getAttribute($kind->value.'_cents') : $record->shares->where('kind', $kind->value)->sum('counted_cents');
 
             return Money::fromCents(is_numeric($cents) ? (int) $cents : 0);
         };
 
-        return new GrantFiguresDTO(null, $of(GrantShareKind::Received), $of(GrantShareKind::Spent), $of(GrantShareKind::Repaid));
+        return new GrantFiguresDTO($record->granted(), $of(GrantShareKind::Received), $of(GrantShareKind::Spent), $of(GrantShareKind::Repaid));
     }
 
     private static function status(TreasuryGrantModel $record): string

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Filament\Support\PanelNavigationGroup;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
@@ -19,6 +21,7 @@ use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\GrantRefusal;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\ListTreasuryActivities;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\ViewTreasuryActivity;
@@ -33,6 +36,7 @@ use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\GrantActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -251,6 +255,60 @@ final class TreasuryGrantResourceTest extends ModuleTestCase
 
         $this->assertDatabaseCount('treasury_grant_shares', 0);
         Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->assertActionHidden(GrantActions::SPEND);
+    }
+
+    public function test_the_last_expense_gone_with_the_dialog_open_is_told(): void
+    {
+        $grant = $this->model($this->aGrant());
+        $entry = $this->anEntry(activityId: $grant->activity_id);
+        $page = Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->mountAction(GrantActions::SPEND)->fillForm(['entries' => [$entry->id]]);
+
+        $this->deleteEntry($entry->id);
+
+        $page->callMountedAction()
+            ->assertNotified('Alguno de los gastos ha cambiado mientras tenías el diálogo abierto y no se ha imputado ninguno. Vuelve a abrirlo para ver cómo están.')
+            ->assertActionMounted(GrantActions::SPEND);
+    }
+
+    public function test_with_nothing_to_assign_there_is_no_button_for_it(): void
+    {
+        $grant = $this->model($this->aGrant());
+        $hasButton = static function () use ($grant): bool {
+            $page = Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->mountAction(GrantActions::SPEND)->instance();
+
+            return $page instanceof ViewTreasuryGrant && $page->getMountedAction()?->getModalSubmitAction() instanceof Action;
+        };
+
+        $this->assertFalse($hasButton());
+        $this->anEntry(activityId: $grant->activity_id);
+        $this->assertTrue($hasButton());
+    }
+
+    public function test_only_the_oldest_expenses_are_offered_and_it_is_said(): void
+    {
+        $grant = $this->model($this->aGrant());
+        $model = TreasuryEntryModel::query()->findOrFail($this->anEntry(concept: 'El primero', activityId: $grant->activity_id)->id);
+        $copies = array_map(static fn (int $number): array => [...$model->getAttributes(), 'id' => Str::uuid7()->toString(), 'occurred_on' => '2026-04-01', 'concept' => 'Copia '.$number], range(1, 100));
+        TreasuryEntryModel::query()->insert($copies);
+        $said = 'Se muestran los 100 más antiguos.';
+        $open = static fn () => Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->mountAction(GrantActions::SPEND);
+
+        $open()->assertMountedActionModalSee(['El primero', 'Copia 99 ', $said])->assertMountedActionModalDontSee('Copia 100 ');
+        $this->deleteEntry($model->id);
+        $open()->assertMountedActionModalSee('Copia 100 ')->assertMountedActionModalDontSee($said);
+    }
+
+    public function test_one_rejected_does_not_say_what_was_granted(): void
+    {
+        $grant = $this->aGrant();
+        Livewire::test(ListTreasuryGrants::class)->assertSee('1.000,00 €');
+        Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->assertSee('1.000,00 €');
+
+        foreach ([GrantStatus::Rejected, GrantStatus::Requested] as $status) {
+            $this->editGrant($grant->id, $this->grantData($grant->activityId, $status, ['granted' => Money::fromCents(100_000)]));
+            Livewire::test(ListTreasuryGrants::class)->assertDontSee('1.000,00 €');
+            Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->assertDontSee('1.000,00 €');
+        }
     }
 
     public function test_one_is_deleted_with_the_box_ticked_only_while_nothing_is_shared_to_it(): void

@@ -8,7 +8,6 @@ use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -86,7 +85,7 @@ final class BalanceCheckStandingsTest extends ModuleTestCase
         $check = $this->aCheck($this->bank, 9_000, '2026-03-01');
         $this->assertSame(['2026-03-01', null, null], $this->summary($this->bank));
 
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
 
         $this->assertSame([-1_000, true], $this->standing($this->bank, $check->id));
         $this->assertSame(['2026-02-01', '2026-03-01', -1_000], $this->summary($this->bank));

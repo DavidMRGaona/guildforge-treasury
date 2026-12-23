@@ -36,7 +36,6 @@ final class GrantShareListTest extends TestCase
         $before = $this->shares(['a' => 100, 'b' => 200]);
 
         $this->assertSame(300, $before->total()->cents);
-        $this->assertTrue($before->sameAs($this->shares(['b' => 200, 'a' => 100])));
         $this->assertEquals([
             new FieldChange('grant_spent', '100', '150', 'Ayuntamiento'),
             new FieldChange('grant_spent', '200', null, 'Diputación'),
