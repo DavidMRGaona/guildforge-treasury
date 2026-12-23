@@ -697,6 +697,7 @@ return [
         'deleted_description' => 'Las :count últimas, con lo que decían.',
         'deleted_checks' => 'Comprobaciones borradas',
         'close' => 'Cerrar',
+        'automatic' => 'Automático',
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
         'nothing' => 'nada',
@@ -869,6 +870,7 @@ return [
                 'label' => 'Conservar',
                 'heading' => '¿Conservar el cobro?',
                 'description' => 'El dinero se recibió, aunque su origen ya no lo tenga. La entrada se queda como está y deja de aparecer como aviso.',
+                'confirmation' => 'He comprobado que el dinero se recibió',
                 'done' => 'Cobro conservado',
             ],
             'annul' => [

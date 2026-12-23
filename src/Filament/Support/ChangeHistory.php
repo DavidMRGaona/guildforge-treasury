@@ -47,6 +47,9 @@ final class ChangeHistory
     /** The field that holds an account of the site, whose name is read when shown */
     private const string PERSON = 'checked_by';
 
+    /** What the payments of other modules write by themselves */
+    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value];
+
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
 
@@ -85,7 +88,7 @@ final class ChangeHistory
      */
     public static function deletedEntries(): Action
     {
-        return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry);
+        return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry, [ChangeAction::Deleted, ChangeAction::Annulled, ChangeAction::AnnulledByHand, ChangeAction::TakenOut]);
     }
 
     /**
@@ -115,11 +118,14 @@ final class ChangeHistory
             ->visible();
     }
 
-    private static function deleted(string $name, string $label, ChangeSubject $subject): Action
+    /**
+     * @param  list<ChangeAction>  $actions  what takes one away
+     */
+    private static function deleted(string $name, string $label, ChangeSubject $subject, array $actions = [ChangeAction::Deleted]): Action
     {
         return self::action($name, self::text($label), static fn (Builder $query): Builder => $query
             ->where('subject_type', $subject->value)
-            ->where('action', ChangeAction::Deleted->value)
+            ->whereIn('action', $actions)
             ->limit(self::DELETED_SHOWN))
             ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
     }
@@ -176,7 +182,7 @@ final class ChangeHistory
                 'title' => self::title($change),
                 'lines' => array_map(static fn (array $line): array => self::line($line, $people), $change->changes),
                 'by' => self::text('by', [
-                    'who' => TreasuryTexts::person($change->actor),
+                    'who' => $change->actor === null && in_array($change->action, self::AUTOMATIC, true) ? self::text('automatic') : TreasuryTexts::person($change->actor),
                     'when' => $change->created_at === null ? '' : $timezones->format($change->created_at),
                 ]),
             ])
@@ -260,13 +266,14 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount', 'budget_amount', 'real_balance', 'book_balance' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'real_balance', 'book_balance' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
-            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
+            'source_method' => TreasuryTexts::text('payments.methods.'.$value),
+            'occurred_on', 'source_paid_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
             self::PERSON => TreasuryTexts::person($people[$value] ?? null),
             'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,

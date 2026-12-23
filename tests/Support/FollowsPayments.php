@@ -14,12 +14,13 @@ use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
 
 /**
  * Payments of another module, in memory, read through the core's real reader
  *
- * @phpstan-require-extends \Tests\Support\Modules\ModuleTestCase
+ * @phpstan-require-extends ModuleTestCase
  */
 trait FollowsPayments
 {

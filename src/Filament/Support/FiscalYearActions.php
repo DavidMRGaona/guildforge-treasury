@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
@@ -87,7 +88,10 @@ final class FiscalYearActions
         })
             ->hidden(static fn (TreasuryFiscalYearModel $record): bool => self::cannotBeDeleted($record->id))
             ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('delete.heading', ['label' => $record->label]))
-            ->modalDescription(static fn (TreasuryFiscalYearModel $record): string => self::text($record->isFirst() ? 'delete.description_first' : 'delete.description'))
+            ->modalDescription(static fn (TreasuryFiscalYearModel $record): string => implode(' ', array_filter([
+                self::text($record->isFirst() ? 'delete.description_first' : 'delete.description'),
+                self::automaticIn($record->id),
+            ])))
             ->successNotificationTitle(self::text('delete.done'));
     }
 
@@ -103,6 +107,16 @@ final class FiscalYearActions
         } catch (FiscalYearNotFoundException) {
             return true;
         }
+    }
+
+    /**
+     * What is said of the automatic entries that would wait again; nothing without any
+     */
+    private static function automaticIn(string $id): ?string
+    {
+        $count = count(app(EntryRepositoryInterface::class)->automaticIn($id));
+
+        return $count === 0 ? null : trans_choice('treasury::messages.years.delete.automatic', $count);
     }
 
     private static function years(): FiscalYearServiceInterface

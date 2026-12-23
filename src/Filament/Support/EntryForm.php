@@ -42,12 +42,17 @@ final class EntryForm
     public static function sections(): array
     {
         $fixed = static fn (?TreasuryEntryModel $record): bool => $record?->reverses_entry_id !== null;
+        $automatic = static fn (?TreasuryEntryModel $record): bool => $record?->payment_id !== null;
         $is = static fn (EntryKind $kind): Closure => static fn (Get $get): bool => $get('kind') === $kind->value;
 
         return [
             Callout::make(self::text('reversal.fixed'))
                 ->info()
                 ->visible($fixed),
+
+            Callout::make(static fn (?TreasuryEntryModel $record): string => self::text('automatic.fixed', ['source' => $record?->payment?->source->label ?? '']))
+                ->info()
+                ->visible($automatic),
 
             Section::make()
                 ->columns(['default' => 1, 'md' => 2])
@@ -57,7 +62,7 @@ final class EntryForm
                         ->options(TreasuryTexts::options('entries.kinds', EntryKind::cases()))
                         ->default(EntryKind::Expense->value)
                         ->inline()
-                        ->disabled($fixed)
+                        ->disabled(static fn (?TreasuryEntryModel $record): bool => $fixed($record) || $automatic($record))
                         ->live()
                         ->afterStateUpdated(static function (Set $set): void {
                             $set('category_id', null);
@@ -72,12 +77,14 @@ final class EntryForm
                         ->helperText(self::text('helpers.occurred_on'))
                         ->native(false)
                         ->displayFormat('d/m/Y')
+                        ->disabled($automatic)
                         ->default(self::today(...))
                         ->maxDate(self::today(...))
                         ->required(),
 
                     MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
                         ->label(self::text('fields.amount'))
+                        ->disabled($automatic)
                         ->live(onBlur: true)
                         ->required(),
 
@@ -138,6 +145,7 @@ final class EntryForm
 
                     TextInput::make('concept')
                         ->label(self::text('fields.concept'))
+                        ->disabled($automatic)
                         ->maxLength(Entry::CONCEPT_MAX_LENGTH)
                         ->required()
                         // `required` lets Unicode spaces through
@@ -150,6 +158,8 @@ final class EntryForm
 
                     TextInput::make('counterparty')
                         ->label(self::text('fields.counterparty'))
+                        // Who paid is of its source to say, to who may see it
+                        ->hidden($automatic)
                         ->helperText(self::text('helpers.counterparty'))
                         ->maxLength(Entry::COUNTERPARTY_MAX_LENGTH)
                         ->columnSpanFull(),
@@ -194,7 +204,7 @@ final class EntryForm
      * What the form holds, as the service takes it
      *
      * @param  array<string, mixed>  $data
-     * @param  TreasuryEntryModel|null  $edited  says what the fields of a reversal, fixed, do not send
+     * @param  TreasuryEntryModel|null  $edited  says what the fields of a reversal or of an automatic one, fixed, do not send
      *
      * @throws InvalidArgumentException when something in it is not valid
      */
@@ -202,12 +212,14 @@ final class EntryForm
     {
         $value = static fn (string $key): ?string => is_string($data[$key] ?? null) && $data[$key] !== '' ? $data[$key] : null;
 
+        $automatic = $edited?->payment_id !== null ? $edited : null;
+
         return new EntryDataDTO(
             kind: EntryKind::tryFrom($value('kind') ?? $edited->kind ?? '') ?? throw new InvalidArgumentException('Unknown kind'),
-            occurredOn: VoucherFields::day($value('occurred_on')) ?? throw new InvalidArgumentException('An entry has a day'),
+            occurredOn: VoucherFields::day($value('occurred_on') ?? $automatic?->occurred_on->format('Y-m-d')) ?? throw new InvalidArgumentException('An entry has a day'),
             accountId: $value('account_id') ?? $edited->account_id ?? throw new InvalidArgumentException('An entry has an account'),
-            amount: MoneyInput::read($data['amount'] ?? null) ?? throw new InvalidArgumentException('Not an amount'),
-            concept: $value('concept') ?? '',
+            amount: ($automatic instanceof TreasuryEntryModel ? Money::fromCents($automatic->amount_cents) : MoneyInput::read($data['amount'] ?? null)) ?? throw new InvalidArgumentException('Not an amount'),
+            concept: $value('concept') ?? $automatic->concept ?? '',
             toAccountId: $value('to_account_id'),
             categoryId: $value('category_id'),
             movement: EquityMovement::tryFrom($value('movement') ?? ''),
@@ -293,8 +305,11 @@ final class EntryForm
         return app(TimezoneServiceInterface::class)->today()->format('Y-m-d');
     }
 
-    private static function text(string $key): string
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function text(string $key, array $replace = []): string
     {
-        return TreasuryTexts::text('entries.'.$key);
+        return TreasuryTexts::text('entries.'.$key, $replace);
     }
 }

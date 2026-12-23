@@ -29,6 +29,7 @@ use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
+use Throwable;
 
 /**
  * Nothing comes in until somebody asks for it; then what there is does, once, and every pass puts
@@ -232,6 +233,6 @@ final class PaymentSourcesTest extends ModuleTestCase
 
     private function assertRefused(PaymentRefusal $reason, Closure $ask): void
     {
-        $this->assertThrows($ask, static fn (PaymentRefusedException $e): bool => $e->reason === $reason);
+        $this->assertThrows($ask, static fn (Throwable $e): bool => $e instanceof PaymentRefusedException && $e->reason === $reason);
     }
 }

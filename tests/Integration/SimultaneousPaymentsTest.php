@@ -9,23 +9,23 @@ use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\StartMonth;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
+use Modules\Treasury\Infrastructure\Services\PaymentPass;
 use Modules\Treasury\Jobs\PassPaymentsJob;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\WritesOnTwoConnections;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
-use Modules\Treasury\Infrastructure\Services\PaymentPass;
-use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
-use Modules\Treasury\Application\Services\TreasurySettingsInterface;
-use Modules\Treasury\Domain\Enums\AccountType;
-use Modules\Treasury\Domain\ValueObjects\StartMonth;
-use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
 use Throwable;
@@ -156,9 +156,9 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
      */
     private function settingsWith(TreasurySettings $settings): void
     {
-        $this->app->instance(TreasurySettingsInterface::class, new class($settings) implements TreasurySettingsInterface
+        $this->app->instance(TreasurySettingsInterface::class, new readonly class($settings) implements TreasurySettingsInterface
         {
-            public function __construct(private readonly TreasurySettings $settings) {}
+            public function __construct(private TreasurySettings $settings) {}
 
             public function current(): TreasurySettings
             {

@@ -697,6 +697,7 @@ return [
         'deleted_description' => 'The last :count, with what they said.',
         'deleted_checks' => 'Deleted checks',
         'close' => 'Close',
+        'automatic' => 'Automatic',
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
         'nothing' => 'nothing',
@@ -869,6 +870,7 @@ return [
                 'label' => 'Keep',
                 'heading' => 'Keep the payment?',
                 'description' => 'The money was received, although its source has it no more. The entry stays as it is and is no longer shown as a notice.',
+                'confirmation' => 'I have checked that the money was received',
                 'done' => 'Payment kept',
             ],
             'annul' => [

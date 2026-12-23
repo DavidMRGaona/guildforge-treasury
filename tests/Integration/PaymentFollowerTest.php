@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
+use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
+use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
@@ -15,6 +18,7 @@ use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -26,6 +30,7 @@ use Modules\Treasury\Tests\Support\FollowsPayments;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
+use Throwable;
 
 /**
  * The ledger says what the payments of other modules say: one entry in force each, whatever is
@@ -123,7 +128,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertSame([['2025-12-30', 2_500, 'Caja', 'Cuota reducida']], $this->entered());
         $after = $this->theEntry();
         $this->assertSame([$entry->id, $this->year->id, 'Donaciones', $activity->id, 'En mano'], [$after->id, $after->fiscal_year_id, $after->category?->name, $after->activity_id, $after->notes]);
-        $this->assertSame(['followed', null, ['occurred_on: 2026-03-10 → 2025-12-30', 'amount: 3000 → 2500', 'concept: Cuota 2026 → Cuota reducida']], array_last($this->history(ChangeSubject::Entry, $entry->id)));
+        $this->assertSame(['followed', null, ['occurred_on: 2026-03-10 → 2025-12-30', 'amount: 3000 → 2500', 'concept: Cuota 2026 → Cuota reducida']], $this->lastChange($entry->id));
     }
 
     public function test_another_method_moves_it_unless_somebody_chose_its_account(): void
@@ -145,14 +150,14 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->paid();
         $this->announce(PaymentNotice::Recorded);
         $id = $this->theEntry()->id;
-        app(\Modules\Treasury\Application\Services\VoucherServiceInterface::class)->save($id, new VoucherList([new Voucher(null, 'https://example.org/recibo')]), (new VoucherList)->fingerprint(), null);
+        app(VoucherServiceInterface::class)->save($id, new VoucherList([new Voucher(null, 'https://example.org/recibo')]), (new VoucherList)->fingerprint(), null);
 
         $this->annulAtItsSource();
         // One that arrives late
         $this->announce(PaymentNotice::Changed);
 
         $this->assertSame([], $this->entered());
-        [$action, $actor, $fields] = array_last($this->history(ChangeSubject::Entry, $id));
+        [$action, $actor, $fields] = $this->lastChange($id);
         $this->assertSame(['annulled', null], [$action, $actor]);
         $this->assertContains('amount: 3000 → -', $fields);
         $this->assertContains('voucher_url 1: https://example.org/recibo → -', $fields);
@@ -193,7 +198,7 @@ final class PaymentFollowerTest extends ModuleTestCase
 
         $this->paid();
         $this->announce(PaymentNotice::Changed);
-        $this->assertNull($this->payment()->unavailable_since);
+        $this->assertNull($this->payment()?->unavailable_since);
     }
 
     public function test_a_source_that_fails_changes_nothing_and_what_was_announced_waits(): void
@@ -231,7 +236,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertSame('2025-12-30', $this->entered()[0][0]);
         $this->assertThrows(
             fn () => $years->approve($this->year->id),
-            static fn (FiscalYearRefusedException $e): bool => $e->reason === FiscalYearRefusal::Outdated,
+            static fn (Throwable $e): bool => $e instanceof FiscalYearRefusedException && $e->reason === FiscalYearRefusal::Outdated,
         );
 
         $years->reopen($this->year->id);
@@ -339,13 +344,13 @@ final class PaymentFollowerTest extends ModuleTestCase
             ['2025-05-01', 3_000, 'Banco', 'Cuota 2026'],
             ['2026-01-01', -3_000, 'Banco', 'Contraasiento de: Cuota 2026'],
         ], $this->entered());
-        $this->assertSame('annulled', $this->payment()->state);
+        $this->assertSame('annulled', $this->payment()?->state);
         $this->assertDatabaseCount('treasury_payment_notices', 0);
     }
 
     private function secondYear(): FiscalYear
     {
-        return app(\Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface::class)->last() ?? $this->year;
+        return app(FiscalYearRepositoryInterface::class)->last() ?? $this->year;
     }
 
     #[DataProvider('waits')]
@@ -379,7 +384,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         app(FiscalYearServiceInterface::class)->openNext(null);
 
         $this->assertSame([['2027-01-10', 3_000, 'Banco', 'Cuota 2026']], $this->entered());
-        $this->assertSame(['entered', null], [$this->payment()->state, $this->payment()->waits_for]);
+        $this->assertSame(['entered', null], [$this->payment()?->state, $this->payment()?->waits_for]);
     }
 
     public function test_one_waiting_is_entered_although_its_source_has_lost_it_since(): void
@@ -419,7 +424,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->paid(on: '2024-12-31');
         $this->announce(PaymentNotice::Changed);
         $this->assertSame([], $this->entered());
-        $this->assertSame('taken_out', array_last($this->history(ChangeSubject::Entry, $id))[0]);
+        $this->assertSame('taken_out', $this->lastChange($id)[0]);
     }
 
     public function test_the_category_of_the_fees_is_created_when_it_is_missing(): void
@@ -469,12 +474,12 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->announce(PaymentNotice::Changed);
         $annul();
         $this->assertSame([], $this->entered());
-        $this->assertSame('annulled_by_hand', array_last($this->history(ChangeSubject::Entry, $id))[0]);
+        $this->assertSame('annulled_by_hand', $this->lastChange($id)[0]);
     }
 
     public function test_one_of_a_source_nobody_follows_is_not_even_written_down(): void
     {
-        event(new \App\Domain\Payments\Events\PaymentAnnounced('memberships.other', self::FEE, PaymentNotice::Recorded));
+        event(new PaymentAnnounced('memberships.other', self::FEE, PaymentNotice::Recorded));
 
         $this->assertDatabaseCount('treasury_payment_notices', 0);
         $this->assertDatabaseCount('treasury_payments', 0);
@@ -508,13 +513,21 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->annulAtItsSource();
 
         foreach (['treasury_payments', 'treasury_entries', 'treasury_changes', 'treasury_payment_sources'] as $table) {
-            $this->assertStringNotContainsString('Ana', (string) \Illuminate\Support\Facades\DB::table($table)->get()->toJson(JSON_UNESCAPED_UNICODE));
+            $this->assertStringNotContainsString('Ana', (string) DB::table($table)->get()->toJson(JSON_UNESCAPED_UNICODE));
         }
         $this->assertSame(0, TreasuryEntryModel::query()->count());
     }
 
+    /**
+     * @return array{string, string|null, list<string>}
+     */
+    private function lastChange(string $entryId): array
+    {
+        return array_last($this->history(ChangeSubject::Entry, $entryId)) ?? ['', null, []];
+    }
+
     private function assertRefused(PaymentRefusal $reason, \Closure $ask): void
     {
-        $this->assertThrows($ask, static fn (PaymentRefusedException $e): bool => $e->reason === $reason);
+        $this->assertThrows($ask, static fn (Throwable $e): bool => $e instanceof PaymentRefusedException && $e->reason === $reason);
     }
 }
