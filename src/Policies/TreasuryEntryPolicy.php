@@ -35,12 +35,15 @@ final class TreasuryEntryPolicy
 
     public function update(UserModel $user, TreasuryEntryModel $entry): bool
     {
-        return $entry->fiscalYear->isOpen() && $this->create($user);
+        return $entry->fiscalYear->isOpen() && ($entry->payment_id === null || $entry->reverses_entry_id === null) && $this->create($user);
     }
 
+    /**
+     * One that comes from another module follows its source
+     */
     public function delete(UserModel $user, TreasuryEntryModel $entry): bool
     {
-        return $this->update($user, $entry);
+        return $entry->payment_id === null && $this->update($user, $entry);
     }
 
     /**
@@ -48,7 +51,7 @@ final class TreasuryEntryPolicy
      */
     public function reverse(UserModel $user, TreasuryEntryModel $entry): bool
     {
-        return $entry->fiscalYear->isApproved() && $entry->reverses_entry_id === null && $this->create($user);
+        return $entry->fiscalYear->isApproved() && $entry->reverses_entry_id === null && $entry->payment_id === null && $this->create($user);
     }
 
     /**

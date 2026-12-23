@@ -68,7 +68,19 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
 
     public function saveStatus(FiscalYear $year): void
     {
-        TreasuryFiscalYearModel::query()->findOrFail($year->id)->fill(['status' => $year->status->value])->save();
+        TreasuryFiscalYearModel::query()->findOrFail($year->id)->fill([
+            'status' => $year->status->value,
+            ...($year->isOutdated ? [] : ['outdated_since' => null]),
+        ])->save();
+    }
+
+    public function outdate(string $id): void
+    {
+        TreasuryFiscalYearModel::query()
+            ->whereKey($id)
+            ->where('status', FiscalYearStatus::Closed->value)
+            ->whereNull('outdated_since')
+            ->update(['outdated_since' => now()]);
     }
 
     public function delete(string $id): void
@@ -88,6 +100,7 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
             startsOn: new DateTimeImmutable($model->starts_on->format('Y-m-d')),
             status: FiscalYearStatus::from($model->status),
             openedBy: $model->opened_by,
+            isOutdated: $model->outdated_since !== null,
         );
     }
 }

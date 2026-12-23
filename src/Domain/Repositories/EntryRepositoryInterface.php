@@ -38,7 +38,27 @@ interface EntryRepositoryInterface
      */
     public function undoneSharesOf(string $id, ?string $exceptId = null): array;
 
-    public function anyInYear(string $fiscalYearId): bool;
+    /**
+     * The entry in force of a payment of another module, the one no reversal undoes, as lock()
+     */
+    public function lockOfPayment(string $paymentId): ?Entry;
+
+    /**
+     * Those of a year that follow a payment of another module, reversals apart, as lock()
+     *
+     * @return list<Entry>
+     */
+    public function lockAutomaticIn(string $fiscalYearId): array;
+
+    /**
+     * How many of them there are
+     */
+    public function countAutomaticIn(string $fiscalYearId): int;
+
+    /**
+     * Whether a year has something else than those
+     */
+    public function anyWrittenIn(string $fiscalYearId): bool;
 
     /**
      * Whether any entry comes from the account or goes to it

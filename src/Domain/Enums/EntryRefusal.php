@@ -58,4 +58,10 @@ enum EntryRefusal: string
 
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
+
+    /** It comes from another module: it is corrected there, and never deleted nor undone by hand */
+    case FollowsItsSource = 'follows_its_source';
+
+    /** What is shared among grants is written by hand: one that follows its source changes by itself */
+    case AutomaticInGrants = 'automatic_in_grants';
 }

@@ -7,11 +7,20 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 ## Qué hace
 
 - **Libro de caja y bancos**, en *Asociación → Tesorería*: ingresos, gastos, traspasos entre cuentas, y préstamos, fianzas y fondos de terceros, cada uno en el ejercicio de su fecha.
-  - Filtros por ejercicio, cuenta, partida, actividad y avisos, con lo que suman las entradas que se ven.
+  - Filtros por ejercicio, cuenta, partida, actividad, origen y avisos, con lo que suman las entradas que se ven.
   - Con el ejercicio abierto, una entrada se corrige o se borra. Cerrado, hay que reabrirlo. Aprobado, no cambia: se deshace con un contraasiento, entero o en parte, en el ejercicio abierto más antiguo.
   - El historial guarda quién la apuntó, cambió o borró, cuándo y qué decía.
   - Una caja que se queda en negativo, o un préstamo o una fianza de los que sale más de lo que había, se avisa y no se impide: a menudo falta otra entrada por apuntar.
   - Un premio de más de 300 € recuerda la retención del IRPF. No la calcula.
+- **Cobros automáticos**, en *Asociación → Tesorería → Cobros automáticos*: lo que cobran otros módulos, como las cuotas de socios, entra solo en el libro, una entrada por cobro.
+  - No entra nada hasta que alguien lo pide. Antes se ve cuántos cobros son, cuánto suman y a qué cuenta van. Llegan desde el primer día del primer ejercicio: los anteriores ya están en los saldos iniciales.
+  - Cada entrada sigue a su origen: el importe, la fecha y el concepto se corrigen allí. Aquí se cambian la cuenta, la partida (menos a la de subvenciones), la actividad, las notas y los justificantes. No se borra a mano.
+  - La cuenta sale de los ajustes, por forma de pago. Sin una elegida, va a la de los pendientes de clasificar y la fila lo dice.
+  - Con el ejercicio cerrado sin aprobar, el cobro entra igual y el ejercicio queda desfasado: no se puede aprobar hasta reabrirlo y cerrarlo otra vez. Aprobado, no cambia: lo que haga falta se deshace y se vuelve a apuntar en el ejercicio abierto más antiguo.
+  - Los que todavía no pueden entrar (sin ejercicio, con fecha futura, sin cuenta) se ven en la misma página con su motivo, y entran solos después.
+  - Si el origen deja de tener un cobro sin avisar de que se anuló, la entrada se queda y se marca "Origen no disponible". Alguien decide si se conserva o se anula.
+  - Todas las noches se compara el libro con los orígenes, por si algún aviso no llegó.
+  - Quién pagó no se guarda: se pregunta al origen cada vez, y solo lo ve quien puede verlo allí.
 - **Justificantes** de cada entrada, como enlace `https` a otro sitio, con número de documento, fecha de emisión y NIF del emisor. Se cambian también con el ejercicio cerrado o aprobado. La web nunca los abre ni los descarga.
 - **Actividades**, en *Asociación → Tesorería → Actividades*: unas jornadas, un torneo… Los ingresos y gastos del libro se asignan a una de forma optativa, y así se sabe cuánto cuesta cada una, en todos los ejercicios.
   - Se puede enlazar a un evento, un torneo o una mesa de la web. Solo se guarda cuál es: el título se lee al mostrarlo, para quien puede verlo.

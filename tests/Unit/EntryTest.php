@@ -77,6 +77,7 @@ final class EntryTest extends TestCase
             'an expense received from a grant' => [['grants' => self::shares(GrantShareKind::Received, 1_000)]],
             'income spent on a grant' => [['kind' => EntryKind::Income, 'grants' => self::shares(GrantShareKind::Spent, 1_000)]],
             'a transfer of a grant' => [['kind' => EntryKind::Transfer, 'categoryId' => null, 'toAccountId' => 'cash', 'grants' => self::shares(GrantShareKind::Spent, 1_000)]],
+            'a payment of another module of a grant' => [['kind' => EntryKind::Income, 'paymentId' => 'payment', 'grants' => self::shares(GrantShareKind::Received, 1_000)]],
             'a reversal that does not say why' => [['reversesEntryId' => 'other', 'notes' => ' ']],
         ];
     }
@@ -146,7 +147,18 @@ final class EntryTest extends TestCase
             'an expense' => [[], [GrantShareKind::Spent, GrantShareKind::Repaid]],
             'a transfer' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null], []],
             'a loan' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanReceived], []],
+            'a payment of another module' => [['kind' => EntryKind::Income, 'paymentId' => 'payment'], []],
         ];
+    }
+
+    /**
+     * With a payment lost on the way, it would be entered again
+     */
+    public function test_shared_otherwise_it_is_the_same_one(): void
+    {
+        $entry = $this->entry(['kind' => EntryKind::Income, 'counterparty' => 'Ayuntamiento', 'notes' => 'Nota', 'createdBy' => 'someone', 'activityId' => 'conference', 'paymentId' => 'payment', 'reversesEntryId' => 'other']);
+
+        $this->assertEquals($entry, $entry->sharedAs(new GrantShareList));
     }
 
     private static function shares(GrantShareKind $kind, int $cents): GrantShareList

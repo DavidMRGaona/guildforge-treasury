@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Integration;
 
 use App\Application\Mail\DTOs\MailCategoryDTO;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Console\Command;
@@ -254,7 +255,9 @@ final class GrantRemindersTest extends ModuleTestCase
     {
         $tasks = array_filter(app(Schedule::class)->events(), static fn (Event $task): bool => str_contains((string) $task->command, 'treasury:remind-grants'));
 
-        $this->assertSame(['30 7 * * *'], array_values(array_map(static fn (Event $task): string => $task->expression, $tasks)));
+        $this->assertEquals([['30 7 * * *', app(TimezoneServiceInterface::class)->displayTimezone()]], array_values(array_map(static fn (Event $task): array => [$task->expression, $task->timezone], $tasks)));
+        // Beside the pass of the payments of other modules
+        $this->assertCount(1, array_filter(app(Schedule::class)->events(), static fn (Event $task): bool => $task->description === 'treasury:payments'));
     }
 
     private function category(): MailCategoryDTO

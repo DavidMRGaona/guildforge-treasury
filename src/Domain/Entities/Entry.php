@@ -43,6 +43,7 @@ final readonly class Entry
      * @param  string|null  $reversesEntryId  the entry this one undoes, whole or in part
      * @param  string|null  $activityId  what it was for, only for income and expenses
      * @param  GrantShareList  $grants  the part of it that is of each grant, only for income and expenses
+     * @param  string|null  $paymentId  the payment of another module it comes from; it never changes
      *
      * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
      *                                  not above zero or is past the cap, or a text is too long
@@ -64,6 +65,7 @@ final readonly class Entry
         public ?string $createdBy = null,
         public ?string $activityId = null,
         public GrantShareList $grants = new GrantShareList,
+        public ?string $paymentId = null,
     ) {
         if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
             throw new InvalidArgumentException('An entry is above zero and up to the cap');
@@ -81,6 +83,10 @@ final readonly class Entry
 
         if (($kind === EntryKind::Equity) !== $movement instanceof EquityMovement) {
             throw new InvalidArgumentException('An entry of equity, and only that, says which movement it is');
+        }
+
+        if ($paymentId !== null && $kind !== EntryKind::Income) {
+            throw new InvalidArgumentException('A payment received is an income');
         }
 
         if ($activityId !== null && ! $kind->takesActivity()) {
@@ -106,14 +112,23 @@ final readonly class Entry
     }
 
     /**
-     * What it may be for a grant; nothing when no grant takes it. The one place that says so: what the
+     * Whether it follows a payment of another module rather than being written by hand
+     */
+    public function isAutomatic(): bool
+    {
+        return $this->paymentId !== null;
+    }
+
+    /**
+     * What it may be for a grant; nothing when no grant takes it, as one that follows its source: its
+     * amount changes, or it goes, without asking about any share. The one place that says so: what the
      * panel offers (TreasuryEntryModel::takingShares()) says the same.
      *
      * @return list<GrantShareKind>
      */
     public function shareKinds(): array
     {
-        return GrantShareKind::of($this->kind);
+        return $this->isAutomatic() ? [] : GrantShareKind::of($this->kind);
     }
 
     /**
@@ -138,6 +153,7 @@ final readonly class Entry
             createdBy: $this->createdBy,
             activityId: $this->activityId,
             grants: $grants,
+            paymentId: $this->paymentId,
         );
     }
 

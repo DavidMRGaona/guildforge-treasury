@@ -193,12 +193,12 @@ final class EntryActions
         return match ($refusal) {
             EntryRefusal::FutureDate, EntryRefusal::NoFiscalYear, EntryRefusal::YearClosed, EntryRefusal::YearApproved, EntryRefusal::NotInOldestOpenYear => 'occurred_on',
             EntryRefusal::AccountUnavailable => 'account_id',
-            EntryRefusal::CategoryUnavailable => 'category_id',
+            EntryRefusal::CategoryUnavailable, EntryRefusal::AutomaticInGrants => 'category_id',
             EntryRefusal::ActivityUnavailable => 'activity_id',
             EntryRefusal::ReversedTooMuch, EntryRefusal::SharedTooMuch => 'amount',
             // The shares are not always in sight, and nothing may be refused without a word
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
-            EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
+            EntryRefusal::ChangedMeanwhile, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }
 

@@ -10,21 +10,32 @@ use Filament\Resources\Pages\ListRecords;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
+use Modules\Treasury\Application\Services\PaymentSourcesInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\PaymentState;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
+use Modules\Treasury\Filament\Support\ShowsPayers;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
 
 final class ListTreasuryEntries extends ListRecords
 {
+    use ShowsPayers;
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryEntryResource::class;
+
+    /** The account of those to be classified, read once per request; blank without one */
+    private ?string $unclassified = null;
 
     public function getTitle(): string
     {
@@ -32,13 +43,48 @@ final class ListTreasuryEntries extends ListRecords
     }
 
     /**
-     * What the ledger leaves below zero and cannot be, while it is so
+     * What somebody has to look at: what the ledger leaves below zero and cannot be, and what comes
+     * from other modules and is not entered or its source lost
      */
     public function getSubheading(): ?Htmlable
     {
-        $shortfalls = Shortfalls::all();
+        $toReview = TreasuryEntryResource::sourceUnavailable(TreasuryEntryModel::query())->count();
+        $notEntered = TreasuryPaymentModel::query()->where('state', PaymentState::Waiting->value)->count();
+        $lines = array_map(e(...), Shortfalls::all());
 
-        return $shortfalls === [] ? null : new HtmlString(implode('<br>', array_map(e(...), $shortfalls)));
+        if ($toReview > 0) {
+            $lines[] = $this->linked(trans_choice('treasury::messages.entries.to_review', $toReview), TreasuryEntryResource::urlOfUnavailable());
+        }
+
+        if ($notEntered > 0) {
+            $lines[] = $this->linked(trans_choice('treasury::messages.entries.not_entered', $notEntered), TreasuryEntryResource::getUrl('payments'));
+        }
+
+        return $lines === [] ? null : new HtmlString(implode('<br>', $lines));
+    }
+
+    /**
+     * What somebody has to look at of an automatic entry: which account it goes to, and whether it was paid
+     *
+     * @return list<string>
+     */
+    public function marksOf(TreasuryEntryModel $entry): array
+    {
+        if ($entry->payment_id === null) {
+            return [];
+        }
+
+        $this->unclassified ??= app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId ?? '';
+
+        return array_values(array_filter([
+            $entry->account_id === $this->unclassified && $entry->reverses_entry_id === null ? TreasuryTexts::text('entries.filters.notices.unclassified') : null,
+            PaymentActions::isToReview($entry) ? TreasuryTexts::text('entries.filters.notices.source_unavailable') : null,
+        ]));
+    }
+
+    private function linked(string $text, string $url): string
+    {
+        return '<a href="'.e($url).'" style="text-decoration: underline">'.e($text).'</a>';
     }
 
     /**
@@ -97,7 +143,18 @@ final class ListTreasuryEntries extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label(TreasuryTexts::text('entries.create')), ChangeHistory::deletedEntries()];
+        return [CreateAction::make()->label(TreasuryTexts::text('entries.create')), $this->payments(), ChangeHistory::deletedEntries()];
+    }
+
+    private function payments(): Action
+    {
+        return Action::make('payments')
+            ->label(TreasuryTexts::text('payments.open'))
+            ->icon('heroicon-o-arrow-down-on-square-stack')
+            ->color('gray')
+            ->url(TreasuryEntryResource::getUrl('payments'))
+            // Nothing to see while no module offers any
+            ->visible(static fn (): bool => app(PaymentSourcesInterface::class)->all() !== []);
     }
 
     protected function goneText(): string
