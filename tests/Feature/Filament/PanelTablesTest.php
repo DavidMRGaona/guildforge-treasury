@@ -22,12 +22,14 @@ use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreasuryCategories;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ManagePayments;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasuryGrants;
 use Modules\Treasury\Filament\Support\ActivityActions;
 use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Filament\Support\PaymentActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -64,7 +66,12 @@ final class PanelTablesTest extends ModuleTestCase
             'ledger' => [
                 ListTreasuryEntries::class,
                 ['occurred_on' => 'sm', 'concept' => null, 'category' => 'md', 'account' => 'xl', 'activity' => '2xl', 'amount' => null],
-                ['view', 'edit', EntryActions::VOUCHERS, EntryActions::REVERSE, ChangeHistory::ENTRY, 'delete'],
+                ['view', 'edit', EntryActions::VOUCHERS, EntryActions::REVERSE, PaymentActions::KEEP, PaymentActions::ANNUL, ChangeHistory::ENTRY, 'delete'],
+            ],
+            'payments not entered' => [
+                ManagePayments::class,
+                ['paid_on' => 'sm', 'concept' => null, 'waits_for' => 'md', 'source' => '2xl', 'amount' => null],
+                [PaymentActions::ANNUL],
             ],
             'activities' => [
                 ListTreasuryActivities::class,

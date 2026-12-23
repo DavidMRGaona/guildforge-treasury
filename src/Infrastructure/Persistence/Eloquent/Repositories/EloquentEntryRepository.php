@@ -48,6 +48,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             'reverses_entry_id' => $entry->reversesEntryId,
             'created_by' => $entry->createdBy,
             'activity_id' => $entry->activityId,
+            'payment_id' => $entry->paymentId,
         ])->save();
 
         $this->saveShares($entry);
@@ -82,9 +83,37 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
         return $cents;
     }
 
-    public function anyInYear(string $fiscalYearId): bool
+    public function lockOfPayment(string $paymentId): ?Entry
     {
-        return TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->exists();
+        return $this->toEntity(TreasuryEntryModel::query()
+            ->where('payment_id', $paymentId)
+            ->whereNull('reverses_entry_id')
+            ->whereDoesntHave('reversals')
+            ->lockForUpdate()
+            ->first());
+    }
+
+    public function lockAutomaticIn(string $fiscalYearId): array
+    {
+        return array_values(array_filter($this->automaticIn($fiscalYearId)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->map($this->toEntity(...))
+            ->all()));
+    }
+
+    public function countAutomaticIn(string $fiscalYearId): int
+    {
+        return $this->automaticIn($fiscalYearId)->count();
+    }
+
+    public function anyWrittenIn(string $fiscalYearId): bool
+    {
+        return TreasuryEntryModel::query()
+            ->where('fiscal_year_id', $fiscalYearId)
+            ->where(static fn (Builder $query): Builder => $query->whereNull('payment_id')->orWhereNotNull('reverses_entry_id'))
+            ->exists();
     }
 
     public function anyInAccount(string $accountId): bool
@@ -100,6 +129,17 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
     public function anyInActivity(string $activityId): bool
     {
         return TreasuryEntryModel::query()->where('activity_id', $activityId)->exists();
+    }
+
+    /**
+     * @return Builder<TreasuryEntryModel>
+     */
+    private function automaticIn(string $fiscalYearId): Builder
+    {
+        return TreasuryEntryModel::query()
+            ->where('fiscal_year_id', $fiscalYearId)
+            ->whereNotNull('payment_id')
+            ->whereNull('reverses_entry_id');
     }
 
     private function toEntity(?TreasuryEntryModel $model): ?Entry
@@ -127,6 +167,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             grants: new GrantShareList(array_values($model->grantShares()->get()
                 ->map(static fn (TreasuryGrantShareModel $share): GrantShare => new GrantShare($share->grant_id, GrantShareKind::from($share->kind), Money::fromCents($share->amount_cents)))
                 ->all())),
+            paymentId: $model->payment_id,
         );
     }
 

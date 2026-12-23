@@ -11,6 +11,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -43,6 +44,9 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
  */
 final class FiscalYearResource extends BaseResource
 {
+    /** Closed, with figures that have changed since */
+    private const string OUTDATED = 'outdated';
+
     protected static ?string $model = TreasuryFiscalYearModel::class;
 
     protected static ?string $recordTitleAttribute = 'label';
@@ -104,6 +108,10 @@ final class FiscalYearResource extends BaseResource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
+            Callout::make(self::text('outdated.explained'))
+                ->warning()
+                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->outdated_since !== null),
+
             Section::make(self::text('sections.year'))
                 ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
                 ->schema([
@@ -115,6 +123,7 @@ final class FiscalYearResource extends BaseResource
                     TextEntry::make('status')
                         ->label(self::text('fields.status'))
                         ->badge()
+                        ->state(self::stateOf(...))
                         ->formatStateUsing(self::status(...))
                         ->color(self::statusColour(...)),
                     TextEntry::make('opened_by')
@@ -142,6 +151,7 @@ final class FiscalYearResource extends BaseResource
                 TextColumn::make('status')
                     ->label(self::text('fields.status'))
                     ->badge()
+                    ->state(self::stateOf(...))
                     ->formatStateUsing(self::status(...))
                     ->color(self::statusColour(...)),
 
@@ -266,9 +276,14 @@ final class FiscalYearResource extends BaseResource
         return TreasuryTexts::period($record->starts_on, $record->ends_on);
     }
 
+    private static function stateOf(TreasuryFiscalYearModel $record): string
+    {
+        return $record->outdated_since === null ? $record->status : self::OUTDATED;
+    }
+
     private static function status(mixed $state): string
     {
-        return is_string($state) ? self::text('statuses.'.$state) : '';
+        return is_string($state) ? self::text($state === self::OUTDATED ? 'outdated.status' : 'statuses.'.$state) : '';
     }
 
     private static function statusColour(mixed $state): string
@@ -276,6 +291,7 @@ final class FiscalYearResource extends BaseResource
         return match ($state) {
             FiscalYearStatus::Open->value => 'info',
             FiscalYearStatus::Closed->value => 'warning',
+            self::OUTDATED => 'danger',
             default => 'success',
         };
     }

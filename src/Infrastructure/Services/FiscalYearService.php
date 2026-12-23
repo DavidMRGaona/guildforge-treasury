@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
@@ -27,6 +28,7 @@ use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
+use Modules\Treasury\Jobs\PassAllPaymentsJob;
 
 final readonly class FiscalYearService implements FiscalYearServiceInterface
 {
@@ -39,6 +41,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         private AccountRepositoryInterface $accounts,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
+        private PaymentFollowerInterface $follower,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -67,6 +70,8 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
             $this->refuse($this->refusalAfter($last));
             $year = $last->next(Str::uuid7()->toString(), $actorId);
             $this->years->add($year);
+            // Those waiting for it
+            PassAllPaymentsJob::dispatch()->afterCommit();
 
             return $year;
         });
@@ -86,8 +91,14 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
 
     public function reopen(string $id): FiscalYear
     {
-        return $this->change($id, static function (FiscalYear $year): void {
-            $year->reopen();
+        return DB::transaction(function () use ($id): FiscalYear {
+            $year = $this->change($id, static function (FiscalYear $year): void {
+                $year->reopen();
+            });
+            // What changed in an approved year may have been waiting for one that takes it
+            PassAllPaymentsJob::dispatch()->afterCommit();
+
+            return $year;
         });
     }
 
@@ -106,7 +117,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
             $year->status === FiscalYearStatus::Approved => FiscalYearRefusal::Approved,
             ! $year->isOpen() => FiscalYearRefusal::NotOpen,
             $this->years->last()?->id !== $year->id => FiscalYearRefusal::NotLast,
-            $this->entries->anyInYear($id) => FiscalYearRefusal::HasEntries,
+            $this->entries->anyWrittenIn($id) => FiscalYearRefusal::HasEntries,
             $this->checks->anyInYear($id) => FiscalYearRefusal::HasBalanceChecks,
             $this->budgets->anyOf(BudgetOwner::fiscalYear($id)) => FiscalYearRefusal::HasBudget,
             default => null,
@@ -118,6 +129,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         DB::transaction(function () use ($id, $actorId): void {
             $this->lock->acquire();
             $this->refuse($this->deletionRefusal($id));
+            $this->follower->takeOutOf($id, $actorId);
             $this->forgetOpening($id, $actorId);
             $this->years->delete($id);
 

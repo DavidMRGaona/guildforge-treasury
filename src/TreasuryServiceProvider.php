@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Treasury;
 
 use App\Application\Modules\DTOs\PermissionDTO;
+use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Modules\ModuleServiceProvider;
 use Filament\Pages\Page;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
@@ -18,6 +22,9 @@ use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\PayersInterface;
+use Modules\Treasury\Application\Services\PaymentFollowerInterface;
+use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
@@ -32,6 +39,7 @@ use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -52,6 +60,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentEn
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentFiscalYearRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentGrantRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentOpeningRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentSourcePaymentRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentVoucherRepository;
 use Modules\Treasury\Infrastructure\Services\AccountService;
 use Modules\Treasury\Infrastructure\Services\ActivityService;
@@ -64,10 +73,15 @@ use Modules\Treasury\Infrastructure\Services\FiscalYearService;
 use Modules\Treasury\Infrastructure\Services\GrantFigures;
 use Modules\Treasury\Infrastructure\Services\GrantService;
 use Modules\Treasury\Infrastructure\Services\OpeningService;
+use Modules\Treasury\Infrastructure\Services\Payers;
+use Modules\Treasury\Infrastructure\Services\PaymentFollower;
+use Modules\Treasury\Infrastructure\Services\PaymentSources;
 use Modules\Treasury\Infrastructure\Services\SettlementService;
 use Modules\Treasury\Infrastructure\Services\TreasuryBalances;
 use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
+use Modules\Treasury\Jobs\PassAllPaymentsJob;
+use Modules\Treasury\Listeners\NoteAnnouncedPayment;
 use Modules\Treasury\Policies\TreasuryAccountPolicy;
 use Modules\Treasury\Policies\TreasuryActivityPolicy;
 use Modules\Treasury\Policies\TreasuryBalanceCheckPolicy;
@@ -103,6 +117,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(FiscalYearRepositoryInterface::class, EloquentFiscalYearRepository::class);
         $this->app->bind(GrantRepositoryInterface::class, EloquentGrantRepository::class);
         $this->app->bind(OpeningRepositoryInterface::class, EloquentOpeningRepository::class);
+        $this->app->bind(SourcePaymentRepositoryInterface::class, EloquentSourcePaymentRepository::class);
         $this->app->bind(VoucherRepositoryInterface::class, EloquentVoucherRepository::class);
         $this->app->bind(AccountServiceInterface::class, AccountService::class);
         $this->app->bind(ActivityServiceInterface::class, ActivityService::class);
@@ -115,10 +130,27 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(GrantFiguresInterface::class, GrantFigures::class);
         $this->app->bind(GrantServiceInterface::class, GrantService::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
+        $this->app->bind(PayersInterface::class, Payers::class);
+        $this->app->bind(PaymentFollowerInterface::class, PaymentFollower::class);
+        $this->app->bind(PaymentSourcesInterface::class, PaymentSources::class);
         $this->app->bind(SettlementServiceInterface::class, SettlementService::class);
         $this->app->bind(TreasuryBalancesInterface::class, TreasuryBalances::class);
         $this->app->bind(VoucherServiceInterface::class, VoucherService::class);
         $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        Event::listen(PaymentAnnounced::class, NoteAnnouncedPayment::class);
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            // At night where people are: the display zone, not the server's
+            $schedule->job(new PassAllPaymentsJob)
+                ->dailyAt('04:30')
+                ->timezone(app(TimezoneServiceInterface::class)->displayTimezone())
+                ->name('treasury:payments');
+        });
     }
 
     /**

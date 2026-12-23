@@ -16,6 +16,7 @@ use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
+use Modules\Treasury\Jobs\PassAllPaymentsJob;
 
 /**
  * The settings in the row the core keeps for the module, written through the core's service so
@@ -59,6 +60,8 @@ final readonly class TreasurySettingsService implements TreasurySettingsInterfac
 
             // Over what is stored, so keys this release does not know are kept
             $this->modules->updateSettings(new ModuleName(self::MODULE), [...$this->stored(), ...$settings->toStored()]);
+            // Those that had no account to go to
+            PassAllPaymentsJob::dispatch()->afterCommit();
         });
     }
 

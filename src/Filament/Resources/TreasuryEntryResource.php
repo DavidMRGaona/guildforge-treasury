@@ -12,6 +12,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -30,12 +31,14 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\EditTreasuryEntry;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ManagePayments;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasuryEntry;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\GrantActions;
 use Modules\Treasury\Filament\Support\GrantShareFields;
+use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -119,6 +122,10 @@ final class TreasuryEntryResource extends BaseResource
         $vouchers = 'treasury::filament.vouchers';
 
         return $schema->columns(1)->components([
+            Callout::make(TreasuryTexts::text('payments.review.notice'))
+                ->description(TreasuryTexts::text('payments.review.explained'))
+                ->warning()
+                ->visible(PaymentActions::isToReview(...)),
             Section::make()
                 ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
                 ->schema([
@@ -157,10 +164,27 @@ final class TreasuryEntryResource extends BaseResource
                         ->columnSpanFull(),
                     TextEntry::make('counterparty')
                         ->label(self::text('fields.counterparty'))
+                        ->hidden(self::isAutomatic(...))
                         ->placeholder('—'),
+                    TextEntry::make('payer')
+                        ->label(self::text('fields.payer'))
+                        ->visible(self::isAutomatic(...))
+                        ->state(static fn (ViewTreasuryEntry $livewire): ?string => $livewire->payer()?->title)
+                        ->url(static fn (ViewTreasuryEntry $livewire): ?string => $livewire->payer()?->url)
+                        ->placeholder('—'),
+                    TextEntry::make('source')
+                        ->label(self::text('fields.source'))
+                        ->visible(self::isAutomatic(...))
+                        ->state(static fn (TreasuryEntryModel $record): ?string => $record->payment?->source?->label),
+                    TextEntry::make('source_paid_on')
+                        ->label(self::text('fields.source_paid_on'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->payment?->paid_on !== null && ! $record->payment->paid_on->isSameDay($record->occurred_on))
+                        ->state(static fn (TreasuryEntryModel $record): ?string => $record->payment?->paid_on?->format('d/m/Y')),
                     TextEntry::make('created_by')
                         ->label(self::text('fields.created_by'))
-                        ->state(static fn (TreasuryEntryModel $record): string => TreasuryTexts::person($record->creator)),
+                        ->state(static fn (TreasuryEntryModel $record): string => $record->payment_id !== null && $record->created_by === null
+                            ? self::text('automatic.by')
+                            : TreasuryTexts::person($record->creator)),
                     TextEntry::make('concept')
                         ->label(self::text('fields.concept'))
                         ->columnSpanFull(),
@@ -203,8 +227,10 @@ final class TreasuryEntryResource extends BaseResource
                 TextColumn::make('concept')
                     ->label(self::text('fields.concept'))
                     // Where the day and the activity have no room for a column of their own
-                    ->description(static fn (TreasuryEntryModel $record): HtmlString => new HtmlString(
+                    ->description(static fn (TreasuryEntryModel $record, ListTreasuryEntries $livewire): HtmlString => new HtmlString(
                         '<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'
+                        .'<span class="block">'.e($livewire->payerOf($record)?->title).'</span>'
+                        .implode('', array_map(static fn (string $mark): string => '<span class="block" style="font-weight: 600">'.e($mark).'</span>', $livewire->marksOf($record)))
                         .($record->activity === null ? '' : '<span class="block 2xl:hidden">'.e($record->activity->name).'</span>'),
                     ))
                     ->searchable()
@@ -236,7 +262,7 @@ final class TreasuryEntryResource extends BaseResource
                     ->color(self::amountColour(...))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category', 'activity']))
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['fiscalYear', 'account', 'toAccount', 'category', 'activity', 'payment']))
             ->description(static fn (ListTreasuryEntries $livewire): string => $livewire->totals())
             ->filters([
                 SelectFilter::make('fiscal_year_id')
@@ -274,16 +300,30 @@ final class TreasuryEntryResource extends BaseResource
                     ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
                         ? $query->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $data['value']))
                         : $query),
+                SelectFilter::make('origin')
+                    ->excludeWhenResolvingRecord()
+                    ->label(self::text('filters.origin'))
+                    ->options([
+                        'by_hand' => self::text('filters.origins.by_hand'),
+                        'automatic' => self::text('filters.origins.automatic'),
+                    ])
+                    ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'by_hand' => $query->whereNull('payment_id'),
+                        'automatic' => $query->whereNotNull('payment_id'),
+                        default => $query,
+                    }),
                 SelectFilter::make('notice')
                     ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.notice'))
                     ->options([
                         'unclassified' => self::text('filters.notices.unclassified'),
+                        'source_unavailable' => self::text('filters.notices.source_unavailable'),
                         'big_prize' => self::text('filters.notices.big_prize'),
                         'grant_unshared' => self::text('filters.notices.grant_unshared'),
                     ])
                     ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         'unclassified' => self::unclassified($query),
+                        'source_unavailable' => self::sourceUnavailable($query),
                         'big_prize' => $query->where('amount_cents', '>', EntryForm::PRIZE_NOTICE_CENTS)
                             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('is_prize', true)),
                         // Of an open year or not: in an approved one it only says what was left
@@ -300,6 +340,8 @@ final class TreasuryEntryResource extends BaseResource
                     EditAction::make(),
                     EntryActions::vouchers(),
                     EntryActions::reverse(),
+                    PaymentActions::keep(),
+                    PaymentActions::annul(),
                     ChangeHistory::entry(),
                     EntryActions::delete(),
                 ]),
@@ -325,14 +367,42 @@ final class TreasuryEntryResource extends BaseResource
         return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'grant' => ['value' => $grantId]]]);
     }
 
+    /**
+     * Those whose source has the payment no more, whatever the year
+     */
+    public static function urlOfUnavailable(): string
+    {
+        return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'notice' => ['value' => 'source_unavailable']]]);
+    }
+
+    /**
+     * The entries in force of the payments their source lost
+     *
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    public static function sourceUnavailable(Builder $query): Builder
+    {
+        return $query
+            ->whereNull('reverses_entry_id')
+            ->whereDoesntHave('reversals')
+            ->whereHas('payment', static fn (Builder $payment): Builder => $payment->whereNotNull('unavailable_since'));
+    }
+
     public static function getPages(): array
     {
         return [
             'index' => ListTreasuryEntries::route('/'),
             'create' => CreateTreasuryEntry::route('/create'),
+            'payments' => ManagePayments::route('/cobros'),
             'view' => ViewTreasuryEntry::route('/{record}'),
             'edit' => EditTreasuryEntry::route('/{record}/edit'),
         ];
+    }
+
+    private static function isAutomatic(TreasuryEntryModel $record): bool
+    {
+        return $record->payment_id !== null;
     }
 
     /**

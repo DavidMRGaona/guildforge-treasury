@@ -35,6 +35,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
  * @property string|null $reverses_entry_id
  * @property string|null $created_by
  * @property string|null $activity_id
+ * @property string|null $payment_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryFiscalYearModel $fiscalYear
@@ -42,6 +43,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
  * @property-read TreasuryAccountModel|null $toAccount
  * @property-read TreasuryCategoryModel|null $category
  * @property-read TreasuryActivityModel|null $activity
+ * @property-read TreasuryPaymentModel|null $payment
  * @property-read TreasuryEntryModel|null $reversed
  * @property-read Collection<int, TreasuryEntryModel> $reversals
  * @property-read Collection<int, TreasuryVoucherModel> $vouchers
@@ -63,7 +65,7 @@ final class TreasuryEntryModel extends Model
      */
     protected $fillable = [
         'fiscal_year_id', 'kind', 'occurred_on', 'account_id', 'to_account_id', 'amount_cents', 'effect_cents', 'category_id',
-        'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by', 'activity_id',
+        'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by', 'activity_id', 'payment_id',
     ];
 
     /**
@@ -120,6 +122,16 @@ final class TreasuryEntryModel extends Model
     }
 
     /**
+     * The payment of another module it comes from
+     *
+     * @return BelongsTo<TreasuryPaymentModel, $this>
+     */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryPaymentModel::class, 'payment_id');
+    }
+
+    /**
      * The one it undoes, when it is a reversal
      *
      * @return BelongsTo<self, $this>
@@ -163,7 +175,7 @@ final class TreasuryEntryModel extends Model
      */
     public function scopeTakingShares(Builder $query, GrantShareKind $kind): Builder
     {
-        return $query->whereIn('kind', array_filter(EntryKind::cases(), static fn (EntryKind $entry): bool => in_array($kind, GrantShareKind::of($entry), true)));
+        return $query->whereNull('payment_id')->whereIn('kind', array_filter(EntryKind::cases(), static fn (EntryKind $entry): bool => in_array($kind, GrantShareKind::of($entry), true)));
     }
 
     /**

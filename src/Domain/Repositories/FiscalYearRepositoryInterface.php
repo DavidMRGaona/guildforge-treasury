@@ -35,9 +35,14 @@ interface FiscalYearRepositoryInterface
     public function add(FiscalYear $year): void;
 
     /**
-     * Stores its status, the only thing of a year that changes
+     * Stores its status, and whether what was closed is still true
      */
     public function saveStatus(FiscalYear $year): void;
+
+    /**
+     * The figures of a closed year have changed since; nothing for any other
+     */
+    public function outdate(string $id): void;
 
     public function delete(string $id): void;
 }
