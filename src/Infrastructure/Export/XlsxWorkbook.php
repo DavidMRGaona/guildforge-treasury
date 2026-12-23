@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Infrastructure\Export;
+
+use DateTimeInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\DateTimeCell;
+use OpenSpout\Common\Entity\Cell\EmptyCell;
+use OpenSpout\Common\Entity\Cell\NumericCell;
+use OpenSpout\Common\Entity\Cell\StringCell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Common\Exception\OpenSpoutException;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
+use OpenSpout\Writer\XLSX\Options;
+use OpenSpout\Writer\XLSX\Writer;
+use RuntimeException;
+
+/**
+ * Sheets as an Excel workbook, through openspout, which the core already installs. Every text is a
+ * text cell and guarded (Cell::fromValue() would make a formula of one starting with "="); amounts
+ * are numbers with two decimals, days are dates and what is missing is blank.
+ */
+final readonly class XlsxWorkbook
+{
+    private const string AMOUNT_FORMAT = '#,##0.00';
+
+    private const string DATE_FORMAT = 'dd/mm/yyyy';
+
+    private const float FIRST_WIDTH = 42.0;
+
+    private const float WIDTH = 22.0;
+
+    /**
+     * @param  non-empty-list<ExportSheet>  $sheets
+     *
+     * @throws RuntimeException when it cannot be written
+     */
+    public function bytes(array $sheets): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'treasury-export-');
+
+        if ($path === false) {
+            throw new RuntimeException('No temporary file for the export');
+        }
+
+        try {
+            $this->write($path, $sheets);
+            $bytes = file_get_contents($path);
+        } catch (OpenSpoutException $exception) {
+            throw new RuntimeException('The export could not be written', $exception->getCode(), previous: $exception);
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
+        return $bytes === false || $bytes === '' ? throw new RuntimeException('The export was not written') : $bytes;
+    }
+
+    /**
+     * @param  non-empty-list<ExportSheet>  $sheets
+     */
+    private function write(string $path, array $sheets): void
+    {
+        $writer = new Writer(new Options);
+        $writer->openToFile($path);
+
+        try {
+            foreach ($sheets as $index => $sheet) {
+                $index === 0 ? $writer->getCurrentSheet() : $writer->addNewSheetAndMakeItCurrent();
+                $this->writeSheet($writer, $sheet);
+            }
+        } finally {
+            // Also after a failure: closing removes the temporary parts
+            $writer->close();
+        }
+    }
+
+    private function writeSheet(Writer $writer, ExportSheet $sheet): void
+    {
+        $columns = max([count($sheet->headers), ...array_map(count(...), [...$sheet->rows, ...$sheet->totals])]);
+        $current = $writer->getCurrentSheet();
+        $current->setName($sheet->name);
+        for ($column = 1; $column <= $columns; $column++) {
+            $current->setColumnWidth($column === 1 ? self::FIRST_WIDTH : self::WIDTH, $column);
+        }
+
+        if ($sheet->headers !== []) {
+            // The headers stay in view while scrolling
+            $current->setSheetView((new SheetView)->setFreezeRow(2));
+            $writer->addRow($this->row($sheet->headers, true));
+        }
+        foreach ($sheet->rows as $row) {
+            $writer->addRow($this->row($row, false));
+        }
+        foreach ($sheet->totals as $row) {
+            $writer->addRow($this->row($row, true));
+        }
+    }
+
+    /**
+     * @param  list<string|int|Money|DateTimeInterface|null>  $values
+     */
+    private function row(array $values, bool $isBold): Row
+    {
+        $style = static fn (): Style => $isBold ? (new Style)->setFontBold() : new Style;
+
+        return new Row(array_map(static fn (string|int|Money|DateTimeInterface|null $value): Cell => match (true) {
+            $value === null => new EmptyCell(null, null),
+            is_string($value) => new StringCell(FormulaGuard::neutralise($value), $style()->setShouldWrapText()),
+            is_int($value) => new NumericCell($value, $style()),
+            $value instanceof Money => new NumericCell($value->cents / 100, $style()->setFormat(self::AMOUNT_FORMAT)),
+            default => new DateTimeCell($value, $style()->setFormat(self::DATE_FORMAT)),
+        }, $values));
+    }
+}

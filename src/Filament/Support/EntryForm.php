@@ -18,6 +18,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\GrantAccountDTO;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
@@ -36,7 +37,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 final class EntryForm
 {
     /** A prize above 300 € is subject to withholding of the income tax: only said, never worked out */
-    public const int PRIZE_NOTICE_CENTS = 30_000;
+    public const int PRIZE_NOTICE_CENTS = GrantAccountDTO::PRIZE_NOTICE_CENTS;
 
     /**
      * @return list<Component>

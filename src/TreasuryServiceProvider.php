@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Treasury;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Modules\ModuleServiceProvider;
 use Filament\Pages\Page;
+use Illuminate\Console\Scheduling\Schedule;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
@@ -15,13 +19,16 @@ use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
+use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
+use Modules\Treasury\Console\Commands\RemindGrantDeadlines;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
@@ -61,7 +68,9 @@ use Modules\Treasury\Infrastructure\Services\BudgetService;
 use Modules\Treasury\Infrastructure\Services\CategoryService;
 use Modules\Treasury\Infrastructure\Services\EntryService;
 use Modules\Treasury\Infrastructure\Services\FiscalYearService;
+use Modules\Treasury\Infrastructure\Services\GrantAccount;
 use Modules\Treasury\Infrastructure\Services\GrantFigures;
+use Modules\Treasury\Infrastructure\Services\GrantReminders;
 use Modules\Treasury\Infrastructure\Services\GrantService;
 use Modules\Treasury\Infrastructure\Services\OpeningService;
 use Modules\Treasury\Infrastructure\Services\SettlementService;
@@ -84,6 +93,9 @@ use Modules\Treasury\Policies\TreasuryGrantPolicy;
  */
 final class TreasuryServiceProvider extends ModuleServiceProvider
 {
+    /** Mail category: the deadlines to justify the grants */
+    public const string MAIL_GRANTS = 'treasury.grants';
+
     public function moduleName(): string
     {
         return 'treasury';
@@ -112,13 +124,48 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(CategoryServiceInterface::class, CategoryService::class);
         $this->app->bind(EntryServiceInterface::class, EntryService::class);
         $this->app->bind(FiscalYearServiceInterface::class, FiscalYearService::class);
+        $this->app->bind(GrantAccountInterface::class, GrantAccount::class);
         $this->app->bind(GrantFiguresInterface::class, GrantFigures::class);
+        $this->app->bind(GrantRemindersInterface::class, GrantReminders::class);
         $this->app->bind(GrantServiceInterface::class, GrantService::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
         $this->app->bind(SettlementServiceInterface::class, SettlementService::class);
         $this->app->bind(TreasuryBalancesInterface::class, TreasuryBalances::class);
         $this->app->bind(VoucherServiceInterface::class, VoucherService::class);
         $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RemindGrantDeadlines::class]);
+        }
+
+        // Only when the scheduler is resolved, so web requests do not build it
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            // In the morning: it also sends mails
+            $schedule->command('treasury:remind-grants')->dailyAt('07:30')->withoutOverlapping();
+        });
+    }
+
+    /**
+     * @return array<MailCategoryDTO>
+     */
+    public function registerMailCategories(): array
+    {
+        return [
+            MailCategoryDTO::optional(
+                key: self::MAIL_GRANTS,
+                section: 'treasury::messages.title',
+                label: 'treasury::messages.grants.reminders.category',
+                description: 'treasury::messages.grants.reminders.category_description',
+                audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, TreasuryPermissions::MANAGE),
+                icon: 'credit-card',
+                site: true,
+            ),
+        ];
     }
 
     /**

@@ -42,6 +42,14 @@ final class TreasuryGrantPolicy
         return $this->create($user);
     }
 
+    /**
+     * Its account, printed or as a file
+     */
+    public function exportAny(UserModel $user): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::VIEW_ANY);
+    }
+
     public function deleteAny(UserModel $user): bool
     {
         return false;
