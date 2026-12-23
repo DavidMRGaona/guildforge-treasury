@@ -110,6 +110,8 @@
 
         .small { display: block; font-size: 12px; color: #57534e; }
 
+        .document + .document { margin-top: 6px; }
+
         .empty { margin: 0 0 24px; color: #57534e; }
 
         .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 40px; break-inside: avoid; }

@@ -69,12 +69,17 @@
                                     <td>
                                         {{ $expense->creditor ?? $text('unsaid') }}
                                         <span class="small">{{ $expense->concept }}</span>
+                                        @unless ($expense->isOfActivity)
+                                            <span class="small">{{ $text('only_shared') }}</span>
+                                        @endunless
                                     </td>
                                     <td>
                                         @forelse ($expense->vouchers->vouchers as $voucher)
-                                            {{ $voucher->documentNumber ?? $text('unsaid') }}
-                                            <span class="small">{{ $voucher->issuedOn?->format('d/m/Y') ?? $text('no_day') }}</span>
-                                            <span class="small">{{ $text('tax_id', ['id' => $voucher->issuerTaxId ?? $text('unsaid')]) }}</span>
+                                            <div class="document">
+                                                {{ $voucher->documentNumber ?? $text('unsaid') }}
+                                                <span class="small">{{ $voucher->issuedOn?->format('d/m/Y') ?? $text('no_day') }}</span>
+                                                <span class="small">{{ $text('tax_id', ['id' => $voucher->issuerTaxId ?? $text('unsaid')]) }}</span>
+                                            </div>
                                         @empty
                                             {{ GrantAccountTexts::noVoucher($expense) }}
                                         @endforelse
@@ -82,9 +87,6 @@
                                     <td class="day">{{ $expense->paidOn->format('d/m/Y') }}</td>
                                     <td class="number">
                                         {{ $money($expense->amount) }}
-                                        @unless ($expense->isOfActivity)
-                                            <span class="small" style="white-space: normal">{{ $text('only_shared') }}</span>
-                                        @endunless
                                     </td>
                                     <td class="number">{{ $money($expense->shared) }}</td>
                                 </tr>
