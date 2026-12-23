@@ -19,7 +19,7 @@ use Modules\Treasury\Application\DTOs\ActivityDataDTO;
 use Modules\Treasury\Domain\Entities\Activity;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
+use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\EditTreasuryActivity;
 
 /**
  * The form of an activity. What its fields refuse, the service refuses again.
@@ -81,7 +81,7 @@ final class ActivityForm
                 ->schema([
                     Select::make('link_type')
                         ->label(LinkedRecords::text('type'))
-                        ->options(static fn (?TreasuryActivityModel $record): array => LinkedRecords::types($record?->link_type))
+                        ->options(static fn (object $livewire): array => LinkedRecords::types(self::linkRead($livewire)?->type))
                         ->placeholder(LinkedRecords::text('none'))
                         ->native(false)
                         ->live()
@@ -93,7 +93,7 @@ final class ActivityForm
                         ->label(LinkedRecords::text('record'))
                         ->options(static fn (Get $get): array => LinkedRecords::options($get('link_type')))
                         ->getSearchResultsUsing(static fn (string $search, Get $get): array => LinkedRecords::options($get('link_type'), $search))
-                        ->getOptionLabelUsing(static fn (mixed $value, Get $get, ?TreasuryActivityModel $record): ?string => self::linkLabel($get('link_type'), $value, $record))
+                        ->getOptionLabelUsing(static fn (mixed $value, Get $get, object $livewire): ?string => self::linkLabel($get('link_type'), $value, self::linkRead($livewire)))
                         ->native(false)
                         ->searchable()
                         ->visible(static fn (Get $get): bool => is_string($get('link_type')) && $get('link_type') !== '')
@@ -139,17 +139,23 @@ final class ActivityForm
     }
 
     /**
-     * The one it is linked to already keeps a name though it cannot be seen, so the rest can be saved
+     * The one it was linked to when the page was opened keeps a name though it cannot be seen, so the
+     * rest can be saved
      */
-    private static function linkLabel(mixed $type, mixed $id, ?TreasuryActivityModel $record): ?string
+    private static function linkLabel(mixed $type, mixed $id, ?RecordLink $had): ?string
     {
         $linked = LinkedRecords::find($type, $id);
 
         return match (true) {
             $linked instanceof LinkableRecordDTO => LinkedRecords::label($linked),
-            $record?->link_id !== null && $record->link_type === $type && $record->link_id === $id => LinkedRecords::text('unavailable'),
+            $had instanceof RecordLink && $had->type === $type && $had->id === $id => LinkedRecords::text('unavailable'),
             default => null,
         };
+    }
+
+    private static function linkRead(object $livewire): ?RecordLink
+    {
+        return $livewire instanceof EditTreasuryActivity && $livewire->linkRead !== null ? RecordLink::fromText($livewire->linkRead) : null;
     }
 
     private static function text(string $key): string

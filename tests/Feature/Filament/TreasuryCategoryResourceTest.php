@@ -206,6 +206,16 @@ final class TreasuryCategoryResourceTest extends ModuleTestCase
         $this->assertDatabaseMissing('treasury_categories', ['id' => $sales->id]);
     }
 
+    public function test_the_deletion_stays_open_when_a_change_of_type_takes_its_row_out_of_the_filter(): void
+    {
+        $sales = $this->named('Ventas');
+        $list = Livewire::test(ListTreasuryCategories::class)->filterTable('type', CategoryType::Income->value)->mountAction(TestAction::make(DeleteAction::class)->table($sales));
+        $this->editCategory($sales->id, new CategoryDataDTO('Ventas', CategoryType::Expense, ModelLine::OtherCosts));
+
+        $list->setActionData(['confirmation' => true])->callMountedAction();
+        $this->assertModelMissing($sales);
+    }
+
     public function test_a_page_left_open_undoes_nothing_somebody_else_changed_meanwhile(): void
     {
         $sales = $this->named('Ventas');

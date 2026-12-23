@@ -63,7 +63,6 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
-                            $set('activity_id', null);
                         })
                         ->required()
                         ->columnSpanFull(),

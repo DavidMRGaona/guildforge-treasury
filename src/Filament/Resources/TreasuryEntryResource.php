@@ -230,11 +230,14 @@ final class TreasuryEntryResource extends BaseResource
             ->description(static fn (ListTreasuryEntries $livewire): string => $livewire->totals())
             ->filters([
                 SelectFilter::make('fiscal_year_id')
+                    // On every filter: the dialog of a row stays open when a change takes it out of them meanwhile
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.year'))
                     ->options(static fn (): array => TreasuryFiscalYearModel::query()->orderByDesc('position')->pluck('label', 'id')->all())
                     ->default(self::yearNow(...)),
 
                 SelectFilter::make('account')
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.account'))
                     ->options(static fn (): array => TreasuryAccountModel::query()->orderBy('sort')->pluck('name', 'id')->all())
                     ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
@@ -242,16 +245,19 @@ final class TreasuryEntryResource extends BaseResource
                         : $query),
 
                 SelectFilter::make('category_id')
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.category'))
                     ->options(static fn (): array => TreasuryCategoryModel::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable(),
 
                 SelectFilter::make('activity_id')
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.activity'))
                     ->options(self::activities(...))
                     ->searchable(),
 
                 SelectFilter::make('notice')
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('filters.notice'))
                     ->options([
                         'unclassified' => self::text('filters.notices.unclassified'),

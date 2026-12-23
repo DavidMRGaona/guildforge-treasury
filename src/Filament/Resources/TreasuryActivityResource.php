@@ -184,6 +184,8 @@ final class TreasuryActivityResource extends BaseResource
             ], 'effect_cents'))
             ->filters([
                 SelectFilter::make('is_archived')
+                    // The dialog of a row stays open when somebody archives it meanwhile
+                    ->excludeWhenResolvingRecord()
                     ->label(self::text('fields.state'))
                     ->options(['0' => self::text('states.active_plural'), '1' => self::text('states.archived_plural')])
                     ->default('0'),
