@@ -26,6 +26,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
  * @property string $status
  * @property bool|null $unapproved
  * @property string|null $opened_by
+ * @property Carbon|null $outdated_since
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read UserModel|null $opener
@@ -45,7 +46,7 @@ final class TreasuryFiscalYearModel extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['position', 'label', 'starts_on', 'ends_on', 'status', 'opened_by'];
+    protected $fillable = ['position', 'label', 'starts_on', 'ends_on', 'status', 'opened_by', 'outdated_since'];
 
     protected static function booted(): void
     {
@@ -66,6 +67,7 @@ final class TreasuryFiscalYearModel extends Model
             'starts_on' => 'date',
             'ends_on' => 'date',
             'unapproved' => 'boolean',
+            'outdated_since' => 'datetime',
         ];
     }
 

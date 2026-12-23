@@ -28,6 +28,8 @@ final class FiscalYear
         public readonly DateTimeImmutable $startsOn,
         public private(set) FiscalYearStatus $status,
         public readonly ?string $openedBy,
+        /** Payments of other modules changed its figures once closed: what was closed is not true any more */
+        public private(set) bool $isOutdated = false,
     ) {
         if ($startsOn->format('j') !== '1') {
             throw new InvalidArgumentException('A fiscal year starts on the first day of a month');
@@ -58,9 +60,9 @@ final class FiscalYear
     /**
      * A year as it was stored
      */
-    public static function restore(string $id, int $position, DateTimeImmutable $startsOn, FiscalYearStatus $status, ?string $openedBy): self
+    public static function restore(string $id, int $position, DateTimeImmutable $startsOn, FiscalYearStatus $status, ?string $openedBy, bool $isOutdated = false): self
     {
-        return new self($id, $position, $startsOn->setTime(0, 0), $status, $openedBy);
+        return new self($id, $position, $startsOn->setTime(0, 0), $status, $openedBy, $isOutdated);
     }
 
     /**
@@ -97,14 +99,20 @@ final class FiscalYear
     {
         $this->assertClosed();
         $this->status = FiscalYearStatus::Open;
+        $this->isOutdated = false;
     }
 
     /**
-     * @throws FiscalYearRefusedException unless it is closed waiting for approval
+     * @throws FiscalYearRefusedException unless it is closed waiting for approval, with the figures it was closed with
      */
     public function approve(): void
     {
         $this->assertClosed();
+
+        if ($this->isOutdated) {
+            throw FiscalYearRefusedException::because(FiscalYearRefusal::Outdated);
+        }
+
         $this->status = FiscalYearStatus::Approved;
     }
 

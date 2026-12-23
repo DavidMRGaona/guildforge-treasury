@@ -179,7 +179,7 @@ final class EntryActions
             EntryRefusal::CategoryUnavailable => 'category_id',
             EntryRefusal::ActivityUnavailable => 'activity_id',
             EntryRefusal::ReversedTooMuch => 'amount',
-            EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
+            EntryRefusal::ChangedMeanwhile, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }
 

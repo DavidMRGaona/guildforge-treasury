@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
@@ -43,6 +44,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             'reverses_entry_id' => $entry->reversesEntryId,
             'created_by' => $entry->createdBy,
             'activity_id' => $entry->activityId,
+            'payment_id' => $entry->paymentId,
         ])->save();
     }
 
@@ -59,9 +61,34 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             ->sum('amount_cents'));
     }
 
-    public function anyInYear(string $fiscalYearId): bool
+    public function lockOfPayment(string $paymentId): ?Entry
     {
-        return TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->exists();
+        return $this->toEntity(TreasuryEntryModel::query()
+            ->where('payment_id', $paymentId)
+            ->whereNull('reverses_entry_id')
+            ->whereDoesntHave('reversals')
+            ->lockForUpdate()
+            ->first());
+    }
+
+    public function automaticIn(string $fiscalYearId): array
+    {
+        return array_values(array_filter(TreasuryEntryModel::query()
+            ->where('fiscal_year_id', $fiscalYearId)
+            ->whereNotNull('payment_id')
+            ->whereNull('reverses_entry_id')
+            ->orderBy('id')
+            ->get()
+            ->map($this->toEntity(...))
+            ->all()));
+    }
+
+    public function anyWrittenIn(string $fiscalYearId): bool
+    {
+        return TreasuryEntryModel::query()
+            ->where('fiscal_year_id', $fiscalYearId)
+            ->where(static fn (Builder $query): Builder => $query->whereNull('payment_id')->orWhereNotNull('reverses_entry_id'))
+            ->exists();
     }
 
     public function anyInAccount(string $accountId): bool
@@ -101,6 +128,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             reversesEntryId: $model->reverses_entry_id,
             createdBy: $model->created_by,
             activityId: $model->activity_id,
+            paymentId: $model->payment_id,
         );
     }
 }

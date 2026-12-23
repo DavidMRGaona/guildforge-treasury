@@ -70,8 +70,14 @@ final readonly class EntryService implements EntryServiceInterface
             $this->lock->share();
             $before = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
             $this->refuse($this->stateRefusal($this->yearOf($before)));
+            $this->refuse($before->isAutomatic() && $before->isReversal() ? EntryRefusal::FollowsItsSource : null);
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
-            $after = $this->entry($id, $before->isReversal() ? $this->keepingWhatItUndoes($before, $data) : $data, $this->openYearOf($data->occurredOn), $before->reversesEntryId, $before->createdBy);
+            $data = match (true) {
+                $before->isReversal() => $this->keepingWhatItUndoes($before, $data),
+                $before->isAutomatic() => $this->keepingWhatItsSourceSays($before, $data),
+                default => $data,
+            };
+            $after = $this->entry($id, $data, $this->openYearOf($data->occurredOn), $before->reversesEntryId, $before->createdBy, $before->paymentId);
             $this->refuse($before->reversesEntryId === null ? $this->placesRefusal($after, $before) : $this->reversalFits($after, $before->reversesEntryId, $before->fiscalYearId));
             $changes = $before->changesTo($after, $this->names());
 
@@ -90,6 +96,7 @@ final readonly class EntryService implements EntryServiceInterface
         DB::transaction(function () use ($id, $actorId): void {
             $this->lock->share();
             $entry = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
+            $this->refuse($entry->isAutomatic() ? EntryRefusal::FollowsItsSource : null);
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
@@ -146,6 +153,7 @@ final readonly class EntryService implements EntryServiceInterface
 
         return match (true) {
             $entry->isReversal() => EntryRefusal::IsReversal,
+            $entry->isAutomatic() => EntryRefusal::FollowsItsSource,
             $this->yearOf($entry)->status !== FiscalYearStatus::Approved => EntryRefusal::NotApproved,
             ! $this->leftOf($entry)->isPositive() => EntryRefusal::NothingLeft,
             ! $year instanceof FiscalYear || $year->startsOn > $this->today() => EntryRefusal::NoFiscalYear,
@@ -214,7 +222,25 @@ final readonly class EntryService implements EntryServiceInterface
         );
     }
 
-    private function entry(string $id, EntryDataDTO $data, FiscalYear $year, ?string $reversesEntryId, ?string $createdBy): Entry
+    /**
+     * How much, when and what for are its source's; where it is filed and its notes, of whoever
+     * looks after the ledger. Nobody says who paid here: its source does, to who may see it.
+     */
+    private function keepingWhatItsSourceSays(Entry $entry, EntryDataDTO $data): EntryDataDTO
+    {
+        return new EntryDataDTO(
+            kind: $entry->kind,
+            occurredOn: $entry->occurredOn,
+            accountId: $data->accountId,
+            amount: $entry->amount,
+            concept: $entry->concept,
+            categoryId: $data->categoryId,
+            notes: $data->notes,
+            activityId: $data->activityId,
+        );
+    }
+
+    private function entry(string $id, EntryDataDTO $data, FiscalYear $year, ?string $reversesEntryId, ?string $createdBy, ?string $paymentId = null): Entry
     {
         return new Entry(
             id: $id,
@@ -232,6 +258,7 @@ final readonly class EntryService implements EntryServiceInterface
             reversesEntryId: $reversesEntryId,
             createdBy: $createdBy,
             activityId: $data->kind->takesActivity() ? $data->activityId : null,
+            paymentId: $paymentId,
         );
     }
 
