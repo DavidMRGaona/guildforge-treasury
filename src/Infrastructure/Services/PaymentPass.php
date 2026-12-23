@@ -8,6 +8,8 @@ use App\Application\Payments\DTOs\PaymentDTO;
 use App\Application\Payments\Enums\PaymentReadOutcome;
 use App\Application\Payments\Services\PaymentReaderInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\DTOs\PassStepDTO;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -15,8 +17,8 @@ use Modules\Treasury\Domain\Enums\PassPhase;
 use Modules\Treasury\Domain\Enums\PaymentState;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentNoticeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Throwable;
 
 /**
@@ -30,7 +32,7 @@ final readonly class PaymentPass
     public const int PER_STEP = 100;
 
     /** A source whose pages go round never ends: 100.000 payments */
-    private const int MAX_PAGES = 1_000;
+    public const int MAX_PAGES = 1_000;
 
     private const int REJECTED_IDS_KEPT = 50;
 
@@ -38,16 +40,17 @@ final readonly class PaymentPass
         private PaymentReaderInterface $reader,
         private PaymentFollowerInterface $follower,
         private FiscalYearRepositoryInterface $years,
+        private TreasuryWriteLock $lock,
     ) {}
 
     /**
-     * @return PassStepDTO|null the next one; null when it is over, or another pass took its place
+     * @return PassStepDTO|null the next one; null when it is over, or another took its place
      */
     public function run(string $type, int $startedAt, PassStepDTO $step): ?PassStepDTO
     {
         $source = TreasuryPaymentSourceModel::query()->find($type);
 
-        if (! $source instanceof TreasuryPaymentSourceModel || $source->pass_started_at?->getTimestamp() !== $startedAt) {
+        if (! $source instanceof TreasuryPaymentSourceModel || ! $source->is_passing || $source->pass_started_at?->getTimestamp() !== $startedAt) {
             return null;
         }
 
@@ -63,20 +66,18 @@ final readonly class PaymentPass
 
     private function pending(TreasuryPaymentSourceModel $source, PassStepDTO $step): PassStepDTO
     {
-        $after = static fn (Builder $query): Builder => $query
+        $of = static fn (string $table): QueryBuilder => DB::table($table)
+            ->select('source_id')
             ->where('source_type', $source->type)
-            ->when($step->cursor !== null, static fn (Builder $query): Builder => $query->where('source_id', '>', $step->cursor))
+            ->when($step->cursor !== null, static fn (QueryBuilder $query): QueryBuilder => $query->where('source_id', '>', $step->cursor));
+        // Put in order by the database alone, which is who reads the cursor: PHP may see another order
+        $ids = array_values(array_map(strval(...), $of('treasury_payments')
+            ->where('state', PaymentState::Waiting->value)
+            ->union($of('treasury_payment_notices'))
             ->orderBy('source_id')
-            ->limit(self::PER_STEP);
-
-        // The first ones of both, so what is left out comes after the cursor
-        $ids = [
-            ...$after(TreasuryPaymentModel::query()->where('state', PaymentState::Waiting->value))->pluck('source_id')->all(),
-            ...$after(TreasuryPaymentNoticeModel::query()->select('source_id')->distinct())->pluck('source_id')->all(),
-        ];
-        $ids = array_map(strval(...), array_unique($ids));
-        sort($ids, SORT_STRING);
-        $ids = array_slice($ids, 0, self::PER_STEP);
+            ->limit(self::PER_STEP)
+            ->pluck('source_id')
+            ->all()));
         $hasFailed = $this->settle($source, $ids) || $step->hasFailed;
 
         return count($ids) < self::PER_STEP
@@ -92,27 +93,47 @@ final readonly class PaymentPass
             return $this->end($source, $step->hasFailed ? PaymentReadOutcome::Failed : PaymentReadOutcome::Read);
         }
 
+        if ($step->pages >= self::MAX_PAGES) {
+            return $this->end($source, PaymentReadOutcome::Failed);
+        }
+
         $page = $this->reader->history($source->type, $first->startsOn->format('Y-m-d'), $step->cursor, self::PER_STEP);
 
-        if (! $page->isRead() || $step->pages >= self::MAX_PAGES) {
+        if (! $page->isRead()) {
             // Nothing is known of the rest, so nothing is taken for gone
-            return $this->end($source, $page->isRead() ? PaymentReadOutcome::Failed : $page->outcome);
+            return $this->end($source, $page->outcome);
         }
 
         $hasFailed = $this->settle($source, $this->different($source, $page->payments)) || $step->hasFailed;
-        TreasuryPaymentModel::query()
-            ->where('source_type', $source->type)
-            ->whereIn('source_id', [...array_map(static fn (PaymentDTO $payment): string => $payment->id, $page->payments), ...$page->rejectedIds])
-            ->toBase()
-            ->update(['seen_at' => $source->pass_started_at]);
-        $source->fill([
-            'rejected_ids' => array_slice([...($step->pages === 0 ? [] : $source->rejected_ids ?? []), ...$page->rejectedIds], 0, self::REJECTED_IDS_KEPT),
-            'rejected_count' => ($step->pages === 0 ? 0 : $source->rejected_count) + $page->rejectedCount,
-        ])->save();
+        $this->markSeen($source, [...array_map(static fn (PaymentDTO $payment): string => $payment->id, $page->payments), ...$page->rejectedIds]);
+        // Counted along the steps and not in the row, so a step done twice counts once
+        $rejectedIds = array_slice([...$step->rejectedIds, ...$page->rejectedIds], 0, self::REJECTED_IDS_KEPT);
+        $rejectedCount = $step->rejectedCount + $page->rejectedCount;
+        $source->fill(['rejected_ids' => $rejectedIds, 'rejected_count' => $rejectedCount])->save();
 
         return $page->isLast()
             ? new PassStepDTO(PassPhase::Unseen, hasFailed: $hasFailed)
-            : new PassStepDTO(PassPhase::History, $page->nextCursor, $step->pages + 1, $hasFailed);
+            : new PassStepDTO(PassPhase::History, $page->nextCursor, $step->pages + 1, $hasFailed, $rejectedIds, $rejectedCount);
+    }
+
+    /**
+     * Many at once: never while somebody deletes a year, which changes them one by one, and always in
+     * the same order, so two passes never wait for each other
+     *
+     * @param  list<string>  $ids
+     */
+    private function markSeen(TreasuryPaymentSourceModel $source, array $ids): void
+    {
+        DB::transaction(function () use ($source, $ids): void {
+            $this->lock->share();
+            $keys = TreasuryPaymentModel::query()
+                ->where('source_type', $source->type)
+                ->whereIn('source_id', $ids)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
+            TreasuryPaymentModel::query()->whereKey($keys)->toBase()->update(['seen_at' => $source->pass_started_at]);
+        });
     }
 
     private function unseen(TreasuryPaymentSourceModel $source, PassStepDTO $step): ?PassStepDTO
@@ -191,7 +212,7 @@ final readonly class PaymentPass
 
     private function end(TreasuryPaymentSourceModel $source, PaymentReadOutcome $outcome): null
     {
-        $source->fill(['pass_ended_at' => now(), 'pass_outcome' => $outcome->value])->save();
+        $source->fill(['is_passing' => false, 'pass_ended_at' => now(), 'pass_outcome' => $outcome->value])->save();
 
         return null;
     }

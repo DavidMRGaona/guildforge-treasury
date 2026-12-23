@@ -717,6 +717,7 @@ return [
                 'vouchers_updated' => 'Justificantes modificados',
                 'entered' => 'Apuntada automáticamente',
                 'followed' => 'Cambiada en su origen',
+                'change_waits' => 'Cambiada en su origen: la corrección espera a un ejercicio abierto',
                 'annulled' => 'Anulada en su origen',
                 'taken_out' => 'Sacada del libro: el cobro espera a su ejercicio',
                 'source_lost' => 'Su origen ya no tiene el cobro',
@@ -809,7 +810,6 @@ return [
             'amount' => 'Importe',
             'waits_for' => 'Motivo',
             'source' => 'Origen',
-            'payer' => 'Pagador',
         ],
         'methods' => [
             'cash' => 'Efectivo',

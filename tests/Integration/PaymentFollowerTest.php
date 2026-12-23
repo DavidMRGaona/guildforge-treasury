@@ -8,8 +8,10 @@ use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
+use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
@@ -29,6 +31,9 @@ use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Jobs\PassPaymentsJob;
+use Modules\Treasury\Jobs\SettlePaymentJob;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -294,6 +299,111 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertSame([['2026-01-01', 2_000, 'Banco', 'Cuota 2026']], $this->entered());
     }
 
+    /**
+     * Moved here from an approved year, it has no other place to go: it is not looked for again
+     */
+    #[DataProvider('changesOfTheSameDay')]
+    public function test_one_moved_to_a_year_closed_since_stays_in_it(int $cents, string $concept, bool $isOutdated): void
+    {
+        $this->approved($this->year);
+        $this->paid(on: '2025-12-30');
+        $this->announce(PaymentNotice::Recorded);
+        $entry = $this->theEntry();
+        $this->editEntry($entry->id, $this->entryData(accountId: $this->accounts['cash'], categoryId: $this->usual('Donaciones'), notes: 'En mano'));
+        $second = $this->secondYear();
+        $this->closed($second);
+
+        $this->paid($cents, '2025-12-30', concept: $concept);
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSame([['2026-01-01', $cents, 'Caja', $concept]], $this->entered());
+        $after = $this->theEntry();
+        $this->assertSame([$entry->id, 'Donaciones', 'En mano'], [$after->id, $after->category?->name, $after->notes]);
+        $this->assertSame($isOutdated, $second->id === TreasuryFiscalYearModel::query()->whereNotNull('outdated_since')->value('id'));
+    }
+
+    /**
+     * @return array<string, array{int, string, bool}>
+     */
+    public static function changesOfTheSameDay(): array
+    {
+        return [
+            'another amount' => [2_500, 'Cuota 2026', true],
+            'another concept alone' => [3_000, 'Cuota 2025', false],
+        ];
+    }
+
+    public function test_it_leaves_the_ledger_when_it_goes_past_what_an_entry_may_be(): void
+    {
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSame([], $this->entered());
+        $this->assertSame('cap', $this->payment()?->waits_for);
+    }
+
+    public function test_the_note_of_the_day_follows_it_and_one_by_hand_does_not(): void
+    {
+        $this->approved($this->year);
+        $this->paid(on: '2025-12-30');
+        $this->announce(PaymentNotice::Recorded);
+        $this->paid(on: '2025-11-05');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame('Cobrado el 05/11/2025, en un ejercicio ya aprobado.', $this->theEntry()->notes);
+
+        $this->paid(on: '2026-02-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertNull($this->theEntry()->notes);
+        $this->assertSame('2026-02-01', $this->entered()[0][0]);
+
+        $this->editEntry($this->theEntry()->id, $this->entryData(accountId: $this->accounts['bank'], categoryId: $this->usual('Donaciones'), notes: 'En mano'));
+        $this->paid(on: '2025-11-05');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame('En mano', $this->theEntry()->notes);
+    }
+
+    public function test_one_said_again_keeps_following_its_method_whatever_the_settings_say_since(): void
+    {
+        $this->paid(on: '2025-05-01');
+        $this->announce(PaymentNotice::Recorded);
+        $this->approved($this->year);
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $this->anAccount('Banco nuevo')->id, 'cash' => $this->accounts['cash']], $this->accounts['unclassified']));
+        $this->paid(2_500, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame('Banco', $this->theEntry()->account->name);
+
+        // Nobody chose that account by hand, so another method still moves it
+        $this->paid(2_500, '2025-05-01', PaymentMethod::Cash);
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame('Caja', $this->theEntry()->account->name);
+    }
+
+    public function test_a_change_that_waits_is_told_once_and_does_not_outlive_its_source(): void
+    {
+        $this->paid(on: '2025-05-01');
+        $this->announce(PaymentNotice::Recorded);
+        $this->approved($this->year);
+        $this->closed($this->secondYear());
+        $this->paid(2_500, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame(['waiting', 'open_year'], [$this->payment()?->state, $this->payment()?->waits_for]);
+
+        InMemoryPaymentSource::remove(self::FEE);
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame(['entered', null], [$this->payment()?->state, $this->payment()?->waits_for]);
+        app(PaymentFollowerInterface::class)->keep((string) $this->payment()?->id, null);
+
+        $this->assertSame(['entered', null], [$this->payment()?->state, $this->payment()?->waits_for]);
+        $this->assertSame([['2025-05-01', 3_000, 'Banco', 'Cuota 2026']], $this->entered());
+        $this->assertSame(
+            [['entered', []], ['change_waits', ['source_amount: 3000 → 2500']], ['source_lost', []], ['kept', []]],
+            array_map(static fn (array $change): array => [$change[0], $change[2]], $this->history(ChangeSubject::Entry, $this->theEntry()->id)),
+        );
+    }
+
     public function test_another_amount_in_an_approved_year_is_undone_and_said_again(): void
     {
         $this->paid(on: '2025-05-01');
@@ -520,6 +630,31 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertCount(1, $this->entered());
         $this->anEntry(on: '2026-02-01', accountId: $this->accounts['bank']);
         $this->assertSame(FiscalYearRefusal::HasEntries, $years->deletionRefusal($this->secondYear()->id));
+    }
+
+    public function test_a_year_with_an_automatic_reversal_is_not_deleted(): void
+    {
+        $this->paid(on: '2025-05-01');
+        $this->announce(PaymentNotice::Recorded);
+        $this->approved($this->year);
+        $this->annulAtItsSource();
+
+        $this->assertCount(2, $this->entered());
+        $this->assertSame(FiscalYearRefusal::HasEntries, app(FiscalYearServiceInterface::class)->deletionRefusal($this->secondYear()->id));
+    }
+
+    public function test_who_paid_is_neither_queued_nor_noted(): void
+    {
+        Queue::fake();
+        $this->paid(payer: 'Ana Pérez');
+        $this->announce(PaymentNotice::Recorded);
+        app(PaymentSourcesInterface::class)->passAll();
+
+        $this->assertDatabaseCount('treasury_payment_notices', 1);
+        $this->assertStringNotContainsString('Ana', (string) DB::table('treasury_payment_notices')->get()->toJson(JSON_UNESCAPED_UNICODE));
+        $jobs = [...Queue::pushed(SettlePaymentJob::class), ...Queue::pushed(PassPaymentsJob::class)];
+        $this->assertCount(2, $jobs);
+        $this->assertStringNotContainsString('Ana', serialize($jobs));
     }
 
     public function test_who_paid_is_written_nowhere(): void

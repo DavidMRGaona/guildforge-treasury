@@ -71,16 +71,19 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             ->first());
     }
 
-    public function automaticIn(string $fiscalYearId): array
+    public function lockAutomaticIn(string $fiscalYearId): array
     {
-        return array_values(array_filter(TreasuryEntryModel::query()
-            ->where('fiscal_year_id', $fiscalYearId)
-            ->whereNotNull('payment_id')
-            ->whereNull('reverses_entry_id')
+        return array_values(array_filter($this->automaticIn($fiscalYearId)
             ->orderBy('id')
+            ->lockForUpdate()
             ->get()
             ->map($this->toEntity(...))
             ->all()));
+    }
+
+    public function countAutomaticIn(string $fiscalYearId): int
+    {
+        return $this->automaticIn($fiscalYearId)->count();
     }
 
     public function anyWrittenIn(string $fiscalYearId): bool
@@ -104,6 +107,17 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
     public function anyInActivity(string $activityId): bool
     {
         return TreasuryEntryModel::query()->where('activity_id', $activityId)->exists();
+    }
+
+    /**
+     * @return Builder<TreasuryEntryModel>
+     */
+    private function automaticIn(string $fiscalYearId): Builder
+    {
+        return TreasuryEntryModel::query()
+            ->where('fiscal_year_id', $fiscalYearId)
+            ->whereNotNull('payment_id')
+            ->whereNull('reverses_entry_id');
     }
 
     private function toEntity(?TreasuryEntryModel $model): ?Entry

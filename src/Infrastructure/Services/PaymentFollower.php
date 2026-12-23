@@ -10,6 +10,7 @@ use App\Domain\Payments\PaymentNotice;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Treasury\Application\DTOs\PlacementDTO;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
@@ -137,7 +138,8 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
 
     public function takeOutOf(string $fiscalYearId, ?string $actorId): void
     {
-        foreach ($this->entries->automaticIn($fiscalYearId) as $entry) {
+        // Each entry first and then its vouchers, as whoever writes them does
+        foreach ($this->entries->lockAutomaticIn($fiscalYearId) as $entry) {
             $payment = $this->payments->find((string) $entry->paymentId);
 
             if ($payment?->terms instanceof PaymentTerms) {
@@ -227,6 +229,11 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             $entry = $this->entries->lockOfPayment($payment->id);
         }
 
+        if ($entry instanceof Entry && $payment->terms instanceof PaymentTerms) {
+            // A change that waited for a year is not known to be true any more: the entry stays as it is
+            $payment->follow($payment->terms);
+        }
+
         if ($payment->lose(now()->toDateTimeImmutable()) && $entry instanceof Entry) {
             $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::SourceLost, [], null);
         }
@@ -278,13 +285,9 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
     private function change(SourcePayment $payment, PaymentTerms $before, Entry $entry, PaymentTerms $terms): void
     {
         $accountId = $this->accountAfter($payment, $before, $entry, $terms);
-        $place = $this->placement->of($terms, $accountId);
+        $place = $this->placeAfter($before, $entry, $terms, $accountId);
 
-        // It stays where it is unless its own day is another, so one moved here once is not moved again
-        $year = $before->isOfDay($terms) ? $this->years->find($entry->fiscalYearId) : $place->year;
-        $day = $before->isOfDay($terms) ? $entry->occurredOn : $place->day;
-
-        if ($place->isBeforeStart || $place->waitsFor instanceof WaitReason || ! $year instanceof FiscalYear || ! $day instanceof DateTimeImmutable) {
+        if (! $place->year instanceof FiscalYear || ! $place->day instanceof DateTimeImmutable) {
             $this->takeOut($entry, ChangeAction::TakenOut, null);
             $place->waitsFor instanceof WaitReason ? $payment->waitWith($terms, $place->waitsFor) : $payment->beBeforeStart($terms);
 
@@ -293,14 +296,14 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
 
         $after = new Entry(
             id: $entry->id,
-            fiscalYearId: $year->id,
+            fiscalYearId: $place->year->id,
             kind: $entry->kind,
-            occurredOn: $day,
+            occurredOn: $place->day,
             accountId: $accountId,
             amount: $terms->amount,
             concept: $terms->concept,
             categoryId: $entry->categoryId,
-            notes: $entry->notes ?? ($place->isMoved && ! $before->isOfDay($terms) ? $this->movedNote($terms) : null),
+            notes: $before->isOfDay($terms) ? $entry->notes : $this->notesAfter($before, $entry, $terms, $place->isMoved),
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
         );
@@ -311,12 +314,41 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Followed, $changes, null);
         }
 
-        if ($entry->amount->cents !== $after->amount->cents || $entry->accountId !== $accountId || $entry->fiscalYearId !== $year->id || $entry->occurredOn != $day) {
+        if ($entry->amount->cents !== $after->amount->cents || $entry->accountId !== $accountId || $entry->fiscalYearId !== $after->fiscalYearId || $entry->occurredOn != $after->occurredOn) {
             $this->years->outdate($entry->fiscalYearId);
-            $this->years->outdate($year->id);
+            $this->years->outdate($after->fiscalYearId);
         }
 
-        $payment->enter($terms, $entry->accountId === $payment->accountId ? $accountId : $payment->accountId);
+        $payment->enter($terms, $this->assignedAfter($payment, $entry, $accountId));
+    }
+
+    /**
+     * Where it is already, unless its own day is another: one moved here from an approved year is not
+     * looked a place for again, and nothing but its amount can take it out
+     */
+    private function placeAfter(PaymentTerms $before, Entry $entry, PaymentTerms $terms, string $accountId): PlacementDTO
+    {
+        $year = $before->isOfDay($terms) ? $this->years->find($entry->fiscalYearId) : null;
+
+        return match (true) {
+            ! $year instanceof FiscalYear => $this->placement->of($terms, $accountId),
+            $terms->amount->cents > Entry::MAX_CENTS => PlacementDTO::waiting(WaitReason::Cap),
+            default => PlacementDTO::on($entry->occurredOn, $year, $accountId, isMoved: false),
+        };
+    }
+
+    /**
+     * The note that says its day says the new one, or goes with it; what somebody wrote stays
+     */
+    private function notesAfter(PaymentTerms $before, Entry $entry, PaymentTerms $terms, bool $isMoved): ?string
+    {
+        $isAutomatic = $entry->notes === null || $entry->notes === $this->movedNote($before);
+
+        return match (true) {
+            ! $isAutomatic => $entry->notes,
+            $isMoved => $this->movedNote($terms),
+            default => null,
+        };
     }
 
     /**
@@ -338,13 +370,23 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         $year = $this->placement->openYear();
 
         if (! $year instanceof FiscalYear) {
+            // Once: every pass tries it again
+            if ($payment->state !== PaymentState::Waiting) {
+                $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::ChangeWaits, $before->changesTo($terms), null);
+            }
+
             $payment->wait(WaitReason::OpenYear);
 
             return;
         }
 
+        $assigned = $this->assignedAfter($payment, $entry, $accountId);
         $this->undo($entry, $year, null);
         $this->enter($payment, $terms, $entry, $accountId);
+
+        if ($payment->state === PaymentState::Entered) {
+            $payment->enter($terms, $assigned);
+        }
     }
 
     /**
@@ -357,6 +399,15 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         return $isChosen || $before->method === $terms->method
             ? $entry->accountId
             : $this->placement->accountFor($terms->method) ?? $entry->accountId;
+    }
+
+    /**
+     * The one its method gives it, to tell whether somebody chooses another: the one it has, unless
+     * somebody had chosen it already
+     */
+    private function assignedAfter(SourcePayment $payment, Entry $entry, string $accountId): ?string
+    {
+        return $entry->accountId === $payment->accountId ? $accountId : $payment->accountId;
     }
 
     /**

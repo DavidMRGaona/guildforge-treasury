@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -32,7 +30,6 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryPaymentSourceModel|null $source
- * @property-read Collection<int, TreasuryEntryModel> $entries
  */
 final class TreasuryPaymentModel extends Model
 {
@@ -74,15 +71,5 @@ final class TreasuryPaymentModel extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(TreasuryPaymentSourceModel::class, 'source_type', 'type');
-    }
-
-    /**
-     * What the ledger says of it, its reversals included
-     *
-     * @return HasMany<TreasuryEntryModel, $this>
-     */
-    public function entries(): HasMany
-    {
-        return $this->hasMany(TreasuryEntryModel::class, 'payment_id');
     }
 }

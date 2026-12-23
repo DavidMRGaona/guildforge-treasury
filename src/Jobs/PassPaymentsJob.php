@@ -22,23 +22,25 @@ final class PassPaymentsJob implements ShouldQueue
 
     /**
      * @param  int  $startedAt  the pass it is of: one started since takes its place
+     * @param  float  $seconds  how long it goes on for before leaving the rest to another
      */
     public function __construct(
         public readonly string $sourceType,
         public readonly int $startedAt,
         public readonly PassStepDTO $step = new PassStepDTO,
+        public readonly float $seconds = self::SECONDS,
     ) {}
 
     public function handle(PaymentPass $pass): void
     {
-        $until = microtime(true) + self::SECONDS;
+        $until = microtime(true) + $this->seconds;
         $step = $this->step;
 
         while ($step instanceof PassStepDTO) {
             $step = $pass->run($this->sourceType, $this->startedAt, $step);
 
             if ($step instanceof PassStepDTO && microtime(true) >= $until) {
-                self::dispatch($this->sourceType, $this->startedAt, $step);
+                self::dispatch($this->sourceType, $this->startedAt, $step, $this->seconds);
 
                 return;
             }

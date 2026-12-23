@@ -29,6 +29,9 @@ enum ChangeAction: string
     /** Its source changed it */
     case Followed = 'followed';
 
+    /** Its source changed it, and no year takes the correction yet */
+    case ChangeWaits = 'change_waits';
+
     /** Its source annulled it */
     case Annulled = 'annulled';
 

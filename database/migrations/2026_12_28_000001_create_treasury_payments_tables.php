@@ -23,6 +23,8 @@ return new class extends Migration
             $table->string('type', 100)->primary();
             $table->string('label', 200);
             $table->foreignUuid('activated_by')->nullable()->constrained('users')->nullOnDelete();
+            // The one under way, and when the last one that got to its end did
+            $table->boolean('is_passing')->default(false);
             $table->timestamp('pass_started_at')->nullable();
             $table->timestamp('pass_ended_at')->nullable();
             $table->string('pass_outcome', 20)->nullable();

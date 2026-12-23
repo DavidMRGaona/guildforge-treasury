@@ -114,7 +114,7 @@ final class FiscalYearActions
      */
     private static function automaticIn(string $id): ?string
     {
-        $count = count(app(EntryRepositoryInterface::class)->automaticIn($id));
+        $count = app(EntryRepositoryInterface::class)->countAutomaticIn($id);
 
         return $count === 0 ? null : trans_choice('treasury::messages.years.delete.automatic', $count);
     }

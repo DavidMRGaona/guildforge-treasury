@@ -87,7 +87,7 @@ final class PaymentsPanelTest extends ModuleTestCase
             }
         }
 
-        foreach ([ChangeAction::Entered, ChangeAction::Followed, ChangeAction::Annulled, ChangeAction::TakenOut, ChangeAction::SourceLost, ChangeAction::Kept, ChangeAction::AnnulledByHand] as $action) {
+        foreach ([ChangeAction::Entered, ChangeAction::Followed, ChangeAction::ChangeWaits, ChangeAction::Annulled, ChangeAction::TakenOut, ChangeAction::SourceLost, ChangeAction::Kept, ChangeAction::AnnulledByHand] as $action) {
             $this->assertTrue(trans()->has('treasury::messages.history.actions.entry.'.$action->value));
         }
 

@@ -717,6 +717,7 @@ return [
                 'vouchers_updated' => 'Vouchers changed',
                 'entered' => 'Entered automatically',
                 'followed' => 'Changed at its source',
+                'change_waits' => 'Changed at its source: the correction waits for an open fiscal year',
                 'annulled' => 'Annulled at its source',
                 'taken_out' => 'Taken out of the ledger: the payment waits for its fiscal year',
                 'source_lost' => 'Its source has the payment no more',
@@ -809,7 +810,6 @@ return [
             'amount' => 'Amount',
             'waits_for' => 'Reason',
             'source' => 'Source',
-            'payer' => 'Payer',
         ],
         'methods' => [
             'cash' => 'Cash',

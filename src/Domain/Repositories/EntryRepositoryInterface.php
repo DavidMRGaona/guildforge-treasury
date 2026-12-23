@@ -36,11 +36,16 @@ interface EntryRepositoryInterface
     public function lockOfPayment(string $paymentId): ?Entry;
 
     /**
-     * Those of a year that follow a payment of another module, reversals apart
+     * Those of a year that follow a payment of another module, reversals apart, as lock()
      *
      * @return list<Entry>
      */
-    public function automaticIn(string $fiscalYearId): array;
+    public function lockAutomaticIn(string $fiscalYearId): array;
+
+    /**
+     * How many of them there are
+     */
+    public function countAutomaticIn(string $fiscalYearId): int;
 
     /**
      * Whether a year has something else than those

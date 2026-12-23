@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Application\Payments\DTOs\PaymentDTO;
 use App\Application\Payments\Enums\PaymentReadOutcome;
 use App\Application\Payments\Services\PaymentReaderInterface;
+use App\Application\Payments\Services\PaymentSourceRegistryInterface;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use Closure;
@@ -27,6 +29,7 @@ use Modules\Treasury\Infrastructure\Services\PaymentPass;
 use Modules\Treasury\Jobs\PassPaymentsJob;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\PagedPaymentSource;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
 use Throwable;
@@ -201,6 +204,108 @@ final class PaymentSourcesTest extends ModuleTestCase
         $this->assertSame(PassPhase::History, $pass->run(InMemoryPaymentSource::TYPE, now()->getTimestamp(), new PassStepDTO)?->phase);
         $this->assertTrue($this->source()->isPassing);
         Queue::assertPushed(PassPaymentsJob::class, 2);
+    }
+
+    public function test_one_cut_short_says_so_and_keeps_when_the_last_one_ended(): void
+    {
+        $this->start();
+        $this->followPayments();
+        $ended = $this->source()->passedAt;
+        Queue::fake();
+        $this->travel(1)->days();
+        $this->sources->passAll();
+        $this->assertTrue($this->source()->isPassing);
+
+        $this->travel(31)->minutes();
+        $this->assertFalse($this->source()->isPassing);
+        $this->assertSame(PaymentReadOutcome::Failed, $this->source()->outcome);
+        $this->assertEquals($ended, $this->source()->passedAt);
+    }
+
+    public function test_what_is_left_goes_on_in_another_job_and_repeating_one_counts_nothing_twice(): void
+    {
+        $this->start();
+
+        for ($number = 1; $number <= PaymentPass::PER_STEP + 5; $number++) {
+            $this->paid($number, id: sprintf('fee-%03d', $number));
+        }
+        $this->paid(0, id: 'fee-000');
+        $this->paid(0, id: 'fee-999');
+
+        Queue::fake();
+        $this->followPayments();
+        $jobs = 0;
+
+        while (($job = Queue::pushed(PassPaymentsJob::class)->get($jobs)) instanceof PassPaymentsJob) {
+            // Each step in a job of its own, and each job run twice, as one the worker tries again
+            $one = new PassPaymentsJob($job->sourceType, $job->startedAt, $job->step, 0.0);
+            app()->call($one->handle(...));
+            $pass = app(PaymentPass::class);
+
+            if ($this->source()->isPassing) {
+                $pass->run($job->sourceType, $job->startedAt, $job->step);
+            }
+            $jobs++;
+        }
+
+        $this->assertGreaterThan(2, $jobs);
+        $this->assertCount(PaymentPass::PER_STEP + 5, $this->entered());
+        $this->assertSame([['fee-000', 'fee-999'], 2], [$this->source()->rejectedIds, $this->source()->rejectedCount]);
+        $this->assertSame(PaymentReadOutcome::Read, $this->source()->outcome);
+    }
+
+    public function test_an_empty_page_with_another_after_it_is_not_the_end(): void
+    {
+        app(PaymentSourceRegistryInterface::class)->register(PagedPaymentSource::class);
+        PagedPaymentSource::$payment = new PaymentDTO(self::FEE, 3_000, '2026-03-10', PaymentMethod::Cash, 'Cuota 2026');
+        PagedPaymentSource::$asked = [];
+        $this->start();
+        $this->sources->activate(PagedPaymentSource::TYPE, null);
+
+        $this->assertSame([null, 'second'], PagedPaymentSource::$asked);
+        $this->assertCount(1, $this->entered());
+    }
+
+    public function test_a_history_that_never_ends_is_left_and_takes_nothing_for_gone(): void
+    {
+        $this->start();
+        $this->paid();
+        $this->followPayments();
+        Queue::fake();
+        $this->travel(1)->days();
+        InMemoryPaymentSource::remove(self::FEE);
+        $this->sources->passAll();
+
+        $this->assertNull(app(PaymentPass::class)->run(InMemoryPaymentSource::TYPE, now()->getTimestamp(), new PassStepDTO(PassPhase::History, null, PaymentPass::MAX_PAGES)));
+        $this->assertSame(PaymentReadOutcome::Failed, $this->source()->outcome);
+        $this->assertNull($this->payment()?->unavailable_since);
+    }
+
+    public function test_what_waits_is_gone_through_in_one_order_whatever_its_ids(): void
+    {
+        $this->start();
+        $this->followPayments();
+
+        // Bytes put every «B» before any «a», and the collation of a database may not
+        for ($number = 0; $number < PaymentPass::PER_STEP; $number++) {
+            foreach ([sprintf('a%03d', $number), sprintf('B%03d', $number)] as $id) {
+                $this->paid(on: '2026-06-16', id: $id);
+                $this->announce(PaymentNotice::Recorded, $id);
+            }
+        }
+        $this->assertSame([], $this->entered());
+
+        // Their day comes, and the pass only looks at what waits
+        $this->travel(1)->days();
+        Queue::fake();
+        $this->sources->passAll();
+        $step = new PassStepDTO;
+
+        while ($step instanceof PassStepDTO && $step->phase === PassPhase::Pending) {
+            $step = app(PaymentPass::class)->run(InMemoryPaymentSource::TYPE, now()->getTimestamp(), $step);
+        }
+
+        $this->assertCount(2 * PaymentPass::PER_STEP, $this->entered());
     }
 
     public function test_it_passes_every_night(): void

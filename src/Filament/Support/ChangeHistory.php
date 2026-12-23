@@ -48,7 +48,7 @@ final class ChangeHistory
     private const string PERSON = 'checked_by';
 
     /** What the payments of other modules write by themselves */
-    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value];
+    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value];
 
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;

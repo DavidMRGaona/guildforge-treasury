@@ -135,20 +135,23 @@ final readonly class PaymentSources implements PaymentSourcesInterface
     private function pass(string $type): void
     {
         $started = now()->startOfSecond();
-        TreasuryPaymentSourceModel::query()->findOrFail($type)->fill(['pass_started_at' => $started, 'pass_ended_at' => null])->save();
+        TreasuryPaymentSourceModel::query()->findOrFail($type)->fill(['is_passing' => true, 'pass_started_at' => $started])->save();
         PassPaymentsJob::dispatch($type, $started->getTimestamp())->afterCommit();
     }
 
     private function followed(TreasuryPaymentSourceModel $source, string $label, bool $isOffered): PaymentSourceDTO
     {
+        $isPassing = $source->is_passing && $source->updated_at?->isAfter(now()->subMinutes(self::PASS_MINUTES)) === true;
+        $wasCut = $source->is_passing && ! $isPassing;
+
         return new PaymentSourceDTO(
             type: $source->type,
             label: $label,
             isOffered: $isOffered,
             isActive: true,
-            isPassing: $source->pass_ended_at === null && $source->updated_at?->isAfter(now()->subMinutes(self::PASS_MINUTES)) === true,
+            isPassing: $isPassing,
             passedAt: $source->pass_ended_at?->toDateTimeImmutable(),
-            outcome: PaymentReadOutcome::tryFrom((string) $source->pass_outcome),
+            outcome: $wasCut ? PaymentReadOutcome::Failed : PaymentReadOutcome::tryFrom((string) $source->pass_outcome),
             rejectedIds: $source->rejected_ids ?? [],
             rejectedCount: $source->rejected_count,
         );
