@@ -9,18 +9,25 @@ use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\EventModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use LogicException;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\ActivityDataDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\Activity;
+use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\ActivityRefusal;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\CreateTreasuryActivity;
@@ -196,6 +203,20 @@ final class TreasuryActivityResourceTest extends ModuleTestCase
         Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])->assertSee(['100,00 €', '125,50 €', '-25,50 €']);
     }
 
+    public function test_a_reversal_takes_from_what_the_activity_cost(): void
+    {
+        $activity = $this->model($this->anActivity());
+        $entry = $this->anEntry(cents: 12_550, activityId: $activity->id);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->approved(app(FiscalYearRepositoryInterface::class)->first() ?? throw new LogicException('There is one'));
+        $this->travelTo('2027-02-15 10:00:00');
+        $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2027-02-01'), Money::fromCents(2_550), 'De más', 'Era menos'));
+
+        foreach ([Livewire::test(ListTreasuryActivities::class), Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])] as $page) {
+            $page->assertSee(['100,00 €', '-100,00 €'])->assertDontSee(['125,50 €', '25,50 €']);
+        }
+    }
+
     public function test_one_is_archived_and_recovered(): void
     {
         $activity = $this->model($this->anActivity());
@@ -249,6 +270,67 @@ final class TreasuryActivityResourceTest extends ModuleTestCase
         Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])
             ->mountAction(ChangeHistory::ACTIVITY)
             ->assertMountedActionModalSee(['Actividad añadida', 'En la web: nada → Evento: Jornadas de rol · 02/05/2026']);
+    }
+
+    public function test_only_whoever_sees_the_drafts_of_the_site_reads_the_title_of_one(): void
+    {
+        $event = EventModel::factory()->draft()->create(['title' => 'Jornadas secretas']);
+        $link = ['link_type' => 'event', 'link_id' => $event->id];
+        $sees = $this->userWith(TreasuryPermissions::MANAGE, 'events.view_any');
+        $manages = $this->userWith(TreasuryPermissions::MANAGE);
+        $activity = app(ActivityServiceInterface::class)->create(new ActivityDataDTO('Jornadas 2026'), $sees->id);
+        $this->editActivity($activity->id, new ActivityDataDTO('Jornadas 2026', link: new RecordLink('event', $event->id)), $sees->id);
+
+        $this->actingAs($sees);
+        Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])
+            ->assertSee('Jornadas secretas')
+            ->mountAction(ChangeHistory::ACTIVITY)
+            ->assertMountedActionModalSee('Jornadas secretas');
+
+        $this->actingAs($manages);
+        Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])
+            ->assertSee('Registro no disponible')
+            ->assertDontSee('Jornadas secretas')
+            ->mountAction(ChangeHistory::ACTIVITY)
+            ->assertMountedActionModalSee('Registro no disponible')
+            ->assertMountedActionModalDontSee('Jornadas secretas');
+        Livewire::test(EditTreasuryActivity::class, ['record' => $activity->id])
+            ->assertSee('Registro no disponible')
+            ->assertDontSee('Jornadas secretas')
+            ->fillForm(['description' => 'En mayo'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_activities', ['id' => $activity->id, 'description' => 'En mayo', ...$link]);
+        Livewire::test(CreateTreasuryActivity::class)->fillForm(['name' => 'Otra', 'link_type' => 'event'])->fillForm(['link_id' => $event->id])->call('create')->assertHasFormErrors(['link_id']);
+    }
+
+    public function test_a_link_changed_with_the_page_open_is_told_as_a_change(): void
+    {
+        $draft = EventModel::factory()->draft()->create();
+        $sees = $this->userWith(TreasuryPermissions::MANAGE, 'events.view_any');
+        $activity = $this->anActivity();
+
+        foreach ([null, new RecordLink('event', EventModel::factory()->published()->create()->id)] as $meanwhile) {
+            $this->editActivity($activity->id, new ActivityDataDTO('Jornadas 2026', link: new RecordLink('event', $draft->id)), $sees->id);
+            $page = Livewire::test(EditTreasuryActivity::class, ['record' => $activity->id])->fillForm(['description' => 'En mayo']);
+            $this->editActivity($activity->id, new ActivityDataDTO('Jornadas 2026', link: $meanwhile));
+
+            $page->call('save')->assertHasNoFormErrors()->assertNotified(ActivityActions::refusal(ActivityRefusal::ChangedMeanwhile));
+        }
+
+        $this->assertDatabaseHas('treasury_activities', ['id' => $activity->id, 'description' => null]);
+    }
+
+    public function test_a_dialog_of_a_row_says_what_became_of_it_though_the_filter_leaves_it_out(): void
+    {
+        $activity = $this->model($this->anActivity());
+        $list = Livewire::test(ListTreasuryActivities::class)->mountAction(TestAction::make(DeleteAction::class)->table($activity));
+        app(ActivityServiceInterface::class)->archive($activity->id, null);
+        $this->anEntry();
+        TreasuryEntryModel::query()->update(['activity_id' => $activity->id]);
+
+        $list->setActionData(['confirmation' => true])->callMountedAction()->assertNotified(ActivityActions::refusal(ActivityRefusal::HasEntries));
+        $this->assertModelExists($activity);
     }
 
     public function test_a_page_left_open_undoes_nothing_and_says_when_it_was_archived(): void
@@ -344,6 +426,28 @@ final class TreasuryActivityResourceTest extends ModuleTestCase
         app(ActivityServiceInterface::class)->archive($activity->id, null);
         $page->fillForm(['amount' => '20'])->call('save')->assertHasNoFormErrors();
         $this->assertDatabaseHas('treasury_entries', ['amount_cents' => 2_000, 'activity_id' => $activity->id]);
+    }
+
+    public function test_the_activity_goes_with_the_type_of_an_entry_only_where_it_makes_no_sense(): void
+    {
+        $activity = $this->anActivity();
+        $cash = $this->anAccount('Caja', AccountType::Cash);
+        $entry = $this->anEntry(activityId: $activity->id);
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->fillForm(['kind' => 'income'])
+            ->assertFormSet(['activity_id' => $activity->id, 'category_id' => null])
+            ->fillForm(['category_id' => $this->usual('Donaciones')])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'kind' => 'income', 'activity_id' => $activity->id]);
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->fillForm(['kind' => 'transfer'])
+            ->fillForm(['to_account_id' => $cash->id])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'kind' => 'transfer', 'activity_id' => null]);
     }
 
     public function test_the_ledger_is_filtered_by_activity_from_its_page_whatever_the_year(): void

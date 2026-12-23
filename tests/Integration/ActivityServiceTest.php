@@ -132,6 +132,21 @@ final class ActivityServiceTest extends ModuleTestCase
         $this->assertRefused(ActivityRefusal::LinkUnavailable, fn () => $this->editActivity($activity->id, new ActivityDataDTO('Jornadas de mayo', link: $link), $viewer));
     }
 
+    public function test_a_change_or_an_archive_meanwhile_is_told_before_what_became_of_the_link(): void
+    {
+        $viewer = UserModel::factory()->create()->id;
+        $event = EventModel::factory()->published()->create();
+        $link = new RecordLink('event', $event->id);
+        $activity = $this->service()->create(new ActivityDataDTO('Jornadas', link: $link), $viewer);
+        $this->editActivity($activity->id, new ActivityDataDTO('Jornadas'), $viewer);
+        $event->delete();
+        $save = fn () => $this->service()->update($activity->id, new ActivityDataDTO('Jornadas', 'En mayo', link: $link), $activity->fingerprint(), $viewer);
+
+        $this->assertRefused(ActivityRefusal::ChangedMeanwhile, $save);
+        $this->service()->archive($activity->id, null);
+        $this->assertRefused(ActivityRefusal::Archived, $save);
+    }
+
     public function test_income_and_expenses_say_which_activity_they_are_of(): void
     {
         $this->firstYear();

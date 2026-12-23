@@ -49,15 +49,16 @@ final readonly class ActivityService implements ActivityServiceInterface
 
     public function update(string $id, ActivityDataDTO $data, string $read, ?string $actorId): Activity
     {
-        // Another part of the site answers this one, so nobody waits for it with the lock taken. When
-        // the activity changes meanwhile, what was read is not what there is and it is refused
-        $this->refuse($this->linkRefusal($data->link, $this->find($id)->link, $actorId));
+        // Another part of the site answers about the link, so nobody waits for it with the lock taken.
+        // What was read is compared before, so the link somebody changed is not told as the reason,
+        // and again with the lock
+        $now = $this->find($id);
+        $this->refuse($this->changeRefusal($now, $read) ?? $this->linkRefusal($data->link, $now->link, $actorId));
 
         return DB::transaction(function () use ($id, $data, $read, $actorId): Activity {
             $this->lock->acquire();
             $before = $this->find($id);
-            $this->refuse($before->isArchived ? ActivityRefusal::Archived : null);
-            $this->refuse(hash_equals($before->fingerprint(), $read) ? null : ActivityRefusal::ChangedMeanwhile);
+            $this->refuse($this->changeRefusal($before, $read));
             $after = $this->activity($id, $data);
             $changes = $before->changesTo($after);
 
@@ -110,6 +111,15 @@ final readonly class ActivityService implements ActivityServiceInterface
                 $this->changes->add(ChangeSubject::Activity, $id, $isArchived ? ChangeAction::Archived : ChangeAction::Recovered, [], $actorId);
             }
         });
+    }
+
+    private function changeRefusal(Activity $activity, string $read): ?ActivityRefusal
+    {
+        return match (true) {
+            $activity->isArchived => ActivityRefusal::Archived,
+            ! hash_equals($activity->fingerprint(), $read) => ActivityRefusal::ChangedMeanwhile,
+            default => null,
+        };
     }
 
     /**

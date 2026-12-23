@@ -32,6 +32,10 @@ final class EditTreasuryActivity extends EditRecord
     #[Locked]
     public string $read = '';
 
+    /** The link it had then, which its fields keep though somebody changes it meanwhile */
+    #[Locked]
+    public ?string $linkRead = null;
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -67,6 +71,7 @@ final class EditTreasuryActivity extends EditRecord
         $activity = app(ActivityRepositoryInterface::class)->find((string) $this->getRecord()->getKey());
         abort_unless($activity instanceof Activity, 404);
         $this->read = $activity->fingerprint();
+        $this->linkRead = $activity->link?->toText();
 
         return ActivityForm::fill($activity);
     }
