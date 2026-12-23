@@ -21,6 +21,10 @@ enum ActivityRefusal: string
     /** It has a budget, or a draft of one: it is archived instead */
     case HasBudget = 'has_budget';
 
+    /** It has a grant, whatever became of it: it is archived instead */
+    case HasGrants = 'has_grants';
+    /** Something is still expected of a grant of it: archived, what is left could not be entered */
+    case HasOpenGrants = 'has_open_grants';
     /** The record chosen is not there, or whoever links it may not see it */
     case LinkUnavailable = 'link_unavailable';
 

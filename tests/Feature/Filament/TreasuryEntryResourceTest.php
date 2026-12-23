@@ -17,7 +17,6 @@ use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -406,7 +405,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         $entry = $this->anEntry(cents: 5_000, on: '2025-02-01', concept: 'Imprenta');
         $this->approved($this->year);
         $reversal = $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-02'), Money::fromCents(500), 'Devuelto', 'De más'));
-        app(EntryServiceInterface::class)->delete($reversal->id, null);
+        $this->deleteEntry($reversal->id);
 
         Livewire::test(ListTreasuryEntries::class)
             ->mountAction(ChangeHistory::DELETED_ENTRIES)
@@ -609,7 +608,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
     public function test_the_histories_are_not_read_once_the_permission_is_gone(): void
     {
         $entry = $this->anEntry(on: '2026-02-01');
-        app(EntryServiceInterface::class)->delete($this->anEntry(on: '2026-02-02')->id, null);
+        $this->deleteEntry($this->anEntry(on: '2026-02-02')->id);
         $user = $this->userWith(TreasuryPermissions::MANAGE);
         $this->actingAs($user);
         $list = Livewire::test(ListTreasuryEntries::class)->assertActionVisible(ChangeHistory::DELETED_ENTRIES);
@@ -644,7 +643,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         foreach ($pages as [$class, $before, $after]) {
             $entry = $this->anEntry(on: '2026-02-01');
             $page = $before(Livewire::test($class, ['record' => $entry->id]));
-            app(EntryServiceInterface::class)->delete($entry->id, null);
+            $this->deleteEntry($entry->id);
 
             $after($page)->assertRedirect(TreasuryEntryResource::getUrl());
             Notification::assertNotified($gone);
@@ -658,7 +657,7 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
     {
         $entry = $this->model($this->anEntry(on: '2026-02-01'));
         $page = Livewire::test(ListTreasuryEntries::class)->mountAction(TestAction::make(EntryActions::VOUCHERS)->table($entry));
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
 
         $page->call('callMountedAction')->assertNotified('La entrada ya no existe: alguien la ha borrado.');
     }

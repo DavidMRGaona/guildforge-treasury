@@ -30,6 +30,17 @@ enum EntryRefusal: string
     /** The activity does not exist or is archived */
     case ActivityUnavailable = 'activity_unavailable';
 
+    /** More of it is shared among grants than there is */
+    case SharedTooMuch = 'shared_too_much';
+    /** A grant is not there, or its status does not take that share, nor changing or taking out the one there was */
+    case GrantUnavailable = 'grant_unavailable';
+    /** What comes in of a grant goes to its own category */
+    case GrantCategory = 'grant_category';
+    /** It is shared among as many grants as there may be */
+    case TooManyGrants = 'too_many_grants';
+
+    /** What a reversal undoes of a grant is not of the entry, or leaves more shared than is left of it */
+    case UndoneShares = 'undone_shares';
     /** Only an entry of an approved year is reversed: any other is corrected or deleted */
     case NotApproved = 'not_approved';
 

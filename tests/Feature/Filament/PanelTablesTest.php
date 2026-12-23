@@ -23,6 +23,8 @@ use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreas
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ManagePayments;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasuryGrants;
 use Modules\Treasury\Filament\Support\ActivityActions;
 use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
@@ -51,7 +53,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -75,6 +77,11 @@ final class PanelTablesTest extends ModuleTestCase
                 ListTreasuryActivities::class,
                 ['name' => null, 'days' => 'sm', 'budget' => 'md', 'income' => 'xl', 'expenses' => 'xl', 'result' => null],
                 ['view', 'edit', ActivityActions::ARCHIVE, ActivityActions::RECOVER, ChangeHistory::ACTIVITY, 'delete'],
+            ],
+            'grants' => [
+                ListTreasuryGrants::class,
+                ['reference' => null, 'status' => 'sm', 'activity' => '2xl', 'justify_by' => 'md', 'received' => 'xl', 'left' => 'xl', 'granted' => null],
+                ['view', 'edit', ChangeHistory::GRANT, 'delete'],
             ],
             'budgets' => [
                 ListTreasuryBudgets::class,

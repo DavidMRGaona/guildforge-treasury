@@ -17,6 +17,8 @@ enum ChangeSubject: string
 
     case Activity = 'activity';
 
+    case Grant = 'grant';
+
     /** The balance checks of an account; its id is the account's */
     case BalanceCheck = 'balance_check';
 

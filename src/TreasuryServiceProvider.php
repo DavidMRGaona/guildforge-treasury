@@ -19,6 +19,8 @@ use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantFiguresInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\PayersInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
@@ -35,6 +37,7 @@ use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
@@ -46,6 +49,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetMo
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentBalanceCheckRepository;
@@ -54,6 +58,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentCa
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentChangeLog;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentEntryRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentFiscalYearRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentGrantRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentOpeningRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentSourcePaymentRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentVoucherRepository;
@@ -65,6 +70,8 @@ use Modules\Treasury\Infrastructure\Services\BudgetService;
 use Modules\Treasury\Infrastructure\Services\CategoryService;
 use Modules\Treasury\Infrastructure\Services\EntryService;
 use Modules\Treasury\Infrastructure\Services\FiscalYearService;
+use Modules\Treasury\Infrastructure\Services\GrantFigures;
+use Modules\Treasury\Infrastructure\Services\GrantService;
 use Modules\Treasury\Infrastructure\Services\OpeningService;
 use Modules\Treasury\Infrastructure\Services\Payers;
 use Modules\Treasury\Infrastructure\Services\PaymentFollower;
@@ -82,6 +89,7 @@ use Modules\Treasury\Policies\TreasuryBudgetPolicy;
 use Modules\Treasury\Policies\TreasuryCategoryPolicy;
 use Modules\Treasury\Policies\TreasuryEntryPolicy;
 use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
+use Modules\Treasury\Policies\TreasuryGrantPolicy;
 
 /**
  * Treasury («Tesorería»): the accounts every association has to keep and its general assembly
@@ -107,6 +115,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(ChangeLogInterface::class, EloquentChangeLog::class);
         $this->app->bind(EntryRepositoryInterface::class, EloquentEntryRepository::class);
         $this->app->bind(FiscalYearRepositoryInterface::class, EloquentFiscalYearRepository::class);
+        $this->app->bind(GrantRepositoryInterface::class, EloquentGrantRepository::class);
         $this->app->bind(OpeningRepositoryInterface::class, EloquentOpeningRepository::class);
         $this->app->bind(SourcePaymentRepositoryInterface::class, EloquentSourcePaymentRepository::class);
         $this->app->bind(VoucherRepositoryInterface::class, EloquentVoucherRepository::class);
@@ -118,6 +127,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(CategoryServiceInterface::class, CategoryService::class);
         $this->app->bind(EntryServiceInterface::class, EntryService::class);
         $this->app->bind(FiscalYearServiceInterface::class, FiscalYearService::class);
+        $this->app->bind(GrantFiguresInterface::class, GrantFigures::class);
+        $this->app->bind(GrantServiceInterface::class, GrantService::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
         $this->app->bind(PayersInterface::class, Payers::class);
         $this->app->bind(PaymentFollowerInterface::class, PaymentFollower::class);
@@ -155,6 +166,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             TreasuryBudgetModel::class => TreasuryBudgetPolicy::class,
             TreasuryCategoryModel::class => TreasuryCategoryPolicy::class,
             TreasuryEntryModel::class => TreasuryEntryPolicy::class,
+            TreasuryGrantModel::class => TreasuryGrantPolicy::class,
         ];
     }
 

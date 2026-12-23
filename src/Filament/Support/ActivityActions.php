@@ -78,6 +78,9 @@ final class ActivityActions
             ->action(static function (Action $action, TreasuryActivityModel $record) use ($write): void {
                 try {
                     $write(app(ActivityServiceInterface::class), $record->id);
+                } catch (ActivityRefusedException $refused) {
+                    EntryActions::tell(self::refusal($refused->reason));
+                    $action->halt();
                 } catch (ActivityNotFoundException) {
                     EntryActions::tell(self::text('gone'));
                     $action->halt();

@@ -20,7 +20,6 @@ use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\BalanceCheck;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -229,7 +228,7 @@ final class BalanceChecksTest extends ModuleTestCase
             ->assertTableColumnHasDescription('difference', 'Hay otra más reciente de ese día', $first)
             ->assertDontSee('Al comprobarlo');
 
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
 
         $page()
             ->assertSee('Ninguna comprobación cuadra con el libro.')

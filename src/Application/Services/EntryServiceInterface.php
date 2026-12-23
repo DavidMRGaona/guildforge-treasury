@@ -45,10 +45,13 @@ interface EntryServiceInterface
     /**
      * Deletes it with its vouchers; the history keeps all they said
      *
+     * @param  string  $read  the fingerprint of the entry as it was read (Entry::fingerprint())
+     *
      * @throws EntryNotFoundException
-     * @throws EntryRefusedException when its year is not open
+     * @throws EntryRefusedException when its year is not open, a grant does not let it go or somebody
+     *                               changed it since
      */
-    public function delete(string $id, ?string $actorId): void;
+    public function delete(string $id, string $read, ?string $actorId): void;
 
     /**
      * Undoes an entry of an approved year, whole or in part, with another in the oldest open year.
@@ -62,6 +65,17 @@ interface EntryServiceInterface
      * @throws InvalidArgumentException as create()
      */
     public function reverse(string $id, ReversalDataDTO $data, Money $left, ?string $actorId): Entry;
+
+    /**
+     * Shares to a grant, as spent, all that is still of none of some expenses. All of them or none.
+     *
+     * @param  array<string, Money>  $amounts  what was of none when they were read, by entry: refused
+     *                                         when it is not that any more
+     *
+     * @throws EntryNotFoundException
+     * @throws EntryRefusedException
+     */
+    public function spendOnGrant(string $grantId, array $amounts, ?string $actorId): void;
 
     /**
      * Why it cannot be reversed, if it cannot

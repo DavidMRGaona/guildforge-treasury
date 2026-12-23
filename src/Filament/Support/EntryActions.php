@@ -13,6 +13,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
@@ -20,9 +21,12 @@ use Modules\Treasury\Application\DTOs\ReversalOptionsDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
@@ -96,6 +100,7 @@ final class EntryActions
                     'left' => (string) $options?->left->cents,
                     'occurred_on' => $options?->to->format('Y-m-d'),
                     'amount' => $options instanceof ReversalOptionsDTO ? MoneyInput::write($options->left) : null,
+                    GrantShareFields::NAME => GrantShareFields::fill($options->grants ?? new GrantShareList),
                     'concept' => Str::limit(self::text('reversal.concept', ['concept' => $record->concept]), Entry::CONCEPT_MAX_LENGTH - 1, '…'),
                 ];
             })
@@ -118,7 +123,16 @@ final class EntryActions
                 MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
                     ->label(self::text('fields.amount'))
                     ->helperText(self::text('reversal.amount'))
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(static function (Set $set, TreasuryEntryModel $record, mixed $state): void {
+                        $amount = MoneyInput::read($state);
+                        $options = app(EntryServiceInterface::class)->reversalOptions($record->id);
+                        if ($amount instanceof Money && $options instanceof ReversalOptionsDTO) {
+                            $set(GrantShareFields::NAME, GrantShareFields::proposed($options, $amount));
+                        }
+                    })
                     ->required(),
+                GrantShareFields::undone(),
 
                 TextInput::make('concept')
                     ->label(self::text('fields.concept'))
@@ -142,6 +156,7 @@ final class EntryActions
                         MoneyInput::read($data['amount'] ?? null) ?? throw new InvalidArgumentException('Not an amount'),
                         $text('concept'),
                         $text('notes'),
+                        array_key_exists(GrantShareFields::NAME, $data) ? GrantShareFields::read($data, EntryKind::from($record->kind)) : null,
                     ), Money::fromCents((int) $text('left')), self::actor()));
                 }, self::text('reversal.changed_meanwhile'));
             });
@@ -149,18 +164,20 @@ final class EntryActions
 
     public static function delete(): DeleteAction
     {
-        return ConfirmedDeletion::configure(DeleteAction::make(), static function (string $id): ?string {
+        return ConfirmedDeletion::configure(DeleteAction::make(), static function (string $id, string $read): ?string {
             try {
-                app(EntryServiceInterface::class)->delete($id, self::actor());
+                app(EntryServiceInterface::class)->delete($id, $read, self::actor());
             } catch (EntryRefusedException $refused) {
-                return self::refusal($refused->reason);
+                return $refused->reason === EntryRefusal::ChangedMeanwhile ? self::text('delete_changed_meanwhile') : self::refusal($refused->reason);
             } catch (EntryNotFoundException) {
                 // Deleted meanwhile: what was asked is done
             }
 
             return null;
-        })
-            ->modalDescription(self::text('delete_description'));
+        }, static fn (string $id): string => app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '')
+            ->modalDescription(static fn (TreasuryEntryModel $record): string => $record->grantShares->isEmpty()
+                ? self::text('delete_description')
+                : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]));
     }
 
     public static function refusal(EntryRefusal $refusal): string
@@ -178,7 +195,9 @@ final class EntryActions
             EntryRefusal::AccountUnavailable => 'account_id',
             EntryRefusal::CategoryUnavailable, EntryRefusal::AutomaticInGrants => 'category_id',
             EntryRefusal::ActivityUnavailable => 'activity_id',
-            EntryRefusal::ReversedTooMuch => 'amount',
+            EntryRefusal::ReversedTooMuch, EntryRefusal::SharedTooMuch => 'amount',
+            // The shares are not always in sight, and nothing may be refused without a word
+            EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             EntryRefusal::ChangedMeanwhile, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }

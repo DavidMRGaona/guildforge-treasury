@@ -7,6 +7,7 @@ namespace Modules\Treasury\Application\DTOs;
 use DateTimeImmutable;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -19,6 +20,7 @@ final readonly class EntryDataDTO
      * @param  string|null  $categoryId  left out for a transfer
      * @param  EquityMovement|null  $movement  only for one of equity; left out otherwise
      * @param  string|null  $activityId  only for income and expenses; left out otherwise
+     * @param  GrantShareList  $grants  only for income and expenses; left out otherwise
      */
     public function __construct(
         public EntryKind $kind,
@@ -32,5 +34,6 @@ final readonly class EntryDataDTO
         public ?string $counterparty = null,
         public ?string $notes = null,
         public ?string $activityId = null,
+        public GrantShareList $grants = new GrantShareList,
     ) {}
 }

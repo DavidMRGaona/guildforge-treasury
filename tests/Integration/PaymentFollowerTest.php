@@ -9,22 +9,27 @@ use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
+use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -83,6 +88,40 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertNull($entry->counterparty);
         $this->assertSame([['entered', null, []]], $this->history(ChangeSubject::Entry, $entry->id));
         $this->assertDatabaseCount('treasury_payment_notices', 0);
+    }
+
+    /**
+     * Its amount changes, or it goes, without asking about any share
+     */
+    public function test_no_grant_takes_one_whatever_becomes_of_it(): void
+    {
+        $this->paid(on: '2025-03-10');
+        $this->announce(PaymentNotice::Recorded);
+        $grant = $this->aGrant();
+        $entry = $this->theEntry();
+        $forged = [$this->share($grant, GrantShareKind::Received, 3_000)];
+
+        $this->editEntry($entry->id, $this->entryData(EntryKind::Income, 3_000, '2025-03-10', categoryId: (string) $entry->category_id, notes: 'Nota', activityId: $grant->activityId, grants: $forged));
+        $this->assertSame(['Nota', $entry->payment_id], [$entry->refresh()->notes, $entry->payment_id]);
+        $this->assertThrows(
+            fn () => app(EntryServiceInterface::class)->spendOnGrant($grant->id, [$entry->id => Money::fromCents(3_000)], null),
+            static fn (Throwable $e): bool => $e instanceof EntryRefusedException && $e->reason === EntryRefusal::GrantUnavailable,
+        );
+        $byHand = $this->anEntry(EntryKind::Income);
+
+        // Followed, and undone and entered again once its year is approved
+        $this->paid(4_000, '2025-03-10');
+        $this->announce(PaymentNotice::Changed);
+        $this->approved($this->year);
+        $this->paid(5_000, '2025-03-10');
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSame([4_000, -4_000, 5_000], array_column($this->entered(), 1));
+        $this->assertDatabaseCount('treasury_grant_shares', 0);
+        $entries = array_map(fn (string $id): Entry => app(EntryRepositoryInterface::class)->find($id) ?? $this->fail(), TreasuryEntryModel::query()->pluck('id')->all());
+        $taking = array_filter($entries, static fn (Entry $one): bool => in_array(GrantShareKind::Received, $one->shareKinds(), true));
+        $this->assertSame([$byHand->id], array_column($taking, 'id'));
+        $this->assertSame([$byHand->id], TreasuryEntryModel::query()->takingShares(GrantShareKind::Received)->pluck('id')->all());
     }
 
     #[DataProvider('methods')]

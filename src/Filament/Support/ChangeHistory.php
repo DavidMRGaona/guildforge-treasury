@@ -40,6 +40,10 @@ final class ChangeHistory
 
     public const string BUDGET = 'budgetHistory';
 
+    public const string GRANT = 'grantHistory';
+
+    public const string DELETED_GRANTS = 'deletedGrants';
+
     public const string DELETED_ACTIVITIES = 'deletedActivities';
 
     public const string DELETED_BALANCE_CHECKS = 'deletedBalanceChecks';
@@ -81,6 +85,22 @@ final class ChangeHistory
     public static function activity(): Action
     {
         return self::ofRecord(self::ACTIVITY, ChangeSubject::Activity);
+    }
+
+    /**
+     * «Historial» of a grant; what is shared to it is told in the one of each entry
+     */
+    public static function grant(): Action
+    {
+        return self::ofRecord(self::GRANT, ChangeSubject::Grant);
+    }
+
+    /**
+     * «Subvenciones borradas»: those added by mistake, since one with money shared to it is not deleted
+     */
+    public static function deletedGrants(): Action
+    {
+        return self::deleted(self::DELETED_GRANTS, 'deleted_grants', ChangeSubject::Grant);
     }
 
     /**
@@ -266,14 +286,17 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'real_balance', 'book_balance' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'real_balance', 'book_balance',
+            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
+            'grant_status' => TreasuryTexts::text('grants.statuses.'.$value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
             'source_method' => TreasuryTexts::text('payments.methods.'.$value),
-            'occurred_on', 'source_paid_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
+            'occurred_on', 'source_paid_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on',
+            'granted_on', 'runs_from', 'runs_until', 'justify_by' => implode('/', array_reverse(explode('-', $value))),
             self::PERSON => TreasuryTexts::person($people[$value] ?? null),
             'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,
