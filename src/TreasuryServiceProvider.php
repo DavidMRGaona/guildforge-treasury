@@ -9,6 +9,8 @@ use App\Modules\ModuleServiceProvider;
 use Filament\Pages\Page;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
+use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
+use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -18,6 +20,7 @@ use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
@@ -27,11 +30,13 @@ use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentBalanceCheckRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentCategoryRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentChangeLog;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentEntryRepository;
@@ -40,6 +45,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentOp
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentVoucherRepository;
 use Modules\Treasury\Infrastructure\Services\AccountService;
 use Modules\Treasury\Infrastructure\Services\ActivityService;
+use Modules\Treasury\Infrastructure\Services\BalanceCheckService;
+use Modules\Treasury\Infrastructure\Services\BalanceCheckStandings;
 use Modules\Treasury\Infrastructure\Services\CategoryService;
 use Modules\Treasury\Infrastructure\Services\EntryService;
 use Modules\Treasury\Infrastructure\Services\FiscalYearService;
@@ -49,6 +56,7 @@ use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
 use Modules\Treasury\Policies\TreasuryAccountPolicy;
 use Modules\Treasury\Policies\TreasuryActivityPolicy;
+use Modules\Treasury\Policies\TreasuryBalanceCheckPolicy;
 use Modules\Treasury\Policies\TreasuryCategoryPolicy;
 use Modules\Treasury\Policies\TreasuryEntryPolicy;
 use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
@@ -71,6 +79,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
 
         $this->app->bind(AccountRepositoryInterface::class, EloquentAccountRepository::class);
         $this->app->bind(ActivityRepositoryInterface::class, EloquentActivityRepository::class);
+        $this->app->bind(BalanceCheckRepositoryInterface::class, EloquentBalanceCheckRepository::class);
         $this->app->bind(CategoryRepositoryInterface::class, EloquentCategoryRepository::class);
         $this->app->bind(ChangeLogInterface::class, EloquentChangeLog::class);
         $this->app->bind(EntryRepositoryInterface::class, EloquentEntryRepository::class);
@@ -79,6 +88,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(VoucherRepositoryInterface::class, EloquentVoucherRepository::class);
         $this->app->bind(AccountServiceInterface::class, AccountService::class);
         $this->app->bind(ActivityServiceInterface::class, ActivityService::class);
+        $this->app->bind(BalanceCheckServiceInterface::class, BalanceCheckService::class);
+        $this->app->bind(BalanceCheckStandingsInterface::class, BalanceCheckStandings::class);
         $this->app->bind(CategoryServiceInterface::class, CategoryService::class);
         $this->app->bind(EntryServiceInterface::class, EntryService::class);
         $this->app->bind(FiscalYearServiceInterface::class, FiscalYearService::class);
@@ -97,6 +108,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             TreasuryFiscalYearModel::class => TreasuryFiscalYearPolicy::class,
             TreasuryAccountModel::class => TreasuryAccountPolicy::class,
             TreasuryActivityModel::class => TreasuryActivityPolicy::class,
+            TreasuryBalanceCheckModel::class => TreasuryBalanceCheckPolicy::class,
             TreasuryCategoryModel::class => TreasuryCategoryPolicy::class,
             TreasuryEntryModel::class => TreasuryEntryPolicy::class,
         ];

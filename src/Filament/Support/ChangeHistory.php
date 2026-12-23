@@ -6,10 +6,13 @@ namespace Modules\Treasury\Filament\Support;
 
 use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Impersonation\ReadOnlyActions;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use DateTimeImmutable;
 use Filament\Actions\Action;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -36,6 +39,11 @@ final class ChangeHistory
     public const string ACTIVITY = 'activityHistory';
 
     public const string DELETED_ACTIVITIES = 'deletedActivities';
+
+    public const string DELETED_BALANCE_CHECKS = 'deletedBalanceChecks';
+
+    /** The field that holds an account of the site, whose name is read when shown */
+    private const string PERSON = 'checked_by';
 
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
@@ -105,6 +113,19 @@ final class ChangeHistory
     }
 
     /**
+     * «Comprobaciones borradas»: the last ones, with all they said, who made and who deleted them.
+     * Of an account, or of every one when there is no record: also of those deleted since
+     */
+    public static function deletedBalanceChecks(): Action
+    {
+        return self::action(self::DELETED_BALANCE_CHECKS, self::text('deleted_checks'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', ChangeSubject::BalanceCheck->value)
+            ->when($record instanceof Model, static fn (Builder $query): Builder => $query->where('subject_id', (string) $record?->getKey()))
+            ->limit(self::DELETED_SHOWN))
+            ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
+    }
+
+    /**
      * @param  Closure(Builder<TreasuryChangeModel>, Model|null): Builder<TreasuryChangeModel>  $which  given the record it is of, if any
      */
     private static function action(string $name, string $label, Closure $which): Action
@@ -135,20 +156,36 @@ final class ChangeHistory
     {
         $timezones = app(TimezoneServiceInterface::class);
 
+        $changes = $changes->with('actor')->orderByDesc('created_at')->orderByDesc('id')->get();
+        $people = self::people($changes);
+
         return array_values($changes
-            ->with('actor')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get()
             ->map(static fn (TreasuryChangeModel $change): array => [
                 'title' => self::title($change),
-                'lines' => array_map(self::line(...), $change->changes),
+                'lines' => array_map(static fn (array $line): array => self::line($line, $people), $change->changes),
                 'by' => self::text('by', [
                     'who' => TreasuryTexts::person($change->actor),
                     'when' => $change->created_at === null ? '' : $timezones->format($change->created_at),
                 ]),
             ])
             ->all());
+    }
+
+    /**
+     * The accounts the changes name in their fields, deactivated ones included, read at once
+     *
+     * @param  Collection<int, TreasuryChangeModel>  $changes
+     * @return array<string, UserModel>
+     */
+    private static function people(Collection $changes): array
+    {
+        $ids = $changes
+            ->flatMap(static fn (TreasuryChangeModel $change): array => array_filter($change->changes, static fn (array $field): bool => $field['field'] === self::PERSON))
+            ->flatMap(static fn (array $field): array => array_filter([$field['from'], $field['to']]))
+            ->unique()
+            ->all();
+
+        return $ids === [] ? [] : UserModel::query()->withTrashed()->whereKey($ids)->get()->keyBy('id')->all();
     }
 
     private static function title(TreasuryChangeModel $change): string
@@ -162,12 +199,13 @@ final class ChangeHistory
      * «Saldo inicial de Banco: 100,00 € → 250,00 €», with both texts whole beside it when any is cut
      *
      * @param  array{field: string, name: string|null, from: string|null, to: string|null}  $change
+     * @param  array<string, UserModel>  $people
      * @return array{text: string, whole: array{from: string, to: string}|null}
      */
-    private static function line(array $change): array
+    private static function line(array $change, array $people): array
     {
-        $from = self::value($change['field'], $change['from']);
-        $to = self::value($change['field'], $change['to']);
+        $from = self::value($change['field'], $change['from'], $people);
+        $to = self::value($change['field'], $change['to'], $people);
         $start = self::whereTheyDiffer($from, $to);
         $excerpts = ['from' => self::excerpt($from, $start), 'to' => self::excerpt($to, $start)];
         $whole = ['from' => $from, 'to' => $to];
@@ -200,21 +238,25 @@ final class ChangeHistory
 
     /**
      * A stored value as people read it
+     *
+     * @param  array<string, UserModel>  $people
      */
-    private static function value(string $field, ?string $value): string
+    private static function value(string $field, ?string $value, array $people): string
     {
         if ($value === null) {
             return self::text('nothing');
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'real_balance', 'book_balance' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
-            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on' => implode('/', array_reverse(explode('-', $value))),
+            'occurred_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'checked_on' => implode('/', array_reverse(explode('-', $value))),
+            self::PERSON => TreasuryTexts::person($people[$value] ?? null),
+            'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,
         };
     }

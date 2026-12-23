@@ -21,6 +21,7 @@ use Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages\ListTreas
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
 use Modules\Treasury\Filament\Support\ActivityActions;
+use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -73,8 +74,8 @@ final class PanelTablesTest extends ModuleTestCase
             ],
             'accounts' => [
                 ListTreasuryAccounts::class,
-                ['name' => null, 'type' => null, 'balance' => null, 'iban' => 'md', 'is_active' => 'sm', 'updated_at' => 'xl'],
-                ['edit', 'delete'],
+                ['name' => null, 'type' => null, 'balance' => null, 'iban' => 'xl', 'is_active' => 'sm', 'squared_on' => 'md', 'updated_at' => '2xl'],
+                [BalanceCheckActions::CHECK, BalanceCheckActions::LIST, 'edit', 'delete'],
             ],
             'categories' => [
                 ListTreasuryCategories::class,
