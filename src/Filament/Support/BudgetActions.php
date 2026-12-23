@@ -396,7 +396,7 @@ final class BudgetActions
         $current = self::currentOf($record);
         $held = $current?->assembly_on;
 
-        return ! $day instanceof DateTimeImmutable || $current === null || $held === null || $day->format('Y-m-d') >= $held->format('Y-m-d')
+        return ! $day instanceof DateTimeImmutable || ! $current instanceof TreasuryBudgetModel || $held === null || $day->format('Y-m-d') >= $held->format('Y-m-d')
             ? null
             : self::text('approve.earlier_than', ['version' => (string) $current->version, 'day' => self::inWords($held)]);
     }
