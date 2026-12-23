@@ -6,16 +6,19 @@ namespace Modules\Treasury\Tests\Support;
 
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\ActivityDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Activity;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -28,6 +31,7 @@ use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
@@ -97,9 +101,10 @@ trait CreatesTreasury
         string $concept = 'Un apunte',
         array $vouchers = [],
         ?string $actorId = null,
+        ?string $activityId = null,
     ): Entry {
         return app(EntryServiceInterface::class)->create(
-            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept),
+            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept, activityId: $activityId),
             new VoucherList($vouchers),
             $actorId,
         );
@@ -116,6 +121,7 @@ trait CreatesTreasury
         string $concept = 'Un apunte',
         ?string $counterparty = null,
         ?string $notes = null,
+        ?string $activityId = null,
     ): EntryDataDTO {
         return new EntryDataDTO(
             kind: $kind,
@@ -132,7 +138,21 @@ trait CreatesTreasury
             movement: $movement,
             counterparty: $counterparty,
             notes: $notes,
+            activityId: $activityId,
         );
+    }
+
+    protected function anActivity(string $name = 'Jornadas 2026'): Activity
+    {
+        return app(ActivityServiceInterface::class)->create(new ActivityDataDTO($name), null);
+    }
+
+    /**
+     * Edits an activity having read it as it is now
+     */
+    protected function editActivity(string $id, ActivityDataDTO $data, ?string $actorId = null): Activity
+    {
+        return app(ActivityServiceInterface::class)->update($id, $data, app(ActivityRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
     }
 
     /**

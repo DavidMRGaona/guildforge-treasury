@@ -41,6 +41,18 @@ final class TreasuryTexts
         return ($amount->isPositive() ? '+' : '').self::money($amount);
     }
 
+    /**
+     * Green above zero, red below, as the ledger does
+     */
+    public static function moneyColour(Money $amount): string
+    {
+        return match (true) {
+            $amount->isPositive() => 'success',
+            $amount->isNegative() => 'danger',
+            default => 'gray',
+        };
+    }
+
     public static function period(DateTimeInterface $from, DateTimeInterface $to): string
     {
         return self::text('common.period', ['from' => $from->format('d/m/Y'), 'to' => $to->format('d/m/Y')]);

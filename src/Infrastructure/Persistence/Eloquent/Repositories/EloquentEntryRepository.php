@@ -42,6 +42,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             'notes' => $entry->notes,
             'reverses_entry_id' => $entry->reversesEntryId,
             'created_by' => $entry->createdBy,
+            'activity_id' => $entry->activityId,
         ])->save();
     }
 
@@ -73,6 +74,11 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
         return TreasuryEntryModel::query()->where('category_id', $categoryId)->exists();
     }
 
+    public function anyInActivity(string $activityId): bool
+    {
+        return TreasuryEntryModel::query()->where('activity_id', $activityId)->exists();
+    }
+
     private function toEntity(?TreasuryEntryModel $model): ?Entry
     {
         if (! $model instanceof TreasuryEntryModel) {
@@ -94,6 +100,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             notes: $model->notes,
             reversesEntryId: $model->reverses_entry_id,
             createdBy: $model->created_by,
+            activityId: $model->activity_id,
         );
     }
 }

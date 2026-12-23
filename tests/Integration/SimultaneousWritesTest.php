@@ -6,8 +6,10 @@ namespace Modules\Treasury\Tests\Integration;
 
 use Closure;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\ActivityDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
+use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -15,6 +17,7 @@ use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\ActivityRefusal;
 use Modules\Treasury\Domain\Enums\CategoryRefusal;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
@@ -24,6 +27,7 @@ use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Enums\SettingsRefusal;
 use Modules\Treasury\Domain\Exceptions\AccountRefusedException;
+use Modules\Treasury\Domain\Exceptions\ActivityRefusedException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
@@ -261,6 +265,46 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $this->assertSame(CategoryRefusal::HasEntries, $this->refusal(CategoryRefusedException::class, static fn () => app(CategoryServiceInterface::class)->delete($rent->id))->reason);
         $this->meanwhile($enter);
         $this->assertSame(FiscalYearRefusal::HasEntries, $this->refusal(FiscalYearRefusedException::class, static fn () => app(FiscalYearServiceInterface::class)->delete($year->id, null))->reason);
+    }
+
+    public function test_an_activity_with_an_entry_meanwhile_is_not_deleted(): void
+    {
+        $this->firstYear('2026-01-01');
+        $activity = $this->anActivity();
+        $this->meanwhile(fn () => $this->anEntry(activityId: $activity->id));
+
+        $refused = $this->refusal(ActivityRefusedException::class, static fn () => app(ActivityServiceInterface::class)->delete($activity->id, null));
+
+        $this->assertSame(ActivityRefusal::HasEntries, $refused->reason);
+    }
+
+    public function test_an_activity_archived_or_deleted_meanwhile_takes_no_entry(): void
+    {
+        $this->firstYear('2026-01-01');
+        $activity = $this->anActivity();
+        $activities = app(ActivityServiceInterface::class);
+
+        foreach ([static fn () => $activities->archive($activity->id, null), static fn () => $activities->delete($activity->id, null)] as $write) {
+            $this->meanwhile($write);
+            $this->assertSame(EntryRefusal::ActivityUnavailable, $this->refusal(EntryRefusedException::class, fn () => $this->anEntry(activityId: $activity->id))->reason);
+        }
+    }
+
+    public function test_the_name_of_an_activity_is_refused_when_somebody_took_it_meanwhile(): void
+    {
+        $this->meanwhile(fn () => $this->anActivity());
+
+        $this->assertSame(ActivityRefusal::NameTaken, $this->refusal(ActivityRefusedException::class, fn () => $this->anActivity())->reason);
+    }
+
+    public function test_archiving_an_activity_does_not_undo_what_was_changed_meanwhile(): void
+    {
+        $activity = $this->anActivity();
+        $this->meanwhile(fn () => $this->editActivity($activity->id, new ActivityDataDTO('Jornadas de mayo')));
+
+        app(ActivityServiceInterface::class)->archive($activity->id, null);
+
+        $this->assertDatabaseHas('treasury_activities', ['id' => $activity->id, 'name' => 'Jornadas de mayo', 'is_archived' => true]);
     }
 
     /**

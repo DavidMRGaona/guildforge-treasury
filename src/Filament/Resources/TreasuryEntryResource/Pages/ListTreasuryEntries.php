@@ -7,20 +7,20 @@ namespace Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
-use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
-use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
+use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
 final class ListTreasuryEntries extends ListRecords
 {
+    use TellsWhenRowIsGone;
+
     protected static string $resource = TreasuryEntryResource::class;
 
     public function getTitle(): string
@@ -62,24 +62,15 @@ final class ListTreasuryEntries extends ListRecords
     }
 
     /**
-     * Filament closes the dialog of a row that is not there any more without a word
-     */
-    #[Unexposed]
-    public function bootedInteractsWithTable(): void
-    {
-        $entryId = $this->mountedActions[0]['context']['recordKey'] ?? null;
-        parent::bootedInteractsWithTable();
-
-        if (is_string($entryId) && $this->mountedActions === [] && TreasuryEntryModel::query()->whereKey($entryId)->doesntExist()) {
-            EntryActions::tell(TreasuryTexts::text('entries.gone'));
-        }
-    }
-
-    /**
      * @return array<Action>
      */
     protected function getHeaderActions(): array
     {
         return [CreateAction::make()->label(TreasuryTexts::text('entries.create')), ChangeHistory::deletedEntries()];
+    }
+
+    protected function goneText(): string
+    {
+        return 'entries.gone';
     }
 }

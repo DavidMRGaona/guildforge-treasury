@@ -14,4 +14,6 @@ enum ChangeSubject: string
 
     /** An entry of the ledger, with its vouchers */
     case Entry = 'entry';
+
+    case Activity = 'activity';
 }

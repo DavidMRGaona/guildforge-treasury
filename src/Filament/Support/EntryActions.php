@@ -177,6 +177,7 @@ final class EntryActions
             EntryRefusal::FutureDate, EntryRefusal::NoFiscalYear, EntryRefusal::YearClosed, EntryRefusal::YearApproved, EntryRefusal::NotInOldestOpenYear => 'occurred_on',
             EntryRefusal::AccountUnavailable => 'account_id',
             EntryRefusal::CategoryUnavailable => 'category_id',
+            EntryRefusal::ActivityUnavailable => 'activity_id',
             EntryRefusal::ReversedTooMuch => 'amount',
             EntryRefusal::ChangedMeanwhile, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };

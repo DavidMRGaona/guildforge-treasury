@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Domain\Enums;
+
+/**
+ * Why a change to an activity is refused
+ */
+enum ActivityRefusal: string
+{
+    /** Another activity has this name, whatever its capitals */
+    case NameTaken = 'name_taken';
+
+    /** Archived, it stays as it is until it is recovered */
+    case Archived = 'archived';
+
+    /** The ledger has entries of it: it is archived instead */
+    case HasEntries = 'has_entries';
+
+    /** The record chosen is not there, or whoever links it may not see it */
+    case LinkUnavailable = 'link_unavailable';
+
+    /** Somebody changed it since it was read: saving would undo what they did */
+    case ChangedMeanwhile = 'changed_meanwhile';
+}

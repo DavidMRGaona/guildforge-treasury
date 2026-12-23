@@ -31,4 +31,12 @@ enum EntryKind: string
             self::Transfer => null,
         };
     }
+
+    /**
+     * Whether it may be of an activity: only what counts in a result is
+     */
+    public function takesActivity(): bool
+    {
+        return $this === self::Income || $this === self::Expense;
+    }
 }

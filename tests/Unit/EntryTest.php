@@ -68,6 +68,8 @@ final class EntryTest extends TestCase
             'a long concept' => [['concept' => str_repeat('ñ', 201)]],
             'a long counterparty' => [['counterparty' => str_repeat('ñ', 151)]],
             'long notes' => [['notes' => str_repeat('ñ', 1001)]],
+            'a transfer for an activity' => [['kind' => EntryKind::Transfer, 'categoryId' => null, 'toAccountId' => 'cash', 'activityId' => 'conference']],
+            'a loan for an activity' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanRepaid, 'activityId' => 'conference']],
             'a reversal that does not say why' => [['reversesEntryId' => 'other', 'notes' => ' ']],
         ];
     }
@@ -105,6 +107,10 @@ final class EntryTest extends TestCase
             $said($before->changesTo(null, $names)),
         );
         $this->assertNotSame($before->fingerprint(), $after->fingerprint());
+
+        $assigned = $this->entry(['activityId' => 'conference']);
+        $this->assertSame([['activity', null, 'Jornadas']], $said($before->changesTo($assigned, [...$names, 'conference' => 'Jornadas'])));
+        $this->assertNotSame($before->fingerprint(), $assigned->fingerprint());
         $this->assertSame($before->fingerprint(), $this->entry()->fingerprint());
     }
 

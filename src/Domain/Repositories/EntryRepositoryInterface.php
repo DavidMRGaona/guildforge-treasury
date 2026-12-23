@@ -38,4 +38,6 @@ interface EntryRepositoryInterface
     public function anyInAccount(string $accountId): bool;
 
     public function anyInCategory(string $categoryId): bool;
+
+    public function anyInActivity(string $activityId): bool;
 }

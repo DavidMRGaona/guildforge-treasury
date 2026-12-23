@@ -31,12 +31,14 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $reverses_entry_id
  * @property string|null $created_by
+ * @property string|null $activity_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryFiscalYearModel $fiscalYear
  * @property-read TreasuryAccountModel $account
  * @property-read TreasuryAccountModel|null $toAccount
  * @property-read TreasuryCategoryModel|null $category
+ * @property-read TreasuryActivityModel|null $activity
  * @property-read TreasuryEntryModel|null $reversed
  * @property-read Collection<int, TreasuryEntryModel> $reversals
  * @property-read Collection<int, TreasuryVoucherModel> $vouchers
@@ -58,7 +60,7 @@ final class TreasuryEntryModel extends Model
      */
     protected $fillable = [
         'fiscal_year_id', 'kind', 'occurred_on', 'account_id', 'to_account_id', 'amount_cents', 'effect_cents', 'category_id',
-        'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by',
+        'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by', 'activity_id',
     ];
 
     /**
@@ -104,6 +106,14 @@ final class TreasuryEntryModel extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(TreasuryCategoryModel::class, 'category_id');
+    }
+
+    /**
+     * @return BelongsTo<TreasuryActivityModel, $this>
+     */
+    public function activity(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryActivityModel::class, 'activity_id');
     }
 
     /**
