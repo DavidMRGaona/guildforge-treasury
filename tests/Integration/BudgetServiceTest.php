@@ -11,6 +11,7 @@ use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ActivityRefusal;
@@ -93,11 +94,32 @@ final class BudgetServiceTest extends ModuleTestCase
         // Until it is approved, the one before is in force
         $this->assertEquals($first, $this->budgets()->currentOf($this->owner));
 
-        $this->assertRefused(BudgetRefusal::AssemblyBeforePrevious, fn () => $this->approveBudget($this->year, '2026-03-13'));
         $this->assertRefused(BudgetRefusal::AssemblyInFuture, fn () => $this->approveBudget($this->year, '2026-06-16'));
         $this->approveBudget($this->year, '2026-03-14');
         $this->assertSame([2, 1], array_map(static fn (Budget $budget): int => $budget->version, $this->budgets()->of($this->owner)));
         $this->assertEquals($first, $this->budgets()->of($this->owner)[1]);
+    }
+
+    public function test_the_last_version_is_in_force_whatever_the_days_of_the_assemblies(): void
+    {
+        $this->aDraft($this->owner, ['Donaciones' => 1]);
+        // Mistyped, and put right with another version of an earlier day
+        $this->approveBudget($this->year, '2026-06-14');
+        $this->aDraft($this->owner, ['Donaciones' => 70_000]);
+        $this->approveBudget($this->year, '2026-03-14');
+
+        $this->assertSame(2, $this->budgets()->currentOf($this->owner)?->version);
+        $this->assertSame(
+            [[2, '2026-03-14'], [1, '2026-06-14']],
+            array_map(static fn (Budget $budget): array => [$budget->version, $budget->assemblyOn?->format('Y-m-d')], $this->budgets()->of($this->owner)),
+        );
+        $this->assertSame(70_000, app(SettlementServiceInterface::class)->ofYear($this->year->id)->planned(CategoryType::Income)?->cents);
+
+        $current = $this->service()->startDraft($this->owner, BudgetSource::Current, null)->draft;
+        $next = $this->service()->startDraft(BudgetOwner::fiscalYear(app(FiscalYearServiceInterface::class)->openNext(null)->id), BudgetSource::PreviousYear, null)->draft;
+        foreach ([$current, $next] as $copy) {
+            $this->assertSame(70_000, $copy->lines[$this->usual('Donaciones')]->amount->cents);
+        }
     }
 
     public function test_the_names_approved_do_not_follow_the_catalogue(): void

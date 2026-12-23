@@ -36,9 +36,6 @@ enum BudgetRefusal: string
     /** The general assembly has not been held yet */
     case AssemblyInFuture = 'assembly_in_future';
 
-    /** The version before was approved later than that */
-    case AssemblyBeforePrevious = 'assembly_before_previous';
-
     /** Somebody changed it since it was read: going on would undo what they did, or approve it unseen */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

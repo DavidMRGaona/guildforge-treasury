@@ -116,10 +116,10 @@ final readonly class BudgetService implements BudgetServiceInterface
             $this->lock->acquire();
             $owner = BudgetOwner::fiscalYear($fiscalYearId);
             $draft = $this->draftToDecide($owner, $read);
-            // Calendar days compared as written: today is the display zone's
+            // Calendar days compared as written: today is the display zone's. One earlier than that of the
+            // version in force is let through, since that is how a mistyped day is put right: the number
+            // of the version says which one is in force, never the day
             $this->refuse($assemblyOn->format('Y-m-d') > $this->timezones->today()->format('Y-m-d') ? BudgetRefusal::AssemblyInFuture : null);
-            $previous = $this->budgets->currentOf($owner)?->assemblyOn;
-            $this->refuse($previous instanceof DateTimeImmutable && $assemblyOn->format('Y-m-d') < $previous->format('Y-m-d') ? BudgetRefusal::AssemblyBeforePrevious : null);
             $approved = $draft->approved($assemblyOn, $minutes, $this->categories->names());
             $this->budgets->save($approved, $actorId);
             $this->tell($approved, ChangeAction::Approved, [

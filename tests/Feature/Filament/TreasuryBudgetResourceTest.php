@@ -264,6 +264,38 @@ final class TreasuryBudgetResourceTest extends ModuleTestCase
             ->assertMountedActionModalSee(['Quedará así para siempre', 'Asamblea del 14 de marzo de 2026, Acta 1/2026']);
     }
 
+    public function test_an_assembly_earlier_than_that_of_the_version_in_force_is_told_and_approved(): void
+    {
+        $warning = 'La fecha es anterior a la de la versión vigente';
+        $this->aDraft($this->owner, ['Donaciones' => 1]);
+        $this->approveBudget($this->year, '2026-06-14');
+        $this->aDraft($this->owner, ['Donaciones' => 70_000]);
+
+        $page = Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])
+            ->mountAction(BudgetActions::APPROVE)
+            ->setActionData(['assembly_on' => '2026-06-14'])
+            ->assertMountedActionModalDontSee($warning)
+            ->setActionData(['assembly_on' => '2026-06-13'])
+            ->assertMountedActionModalSee([$warning, 'La vigente es la versión 1, de la asamblea del 14 de junio de 2026.'])
+            ->setActionData([...self::APPROVAL, 'confirmation' => false])
+            ->callMountedAction()
+            ->assertHasFormErrors(['confirmation'])
+            ->setActionData(self::APPROVAL)
+            ->callMountedAction()
+            ->assertNotified('Presupuesto aprobado');
+
+        // The list, the page and the versions follow the number, never the day
+        $page->assertSee('Versión 2, aprobada en la asamblea del 14/03/2026')
+            ->mountAction(BudgetActions::VERSIONS)
+            ->assertMountedActionModalSee(['Versión 2, aprobada', 'Versión 1, aprobada']);
+        Livewire::test(ListTreasuryBudgets::class)
+            ->assertTableColumnStateSet('version', 2, $this->year->id)
+            ->assertTableColumnStateSet('assembly_on', '14/03/2026', $this->year->id)
+            ->assertTableColumnStateSet('planned', '+700,00 €', $this->year->id);
+        Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->mountAction(ChangeHistory::BUDGET)
+            ->assertMountedActionModalSee(['Asamblea: nada → 14/06/2026', 'Asamblea: nada → 14/03/2026']);
+    }
+
     public function test_the_pages_ask_the_database_the_same_with_more_categories_and_versions(): void
     {
         $page = fn () => Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->assertOk();
