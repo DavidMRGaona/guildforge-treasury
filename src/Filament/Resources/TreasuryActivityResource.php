@@ -19,19 +19,25 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\CreateTreasuryActivity;
+use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\EditActivityBudgetDraft;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\EditTreasuryActivity;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\ListTreasuryActivities;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages\ViewTreasuryActivity;
 use Modules\Treasury\Filament\Support\ActivityActions;
 use Modules\Treasury\Filament\Support\ActivityForm;
+use Modules\Treasury\Filament\Support\BudgetActions;
+use Modules\Treasury\Filament\Support\BudgetSections;
+use Modules\Treasury\Filament\Support\BudgetTables;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\LinkedRecords;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 
 /**
  * «Asociación → Tesorería → Actividades»: what the association organizes and what each one costs.
@@ -117,21 +123,13 @@ final class TreasuryActivityResource extends BaseResource
                         ->columnSpanFull(),
                 ]),
 
-            Section::make(self::text('fields.result'))
-                ->description(self::text('result_description'))
-                ->columns(['default' => 1, 'sm' => 3])
-                ->schema([
-                    TextEntry::make('income')
-                        ->label(self::text('fields.income'))
-                        ->state(self::income(...)),
-                    TextEntry::make('expenses')
-                        ->label(self::text('fields.expenses'))
-                        ->state(self::expenses(...)),
-                    TextEntry::make('result')
-                        ->label(self::text('fields.result'))
-                        ->state(static fn (TreasuryActivityModel $record): string => TreasuryTexts::signedMoney(self::result($record)))
-                        ->color(static fn (TreasuryActivityModel $record): string => TreasuryTexts::moneyColour(self::result($record))),
-                ]),
+            BudgetSections::settlement(static function (Model $record): array {
+                $settlement = app(SettlementServiceInterface::class)->ofActivity((string) $record->getKey());
+
+                return ['table' => BudgetTables::settlement($settlement->total, $settlement->years)];
+            }),
+            BudgetSections::years(static fn (TreasuryActivityModel $record): array => ['table' => BudgetTables::years(app(SettlementServiceInterface::class)->ofActivity($record->id)->years)]),
+            BudgetSections::draft(),
         ]);
     }
 
@@ -152,6 +150,16 @@ final class TreasuryActivityResource extends BaseResource
                     ->wrap()
                     ->visibleFrom('sm'),
 
+                TextColumn::make('budget')
+                    ->label(self::text('fields.budget'))
+                    ->state(static fn (TreasuryActivityModel $record): ?string => match (true) {
+                        BudgetActions::currentOf($record) instanceof TreasuryBudgetModel => TreasuryTexts::text('budgets.states.fixed'),
+                        BudgetActions::draftOf($record) instanceof TreasuryBudgetModel => TreasuryTexts::text('budgets.states.draft'),
+                        default => null,
+                    })
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
+
                 TextColumn::make('income')
                     ->label(self::text('fields.income'))
                     ->state(self::income(...))
@@ -170,7 +178,7 @@ final class TreasuryActivityResource extends BaseResource
                     ->color(static fn (TreasuryActivityModel $record): string => TreasuryTexts::moneyColour(self::result($record)))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->withExists('entries')->withSum([
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with('budgets')->withExists(['entries', 'budgets'])->withSum([
                 'entries as income_cents' => static fn (Builder $entries): Builder => $entries->where('kind', EntryKind::Income->value),
                 'entries as expense_cents' => static fn (Builder $entries): Builder => $entries->where('kind', EntryKind::Expense->value),
             ], 'effect_cents'))
@@ -206,6 +214,7 @@ final class TreasuryActivityResource extends BaseResource
             'create' => CreateTreasuryActivity::route('/create'),
             'view' => ViewTreasuryActivity::route('/{record}'),
             'edit' => EditTreasuryActivity::route('/{record}/edit'),
+            'budget-draft' => EditActivityBudgetDraft::route('/{record}/presupuesto'),
         ];
     }
 

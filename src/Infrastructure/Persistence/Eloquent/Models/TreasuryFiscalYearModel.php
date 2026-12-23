@@ -6,9 +6,11 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 
@@ -27,6 +29,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read UserModel|null $opener
+ * @property-read Collection<int, TreasuryBudgetModel> $budgets
  */
 final class TreasuryFiscalYearModel extends Model
 {
@@ -74,6 +77,16 @@ final class TreasuryFiscalYearModel extends Model
     public function opener(): BelongsTo
     {
         return $this->belongsTo(UserModel::class, 'opened_by')->withTrashed();
+    }
+
+    /**
+     * Every version of its budget, the newest first
+     *
+     * @return HasMany<TreasuryBudgetModel, $this>
+     */
+    public function budgets(): HasMany
+    {
+        return $this->hasMany(TreasuryBudgetModel::class, 'fiscal_year_id')->orderByDesc('version');
     }
 
     /**

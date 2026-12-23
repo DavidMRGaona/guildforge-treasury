@@ -27,7 +27,7 @@ final class PermissionsTest extends ModuleTestCase
         $this->assertSame([
             'treasury:treasury.view_any' => 'Ver la tesorería',
             'treasury:treasury.manage' => 'Gestionar la tesorería',
-            'treasury:treasury.close' => 'Cerrar y aprobar ejercicios',
+            'treasury:treasury.close' => 'Cerrar y aprobar ejercicios y presupuestos',
         ], $labels);
     }
 

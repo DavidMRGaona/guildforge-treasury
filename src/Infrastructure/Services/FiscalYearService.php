@@ -19,10 +19,12 @@ use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
@@ -33,6 +35,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         private OpeningRepositoryInterface $openings,
         private EntryRepositoryInterface $entries,
         private BalanceCheckRepositoryInterface $checks,
+        private BudgetRepositoryInterface $budgets,
         private AccountRepositoryInterface $accounts,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
@@ -105,6 +108,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
             $this->years->last()?->id !== $year->id => FiscalYearRefusal::NotLast,
             $this->entries->anyInYear($id) => FiscalYearRefusal::HasEntries,
             $this->checks->anyInYear($id) => FiscalYearRefusal::HasBalanceChecks,
+            $this->budgets->anyOf(BudgetOwner::fiscalYear($id)) => FiscalYearRefusal::HasBudget,
             default => null,
         };
     }

@@ -17,6 +17,7 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\CategoryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\CategoryRefusedException;
+use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
@@ -34,6 +35,7 @@ final readonly class CategoryService implements CategoryServiceInterface
         private FiscalYearRepositoryInterface $years,
         private ChangeLogInterface $changes,
         private EntryRepositoryInterface $entries,
+        private BudgetRepositoryInterface $budgets,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -90,6 +92,7 @@ final readonly class CategoryService implements CategoryServiceInterface
         return match (true) {
             $this->find($id)->reserved instanceof ReservedCategory => CategoryRefusal::Reserved,
             $this->entries->anyInCategory($id) => CategoryRefusal::HasEntries,
+            $this->budgets->anyWithCategory($id) => CategoryRefusal::InBudget,
             $this->openings->hasCategory($id) => CategoryRefusal::InOpening,
             default => null,
         };

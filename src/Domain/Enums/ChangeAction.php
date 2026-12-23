@@ -18,4 +18,8 @@ enum ChangeAction: string
     case Archived = 'archived';
 
     case Recovered = 'recovered';
+
+    case Approved = 'approved';
+
+    case Fixed = 'fixed';
 }

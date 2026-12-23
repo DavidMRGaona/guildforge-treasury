@@ -16,6 +16,7 @@ use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\WritesOnTwoConnections;
 use Tests\Support\Modules\ModuleTestCase;
 use Throwable;
 
@@ -26,12 +27,7 @@ use Throwable;
 final class SimultaneousReversalsTest extends ModuleTestCase
 {
     use CreatesTreasury;
-
-    /** Every table of the module, those that point to others first */
-    private const array TABLES = [
-        'treasury_vouchers', 'treasury_entries', 'treasury_activities', 'treasury_balance_checks', 'treasury_opening_balances', 'treasury_opening_equity', 'treasury_pendings',
-        'treasury_changes', 'treasury_fiscal_years', 'treasury_accounts', 'treasury_categories', 'treasury_locks',
-    ];
+    use WritesOnTwoConnections;
 
     protected ?string $moduleName = 'treasury';
 
@@ -39,24 +35,16 @@ final class SimultaneousReversalsTest extends ModuleTestCase
 
     public function test_the_second_one_waits_for_the_first_and_is_told(): void
     {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('SQLite writes one transaction at a time');
-        }
-
-        $this->travelTo('2026-06-15 10:00:00');
-        $first = DB::getDefaultConnection();
-        config()->set('database.connections.treasury_other', config('database.connections.'.$first));
-        // Out of the test's own transaction: the other connection only sees what is committed
-        DB::connection()->rollBack(0);
-
-        try {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            $first = DB::getDefaultConnection();
             $entry = $this->anApprovedEntry();
             $left = Money::fromCents(5_000);
 
             DB::beginTransaction();
             $this->undo($entry, $left);
 
-            DB::setDefaultConnection('treasury_other');
+            DB::setDefaultConnection($other);
             DB::statement("SET lock_timeout = '200ms'");
             $this->assertThrows(
                 fn () => $this->undo($entry, $left),
@@ -69,17 +57,7 @@ final class SimultaneousReversalsTest extends ModuleTestCase
                 static fn (Throwable $e): bool => $e instanceof EntryRefusedException && $e->reason === EntryRefusal::ChangedMeanwhile,
             );
             $this->assertDatabaseCount('treasury_entries', 2);
-        } finally {
-            DB::setDefaultConnection($first);
-            DB::purge('treasury_other');
-            DB::connection()->rollBack(0);
-
-            foreach (self::TABLES as $table) {
-                DB::table($table)->delete();
-            }
-
-            DB::beginTransaction();
-        }
+        });
     }
 
     private function anApprovedEntry(): Entry

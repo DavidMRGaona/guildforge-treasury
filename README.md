@@ -15,7 +15,12 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Justificantes** de cada entrada, como enlace `https` a otro sitio, con número de documento, fecha de emisión y NIF del emisor. Se cambian también con el ejercicio cerrado o aprobado. La web nunca los abre ni los descarga.
 - **Actividades**, en *Asociación → Tesorería → Actividades*: unas jornadas, un torneo… Los ingresos y gastos del libro se asignan a una de forma optativa, y así se sabe cuánto cuesta cada una, en todos los ejercicios.
   - Se puede enlazar a un evento, un torneo o una mesa de la web. Solo se guarda cuál es: el título se lee al mostrarlo, para quien puede verlo.
-  - Una actividad con entradas no se borra: se archiva. Archivada, no cambia ni se ofrece en entradas nuevas hasta que se recupera.
+  - Puede tener su propio presupuesto, para toda la actividad aunque dure más de un ejercicio. Lo fija quien gestiona la tesorería, sin pasar por la asamblea, y se compara con todo lo que ha habido.
+  - Una actividad con entradas o presupuesto no se borra: se archiva. Archivada, no cambia ni se ofrece en entradas nuevas hasta que se recupera.
+- **Presupuestos** de cada ejercicio, en *Asociación → Tesorería → Presupuestos*: lo previsto por partida, frente a lo que dice el libro.
+  - Se prepara como borrador: en blanco, desde la versión vigente o copiando el aprobado del ejercicio anterior. Aprobarlo pide la fecha de la asamblea y el acta, y desde entonces no cambia, tampoco los nombres de sus partidas. Para modificarlo se aprueba otra versión, y las anteriores se conservan. Vale siempre la última versión aprobada, por su número. Su asamblea puede ser anterior a la de la vigente, para corregir una fecha mal puesta, y el diálogo lo avisa.
+  - Sin ninguno aprobado se ve lo que ha habido, sin compararlo con ceros. Una partida con movimientos que no estaba prevista sale como "Sin presupuestar".
+  - Con el ejercicio cerrado o aprobado, su presupuesto no cambia.
 - **Ejercicios** de doce meses, en *Asociación → Tesorería → Ejercicios*: abierto, cerrado sin aprobar y aprobado. El primero se abre con lo que tenía y debía la asociación (saldos de cada cuenta; préstamos, fianzas y fondos de terceros; pendientes de cobro y de pago), y el fondo social se calcula solo. Por ahora se abren; cerrarlos y aprobarlos llegará con las cuentas anuales.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo y el último día en que se comprobó sin diferencia.
 - **Comprobar saldo**, en cada cuenta: se escribe lo que hay de verdad al acabar un día (el efectivo contado o lo que da el banco) y se compara con el libro.
@@ -26,6 +31,6 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
-Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, abrir ejercicios, actividades, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar) se dan desde el editor de roles.
+Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, abrir ejercicios, actividades, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
 
 En desarrollo: el trabajo se sigue en las issues de este repositorio.

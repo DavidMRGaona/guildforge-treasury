@@ -34,7 +34,7 @@ trait SavesActivity
                 ActivityRefusal::NameTaken => 'name',
                 ActivityRefusal::LinkUnavailable => 'link_id',
                 // About the whole page, not about any field
-                ActivityRefusal::Archived, ActivityRefusal::HasEntries, ActivityRefusal::ChangedMeanwhile => null,
+                ActivityRefusal::Archived, ActivityRefusal::HasEntries, ActivityRefusal::HasBudget, ActivityRefusal::ChangedMeanwhile => null,
             };
 
             if ($field !== null) {

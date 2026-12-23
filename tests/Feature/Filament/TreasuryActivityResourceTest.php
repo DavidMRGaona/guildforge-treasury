@@ -212,9 +212,9 @@ final class TreasuryActivityResourceTest extends ModuleTestCase
         $this->travelTo('2027-02-15 10:00:00');
         $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2027-02-01'), Money::fromCents(2_550), 'De más', 'Era menos'));
 
-        foreach ([Livewire::test(ListTreasuryActivities::class), Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])] as $page) {
-            $page->assertSee(['100,00 €', '-100,00 €'])->assertDontSee(['125,50 €', '25,50 €']);
-        }
+        Livewire::test(ListTreasuryActivities::class)->assertSee(['100,00 €', '-100,00 €'])->assertDontSee(['125,50 €', '25,50 €']);
+        // Its page also says what there has been in each year
+        Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id])->assertSee(['100,00 €', '-100,00 €', '-125,50 €', '-25,50 €']);
     }
 
     public function test_one_is_archived_and_recovered(): void
