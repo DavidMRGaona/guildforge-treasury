@@ -22,4 +22,28 @@ enum ChangeAction: string
     case Approved = 'approved';
 
     case Fixed = 'fixed';
+
+    /** Written by a payment of another module, by nobody */
+    case Entered = 'entered';
+
+    /** Its source changed it */
+    case Followed = 'followed';
+
+    /** Its source changed it, and no year takes the correction yet */
+    case ChangeWaits = 'change_waits';
+
+    /** Its source annulled it */
+    case Annulled = 'annulled';
+
+    /** Taken out to wait: its day moved out of the years open, or its year was deleted */
+    case TakenOut = 'taken_out';
+
+    /** Its source has it no more, and never said it was annulled */
+    case SourceLost = 'source_lost';
+
+    /** Somebody looked at one its source lost: the money was received */
+    case Kept = 'kept';
+
+    /** Somebody looked at one its source lost: there was no such payment */
+    case AnnulledByHand = 'annulled_by_hand';
 }

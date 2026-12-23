@@ -29,6 +29,7 @@ use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
+use Modules\Treasury\Jobs\PassAllPaymentsJob;
 
 final readonly class OpeningService implements OpeningServiceInterface
 {
@@ -83,6 +84,7 @@ final readonly class OpeningService implements OpeningServiceInterface
             $this->years->add($year);
             $this->openings->replace($year->id, $opening);
             $this->changes->add(ChangeSubject::Opening, $year->id, ChangeAction::Created, [], $actorId);
+            PassAllPaymentsJob::dispatch()->afterCommit();
 
             return $year;
         });

@@ -39,6 +39,7 @@ final readonly class Entry
      * @param  EquityMovement|null  $movement  only for one of equity
      * @param  string|null  $reversesEntryId  the entry this one undoes, whole or in part
      * @param  string|null  $activityId  what it was for, only for income and expenses
+     * @param  string|null  $paymentId  the payment of another module it comes from; it never changes
      *
      * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
      *                                  not above zero or is past the cap, or a text is too long
@@ -59,6 +60,7 @@ final readonly class Entry
         public ?string $reversesEntryId = null,
         public ?string $createdBy = null,
         public ?string $activityId = null,
+        public ?string $paymentId = null,
     ) {
         if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
             throw new InvalidArgumentException('An entry is above zero and up to the cap');
@@ -78,6 +80,10 @@ final readonly class Entry
             throw new InvalidArgumentException('An entry of equity, and only that, says which movement it is');
         }
 
+        if ($paymentId !== null && $kind !== EntryKind::Income) {
+            throw new InvalidArgumentException('A payment received is an income');
+        }
+
         if ($activityId !== null && ! $kind->takesActivity()) {
             throw new InvalidArgumentException('Only income and expenses are of an activity');
         }
@@ -94,6 +100,14 @@ final readonly class Entry
     public function isReversal(): bool
     {
         return $this->reversesEntryId !== null;
+    }
+
+    /**
+     * Whether it follows a payment of another module rather than being written by hand
+     */
+    public function isAutomatic(): bool
+    {
+        return $this->paymentId !== null;
     }
 
     /**

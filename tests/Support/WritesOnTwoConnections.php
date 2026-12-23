@@ -36,7 +36,7 @@ trait WritesOnTwoConnections
 
             // Every table of the module, those that point to others first
             foreach ([
-                'treasury_vouchers', 'treasury_entries', 'treasury_budget_lines', 'treasury_budgets', 'treasury_activities', 'treasury_balance_checks', 'treasury_opening_balances',
+                'treasury_vouchers', 'treasury_entries', 'treasury_payments', 'treasury_payment_notices', 'treasury_payment_sources', 'treasury_budget_lines', 'treasury_budgets', 'treasury_activities', 'treasury_balance_checks', 'treasury_opening_balances',
                 'treasury_opening_equity', 'treasury_pendings', 'treasury_changes', 'treasury_fiscal_years', 'treasury_accounts', 'treasury_categories', 'treasury_locks',
             ] as $table) {
                 DB::table($table)->delete();

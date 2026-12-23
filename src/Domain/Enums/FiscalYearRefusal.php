@@ -36,7 +36,7 @@ enum FiscalYearRefusal: string
     /** Only the last year may be deleted, so they stay one after another */
     case NotLast = 'not_last';
 
-    /** The ledger has entries in it */
+    /** The ledger has entries in it written by hand, or that undo others: those that only follow a payment may go */
     case HasEntries = 'has_entries';
 
     /** The balance of some account has been checked on one of its days */
@@ -44,4 +44,7 @@ enum FiscalYearRefusal: string
 
     /** It has a budget, or a draft of one */
     case HasBudget = 'has_budget';
+
+    /** Payments of other modules changed its figures once closed: it is closed again first */
+    case Outdated = 'outdated';
 }
