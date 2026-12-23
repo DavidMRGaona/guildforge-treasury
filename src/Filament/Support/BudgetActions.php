@@ -135,6 +135,8 @@ final class BudgetActions
             Callout::make(self::text('approve.earlier'))
                 ->description(static fn (Get $get, TreasuryFiscalYearModel $record): ?string => self::laterAssembly($get('assembly_on'), $record))
                 ->danger()
+                // The one of its colour is a cross, as if it were refused
+                ->icon('heroicon-o-exclamation-triangle')
                 ->visible(static fn (Get $get, TreasuryFiscalYearModel $record): bool => self::laterAssembly($get('assembly_on'), $record) !== null),
 
             // In words and large, where a slip in the day is seen: this version keeps it for good. The
