@@ -10,7 +10,6 @@ use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\DTOs\ShortfallDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
@@ -188,7 +187,7 @@ final class LedgerRulesTest extends ModuleTestCase
         $years = app(FiscalYearServiceInterface::class);
 
         $this->assertSame(FiscalYearRefusal::HasEntries, $years->deletionRefusal($year->id));
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
         $this->assertNull($years->deletionRefusal($year->id));
     }
 

@@ -61,11 +61,11 @@ final class EntryForm
                         ->inline()
                         ->disabled($fixed)
                         ->live()
-                        ->afterStateUpdated(static function (Set $set): void {
+                        ->afterStateUpdated(static function (Get $get, Set $set, mixed $state): void {
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
-                            $set(GrantShareFields::NAME, []);
+                            GrantShareFields::keepFor($state, $get, $set);
                         })
                         ->required()
                         ->columnSpanFull(),
@@ -121,6 +121,7 @@ final class EntryForm
                         ->native(false)
                         ->searchable()
                         ->live()
+                        ->afterStateUpdated(GrantShareFields::proposeKinds(...))
                         ->hidden($is(EntryKind::Transfer))
                         ->disabled($fixed)
                         ->required(),
@@ -167,6 +168,7 @@ final class EntryForm
                 ]),
 
             GrantShareFields::section(),
+            GrantShareFields::dropped(),
 
             Section::make(TreasuryTexts::text('vouchers.title'))
                 ->description(TreasuryTexts::text('vouchers.description'))

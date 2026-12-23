@@ -45,10 +45,13 @@ interface EntryServiceInterface
     /**
      * Deletes it with its vouchers; the history keeps all they said
      *
+     * @param  string  $read  the fingerprint of the entry as it was read (Entry::fingerprint())
+     *
      * @throws EntryNotFoundException
-     * @throws EntryRefusedException when its year is not open
+     * @throws EntryRefusedException when its year is not open, a grant does not let it go or somebody
+     *                               changed it since
      */
-    public function delete(string $id, ?string $actorId): void;
+    public function delete(string $id, string $read, ?string $actorId): void;
 
     /**
      * Undoes an entry of an approved year, whole or in part, with another in the oldest open year.

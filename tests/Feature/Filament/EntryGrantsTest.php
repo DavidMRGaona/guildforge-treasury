@@ -112,7 +112,7 @@ final class EntryGrantsTest extends ModuleTestCase
             // Moved to another category, it stays in sight and is refused
             ->fillForm(['category_id' => $this->usual('Donaciones')])
             ->call('create')
-            ->assertHasFormErrors(['grants' => EntryActions::refusal(EntryRefusal::GrantCategory)]);
+            ->assertNotified(EntryActions::refusal(EntryRefusal::GrantCategory));
         $page->fillForm(['category_id' => $category])->call('create')->assertHasNoFormErrors();
         $this->assertDatabaseHas('treasury_grant_shares', ['kind' => 'received', 'amount_cents' => 5_000]);
     }
@@ -160,12 +160,86 @@ final class EntryGrantsTest extends ModuleTestCase
         $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'notes' => 'Con nota']);
         Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
             ->fillForm(['grants' => []])
+            ->assertSee('Imputar a una subvención')
             ->call('save')
-            ->assertHasFormErrors(['grants' => EntryActions::refusal(EntryRefusal::GrantUnavailable)]);
+            ->assertNotified(EntryActions::refusal(EntryRefusal::GrantUnavailable));
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->fillForm(['kind' => 'transfer', 'to_account_id' => $this->anAccount('Caja de las jornadas')->id])
+            ->call('save')
+            ->assertNotified(EntryActions::refusal(EntryRefusal::GrantUnavailable));
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'kind' => 'expense']);
         Livewire::test(ListTreasuryEntries::class)
             ->callAction(TestAction::make(DeleteAction::class)->table($this->model($entry)), ['confirmation' => true])
             ->assertNotified(EntryActions::refusal(EntryRefusal::GrantUnavailable));
         $this->assertDatabaseCount('treasury_grant_shares', 1);
+    }
+
+    public function test_another_kind_and_back_keeps_what_is_shared(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $entry = $this->anEntry(grants: [$this->share($grant, GrantShareKind::Spent, 1_000)]);
+        $dropped = 'Al guardar se quitará lo que tenía imputado.';
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->set('data.kind', 'transfer')
+            ->assertSee($dropped)
+            ->set('data.kind', 'expense')
+            ->assertDontSee($dropped)
+            ->assertSet('data.grants.0.amount', '10,00')
+            ->fillForm(['category_id' => $this->usual('Alquiler del local')])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('treasury_grant_shares', ['entry_id' => $entry->id, 'kind' => 'spent', 'amount_cents' => 1_000]);
+
+        // What came in of a grant becomes what was spent of it
+        $page = Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['kind' => 'income', 'amount' => '50', 'category_id' => $this->usual('Subvenciones de la actividad'), 'concept' => 'Pago'])
+            ->set('data.grants', [['grant_id' => $grant->id, 'kind' => 'received', 'amount' => '50']])
+            ->set('data.kind', 'expense')
+            ->assertSet('data.grants.0.kind', 'spent');
+
+        $page->set('data.kind', 'transfer')->fillForm(['to_account_id' => $this->anAccount('Caja de las jornadas')->id])->call('create')->assertHasNoFormErrors();
+        $this->assertDatabaseCount('treasury_grant_shares', 1);
+    }
+
+    public function test_what_it_is_for_a_grant_follows_the_category_unless_chosen_by_hand(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $closed = $this->aGrant($grant->activityId, GrantStatus::Closed, '2025/1');
+        [$rent, $repayments] = [$this->usual('Alquiler del local'), $this->usual('Reintegro de subvenciones')];
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['amount' => '50', 'concept' => 'Devolución'])
+            ->set('data.grants', [['grant_id' => null, 'kind' => 'spent', 'amount' => null], ['grant_id' => $closed->id, 'kind' => 'spent', 'amount' => '1']])
+            ->set('data.grants.0.grant_id', $grant->id)
+            ->set('data.category_id', $repayments)
+            ->assertSet('data.grants.0.kind', 'repaid')
+            // Its status takes nothing: it is left as it was
+            ->assertSet('data.grants.1.kind', 'spent')
+            ->set('data.category_id', $rent)
+            ->assertSet('data.grants.0.kind', 'spent')
+            ->set('data.grants.0.kind', 'repaid')
+            ->set('data.category_id', $this->usual('Publicidad e imprenta'))
+            ->assertSet('data.grants.0.kind', 'repaid');
+    }
+
+    public function test_one_shared_with_its_deletion_open_is_not_deleted(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $entry = $this->anEntry();
+
+        foreach ([fn () => Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(DeleteAction::class),
+            fn () => Livewire::test(ListTreasuryEntries::class)->mountAction(TestAction::make(DeleteAction::class)->table($this->model($entry)))] as $cents => $open) {
+            $page = $open();
+            $this->editEntry($entry->id, $this->entryData(grants: [$this->share($grant, GrantShareKind::Spent, 500 + $cents)]));
+            $page->fillForm(['confirmation' => true])->callMountedAction()
+                ->assertNotified('Alguien ha cambiado la entrada mientras tenías el diálogo abierto y no se ha borrado. Ciérralo y vuelve a abrirlo para ver cómo está.');
+        }
+
+        $this->assertDatabaseHas('treasury_grant_shares', ['entry_id' => $entry->id]);
     }
 
     public function test_deleting_one_says_which_grants_it_leaves(): void

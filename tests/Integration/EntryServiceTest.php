@@ -172,7 +172,7 @@ final class EntryServiceTest extends ModuleTestCase
         $actor = UserModel::factory()->create();
         $entry = $this->anEntry(vouchers: [new Voucher(null, 'https://example.com/luz.pdf', 'F-1')]);
 
-        $this->entries()->delete($entry->id, $actor->id);
+        $this->deleteEntry($entry->id, $actor->id);
 
         $this->assertDatabaseCount('treasury_entries', 0);
         $this->assertDatabaseCount('treasury_vouchers', 0);
@@ -193,7 +193,7 @@ final class EntryServiceTest extends ModuleTestCase
             $reason === EntryRefusal::YearClosed ? $years->close($first) : $years->approve($first);
 
             $this->assertRefused($reason, fn () => $this->anEntry());
-            $this->assertRefused($reason, fn () => $this->entries()->delete($inFirst->id, null));
+            $this->assertRefused($reason, fn () => $this->deleteEntry($inFirst->id));
             $this->assertRefused($reason, fn () => $this->editEntry($inFirst->id, $this->entryData(accountId: $this->cash->id)));
             $this->assertRefused($reason, fn () => $this->editEntry($inFirst->id, $this->entryData(concept: 'Solo el texto')));
             // Neither out of it nor into it
@@ -252,7 +252,7 @@ final class EntryServiceTest extends ModuleTestCase
         $this->assertSame(EntryRefusal::NothingLeft, $this->entries()->reversalRefusal($entry->id));
         $this->assertNull($this->entries()->reversalOptions($entry->id));
         // Deleted like any other of an open year, and then there is something left again
-        $this->entries()->delete($one->id, null);
+        $this->deleteEntry($one->id);
         $this->assertNull($this->entries()->reversalRefusal($entry->id));
     }
 
@@ -311,12 +311,12 @@ final class EntryServiceTest extends ModuleTestCase
         $this->approve($first);
         $reversal = $this->reverse($entry->id, $this->reversal(400));
 
-        $this->entries()->delete($reversal->id, null);
+        $this->deleteEntry($reversal->id);
 
         $changes = $this->history(ChangeSubject::Entry, $reversal->id)[1][2];
         $this->assertSame(['reverses_occurred_on: 2026-03-01 → -', 'reverses_concept: Imprenta → -'], array_slice($changes, 0, 2));
         $plain = $this->anEntry(on: '2027-02-01');
-        $this->entries()->delete($plain->id, null);
+        $this->deleteEntry($plain->id);
         $this->assertStringNotContainsString('reverses', implode(' ', $this->history(ChangeSubject::Entry, $plain->id)[1][2]));
     }
 

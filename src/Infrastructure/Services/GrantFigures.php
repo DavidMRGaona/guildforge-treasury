@@ -19,7 +19,7 @@ final readonly class GrantFigures implements GrantFiguresInterface
     public function of(string $grantId): GrantFiguresDTO
     {
         return $this->figures(static fn (Builder $shares): Builder => $shares->where('shares.grant_id', $grantId))[$grantId]
-            ?? $this->figuresOf($grantId, []);
+            ?? $this->figuresOf([$grantId => []])[$grantId];
     }
 
     public function ofYear(string $fiscalYearId): array
@@ -51,27 +51,22 @@ final readonly class GrantFigures implements GrantFiguresInterface
             $cents[(string) $row->grant_id][(string) $row->kind] = (int) $row->cents;
         }
 
-        $figures = [];
-        foreach ($cents as $grantId => $sums) {
-            $figures[$grantId] = $this->figuresOf($grantId, $sums);
-        }
-
-        return $figures;
+        return $this->figuresOf($cents);
     }
 
     /**
-     * @param  array<string, int>  $cents  by kind
+     * @param  array<string, array<string, int>>  $cents  by grant and kind
+     * @return array<string, GrantFiguresDTO> by grant
      */
-    private function figuresOf(string $grantId, array $cents): GrantFiguresDTO
+    private function figuresOf(array $cents): array
     {
-        $granted = TreasuryGrantModel::query()->whereKey($grantId)->value('granted_cents');
-        $of = static fn (GrantShareKind $kind): Money => Money::fromCents($cents[$kind->value] ?? 0);
+        $grants = TreasuryGrantModel::query()->whereKey(array_keys($cents))->get(['id', 'status', 'granted_cents'])->keyBy('id');
+        $figures = [];
+        foreach ($cents as $grantId => $sums) {
+            $of = static fn (GrantShareKind $kind): Money => Money::fromCents($sums[$kind->value] ?? 0);
+            $figures[$grantId] = new GrantFiguresDTO($grants->get($grantId)?->granted(), $of(GrantShareKind::Received), $of(GrantShareKind::Spent), $of(GrantShareKind::Repaid));
+        }
 
-        return new GrantFiguresDTO(
-            is_int($granted) ? Money::fromCents($granted) : null,
-            $of(GrantShareKind::Received),
-            $of(GrantShareKind::Spent),
-            $of(GrantShareKind::Repaid),
-        );
+        return $figures;
     }
 }

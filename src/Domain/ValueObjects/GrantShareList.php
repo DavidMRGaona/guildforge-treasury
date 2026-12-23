@@ -53,14 +53,6 @@ final readonly class GrantShareList
     }
 
     /**
-     * Whatever their order
-     */
-    public function sameAs(self $other): bool
-    {
-        return $this->state() === $other->state();
-    }
-
-    /**
      * What it says, the same for the same shares in any order
      *
      * @return list<array{string, string, int}>

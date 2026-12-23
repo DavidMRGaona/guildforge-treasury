@@ -11,6 +11,7 @@ use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Tests\Support\Modules\ModuleTestCase;
@@ -49,6 +50,23 @@ final class GrantFiguresTest extends ModuleTestCase
         $this->assertSame([[100_000, 0, 5_000], 0, 95_000], [$this->cents($now), $now->pending()?->cents, $now->left()->cents]);
         $this->assertSame([0, 0, 0], $this->cents($figures->of($untouched->id)));
         $this->assertSame(100_000, $figures->of($untouched->id)->pending()?->cents);
+    }
+
+    public function test_one_that_is_not_granted_any_more_has_nothing_granted_nor_pending(): void
+    {
+        $grant = $this->aGrant();
+        $figures = app(GrantFiguresInterface::class);
+
+        foreach ([GrantStatus::Rejected, GrantStatus::Requested] as $status) {
+            $this->editGrant($grant->id, $this->grantData($grant->activityId, $status, ['granted' => Money::fromCents(100_000)]));
+            $now = $figures->of($grant->id);
+
+            $this->assertDatabaseHas('treasury_grants', ['id' => $grant->id, 'granted_cents' => 100_000]);
+            $this->assertSame([null, null], [$now->granted, $now->pending()]);
+        }
+
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+        $this->assertSame(100_000, $figures->of($grant->id)->granted?->cents);
     }
 
     public function test_what_is_spent_before_it_comes_in_leaves_nothing_over(): void

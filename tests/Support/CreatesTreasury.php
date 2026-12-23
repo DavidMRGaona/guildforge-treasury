@@ -287,6 +287,14 @@ trait CreatesTreasury
     }
 
     /**
+     * Deletes an entry having read it as it is now
+     */
+    protected function deleteEntry(string $id, ?string $actorId = null): void
+    {
+        app(EntryServiceInterface::class)->delete($id, app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
      * Checks an account having seen what the ledger says now, on 1 March 2026 unless told otherwise
      */
     protected function aCheck(Account $account, int $cents, string $on = '2026-03-01', ?string $note = null, ?string $actorId = null): BalanceCheck

@@ -56,7 +56,7 @@ final class GrantSharesTest extends ModuleTestCase
         $this->editEntry($entry->id, $this->entryData(cents: 10_000, grants: [$this->share($one, GrantShareKind::Repaid, 5_000)]));
         $this->assertSame([[$one->id, 'repaid', 5_000, 5_000]], $this->stored($entry->id));
 
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
         $this->assertDatabaseCount('treasury_grant_shares', 0);
 
         $history = $this->history(ChangeSubject::Entry, $entry->id);
@@ -90,6 +90,28 @@ final class GrantSharesTest extends ModuleTestCase
 
         $this->assertRefused(EntryRefusal::ChangedMeanwhile, fn () => app(EntryServiceInterface::class)->update($entry->id, $this->entryData(notes: 'Mía'), $entry->fingerprint(), null));
         $this->assertSame([[$grant->id, 'spent', 500, 500]], $this->stored($entry->id));
+    }
+
+    public function test_one_changed_since_it_was_read_is_not_deleted(): void
+    {
+        $this->firstYear();
+        $entry = $this->anEntry();
+        $this->editEntry($entry->id, $this->entryData(grants: [$this->share($this->aGrant(), GrantShareKind::Spent, 500)]));
+
+        $this->assertRefused(EntryRefusal::ChangedMeanwhile, static fn () => app(EntryServiceInterface::class)->delete($entry->id, $entry->fingerprint(), null));
+        $this->assertCount(1, $this->stored($entry->id));
+    }
+
+    public function test_an_expense_of_as_many_grants_as_there_may_be_takes_no_other(): void
+    {
+        $this->firstYear();
+        $activity = $this->anActivity();
+        $grants = array_map(fn (int $number): Grant => $this->aGrant($activity->id, reference: 'Convocatoria '.$number), range(0, GrantShareList::MAX));
+        $entry = $this->anEntry(grants: array_map(fn (Grant $grant): GrantShare => $this->share($grant, GrantShareKind::Spent, 10), array_slice($grants, 1)));
+
+        $this->assertRefused(EntryRefusal::TooManyGrants, fn () => $this->spend($grants[0], [$entry->id => 800]));
+        $this->spend($grants[1], [$entry->id => 800]);
+        $this->assertCount(GrantShareList::MAX, $this->stored($entry->id));
     }
 
     public function test_money_of_a_grant_comes_in_only_through_its_category(): void
@@ -138,10 +160,10 @@ final class GrantSharesTest extends ModuleTestCase
         foreach ([[], [$this->share($grant, GrantShareKind::Spent, 400)], [$this->share($grant, GrantShareKind::Repaid, 500)]] as $others) {
             $this->assertRefused(EntryRefusal::GrantUnavailable, fn () => $this->editEntry($entry->id, $this->entryData(notes: 'Con nota', grants: $others)));
         }
-        $this->assertRefused(EntryRefusal::GrantUnavailable, fn () => app(EntryServiceInterface::class)->delete($entry->id, null));
+        $this->assertRefused(EntryRefusal::GrantUnavailable, fn () => $this->deleteEntry($entry->id));
 
         $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted));
-        app(EntryServiceInterface::class)->delete($entry->id, null);
+        $this->deleteEntry($entry->id);
         $this->assertDatabaseCount('treasury_entries', 0);
     }
 

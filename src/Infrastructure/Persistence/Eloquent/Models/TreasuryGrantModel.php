@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Treasury\Domain\Entities\Grant;
+use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
  * A grant as stored. Written only through GrantServiceInterface; the panel reads it.
@@ -71,6 +73,14 @@ final class TreasuryGrantModel extends Model
     public function label(): string
     {
         return Grant::labelOf($this->granter, $this->reference);
+    }
+
+    /**
+     * What was granted, while it is so: one rejected, or set back to requested, may keep the amount it had
+     */
+    public function granted(): ?Money
+    {
+        return $this->granted_cents !== null && GrantStatus::from($this->status)->wasGranted() ? Money::fromCents($this->granted_cents) : null;
     }
 
     /**

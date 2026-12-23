@@ -11,7 +11,6 @@ use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
-use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
@@ -222,7 +221,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
         foreach ([
             fn () => $this->anEntry(),
             fn () => $this->editEntry($entry->id, $this->entryData(cents: 1)),
-            static fn () => app(EntryServiceInterface::class)->delete($entry->id, null),
+            fn () => $this->deleteEntry($entry->id),
         ] as $write) {
             $this->meanwhile($close);
             $this->assertSame(EntryRefusal::YearClosed, $this->refusal(EntryRefusedException::class, $write)->reason);
