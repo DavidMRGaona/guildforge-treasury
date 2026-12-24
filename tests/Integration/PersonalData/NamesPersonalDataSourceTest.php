@@ -55,7 +55,7 @@ final class NamesPersonalDataSourceTest extends PersonalDataSourceTestCase
         return ['treasury_entries' => ['concept'], 'treasury_changes' => ['changes']];
     }
 
-    public function test_what_is_found_is_neither_handed_over_nor_changed_and_says_where_it_is(): void
+    public function test_what_is_found_is_neither_handed_over_nor_changed(): void
     {
         $subject = $this->accountCalled('Ana García');
         $this->write('Devuelto a ANA GARCIA por la cena de Luis Pérez');
@@ -64,12 +64,32 @@ final class NamesPersonalDataSourceTest extends PersonalDataSourceTestCase
         $erasure = DB::transaction(fn () => $this->personalDataSource()->eraseFor($subject));
 
         $this->assertTrue($export->needsReview);
-        $this->assertSame('entradas del libro (1)', $export->records[0]->fields['Dónde']);
+        $this->assertSame(['Aviso'], array_keys($export->records[0]->fields));
         $this->assertStringNotContainsString('Luis', json_encode([$export->data, $export->records], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $this->assertTrue($erasure->needsReview);
-        $this->assertStringContainsString('entradas del libro (1)', (string) $erasure->retentionReason);
         $this->assertSame('2026-07-15', $erasure->retainedUntil?->format('Y-m-d'));
         $this->assertDatabaseHas('treasury_entries', ['concept' => 'Devuelto a ANA GARCIA por la cena de Luis Pérez']);
+    }
+
+    /** Everybody chooses their public name: another one must not tell where the treasury says it, nor how often */
+    public function test_the_answer_is_the_same_wherever_it_is_and_however_often(): void
+    {
+        $subject = $this->accountCalled('Ana García');
+        $this->write('Devuelto a Ana García');
+        $once = [$this->personalDataSource()->exportFor($subject), $this->personalDataSource()->eraseFor($subject)];
+        $this->write('Otra vez a Ana García');
+        $this->anActivity('Fiesta de Ana García');
+
+        $this->assertEquals($once, [$this->personalDataSource()->exportFor($subject), $this->personalDataSource()->eraseFor($subject)]);
+    }
+
+    public function test_a_name_as_long_as_an_account_may_have_is_looked_for(): void
+    {
+        $name = trim(str_repeat('Ana García ', 23));
+        $this->write('Devuelto a otra persona');
+
+        $this->assertGreaterThan(200, mb_strlen($name));
+        $this->assertTrue($this->personalDataSource()->exportFor($this->accountCalled($name))->isEmpty());
     }
 
     public function test_the_name_of_the_account_is_looked_for_too(): void

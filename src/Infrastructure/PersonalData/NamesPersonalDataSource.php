@@ -14,8 +14,6 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
-use InvalidArgumentException;
-use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 
@@ -54,61 +52,48 @@ final readonly class NamesPersonalDataSource implements PersonalDataSourceInterf
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportDTO
     {
-        $places = $this->placesOf($subject);
-
-        if ($places === null) {
+        if (! $this->isNamed($subject)) {
             return PersonalDataExportDTO::nothing();
         }
 
         $notice = (string) __(self::TEXTS.'copy');
 
-        return PersonalDataExportDTO::needsReview($notice, new PersonalDataRecordDTO(__(self::TEXTS.'record'), [
-            (string) __(self::TEXTS.'where') => $places,
-            (string) __(self::TEXTS.'notice') => $notice,
-        ]));
+        return PersonalDataExportDTO::needsReview($notice, new PersonalDataRecordDTO(__(self::TEXTS.'record'), [(string) __(self::TEXTS.'notice') => $notice]));
     }
 
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasureDTO
     {
-        $places = $this->placesOf($subject);
-
-        return $places === null
-            ? PersonalDataErasureDTO::erased()
+        return $this->isNamed($subject)
             // The month there is to answer whoever asks (art. 12.3 GDPR)
-            : PersonalDataErasureDTO::needsReview(CarbonImmutable::instance($this->timezones->today())->addMonthNoOverflow(), __(self::TEXTS.'erasure', ['places' => $places]));
+            ? PersonalDataErasureDTO::needsReview(CarbonImmutable::instance($this->timezones->today())->addMonthNoOverflow(), __(self::TEXTS.'erasure'))
+            : PersonalDataErasureDTO::erased();
     }
 
     /**
-     * «entradas del libro (2), historial de cambios (3)»; null when nothing is found
+     * Neither where nor how many times: everybody chooses the name of their account, and the answer
+     * would tell what the treasury says of anybody else. Whoever looks at it sees it all.
      */
-    private function placesOf(PersonalDataSubject $subject): ?string
+    private function isNamed(PersonalDataSubject $subject): bool
     {
-        $counts = array_count_values(array_map(static fn (NameMatchDTO $match): string => $match->place->area(), $this->search->find($this->namesOf($subject))));
-
-        return $counts === [] ? null : implode(', ', array_map(
-            static fn (string $area, int $count): string => (string) __(self::TEXTS.'place', ['area' => __('treasury::personal_data.areas.'.$area), 'count' => $count]),
-            array_keys($counts),
-            $counts,
-        ));
+        return $this->search->find($this->namesOf($subject)) !== [];
     }
 
     /**
+     * One that cannot be looked for fails the whole call: never as if there was nothing
+     *
      * @return list<SearchedName>
      */
     private function namesOf(PersonalDataSubject $subject): array
     {
         $account = $subject->isAccount() ? UserModel::query()->withTrashed()->find($subject->userId()) : null;
-        $written = $account instanceof UserModel && $account->anonymized_at === null ? [(string) $account->display_name, (string) $account->name] : [];
-        $names = [];
+        $names = $account instanceof UserModel && $account->anonymized_at === null
+            ? array_filter([(string) $account->display_name, (string) $account->name], SearchedName::isWhole(...))
+            : [];
 
-        foreach (array_unique([...array_filter($written, SearchedName::isWhole(...)), (string) $subject->email()]) as $name) {
-            try {
-                $names[] = SearchedName::fromString($name);
-            } catch (InvalidArgumentException) {
-                // Too short or too long to be looked for
-            }
+        if ($subject->email() !== null) {
+            $names[] = $subject->email();
         }
 
-        return $names;
+        return array_map(SearchedName::fromString(...), array_values(array_unique($names)));
     }
 }

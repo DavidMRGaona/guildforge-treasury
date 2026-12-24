@@ -30,6 +30,9 @@ final class SearchedNameTest extends TestCase
             'a tax number without them' => ['12.345.678-Z', '12345678Z'],
             'a phone in groups' => ['600123456', 'Llamar al 600 12 34 56'],
             'an address' => ['ana@example.org', 'Escribir a Ana@Example.org.'],
+            'an address with many digits' => ['ana_garcia123456@example.org', 'Factura de ana_garcia123456@example.org'],
+            'an address of digits' => ['600123456@example.org', 'Escribir a 600123456@example.org'],
+            'a number with its country' => ['+34 600 123 456', 'Llamar al +34600123456'],
             'with an apostrophe' => ["O'Brien", "Señor O'Brien"],
         ];
     }

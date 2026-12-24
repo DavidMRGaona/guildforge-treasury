@@ -43,24 +43,4 @@ enum TextPlace: string
 
     /** What the history says anything was, and became */
     case History = 'changes.changes';
-
-    /**
-     * Where a person would look for it: the part of the treasury it is in
-     */
-    public function area(): string
-    {
-        return match ($this) {
-            self::AccountName, self::AccountIban, self::CategoryName => 'catalogue',
-            self::ActivityName, self::ActivityDescription => 'activities',
-            self::EntryConcept, self::EntryCounterparty, self::EntryNotes, self::PaymentConcept => 'ledger',
-            self::VoucherUrl, self::VoucherDocumentNumber, self::VoucherIssuerTaxId => 'vouchers',
-            self::PendingConcept, self::WriteOffReason => 'pendings',
-            self::BudgetMinutes, self::BudgetLineName => 'budgets',
-            self::BalanceCheckNote => 'checks',
-            self::GrantGranter, self::GrantReference, self::GrantPurpose, self::GrantReport, self::GrantNotes => 'grants',
-            self::AnnualReport, self::AnnualInventoryReference, self::AnnualMinutes, self::AnnualFigures => 'closings',
-            self::StatementText, self::StatementNote => 'statements',
-            self::History => 'history',
-        };
-    }
 }

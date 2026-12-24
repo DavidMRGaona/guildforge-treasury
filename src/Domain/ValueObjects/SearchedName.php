@@ -14,12 +14,16 @@ use Normalizer;
  */
 final readonly class SearchedName
 {
-    public const int MAX_LENGTH = 100;
+    /** As long as the name or the address of an account may be */
+    public const int MAX_LENGTH = 255;
 
     private const int MIN_CHARACTERS = 2;
 
-    /** With this many digits it is a number, which people write with dots, hyphens and spaces inside */
+    /** With this many digits, and more of them than letters, it is a number: people write those with dots, hyphens and spaces inside */
     private const int DIGITS_OF_A_NUMBER = 6;
+
+    /** What there may be between two words */
+    private const string SIGNS = '(?:[\s\p{Z}\p{P}+]|%20)';
 
     private function __construct(
         #[\SensitiveParameter] private string $pattern,
@@ -36,14 +40,15 @@ final readonly class SearchedName
             throw new InvalidArgumentException('A name to look for has from '.self::MIN_CHARACTERS.' letters or digits to '.self::MAX_LENGTH.' characters');
         }
 
-        $isNumber = preg_match_all('/\d/', $name) >= self::DIGITS_OF_A_NUMBER;
+        $digits = (int) preg_match_all('/\d/', $name);
+        $isNumber = $digits >= self::DIGITS_OF_A_NUMBER && $digits > preg_match_all('/\p{L}/u', $name);
         $between = $isNumber ? '[\s\p{Z}.\/-]*' : '';
         $patterns = array_map(
             static fn (string $word): string => implode($between, array_map(static fn (string $letter): string => preg_quote($letter, '/').'\p{M}*', mb_str_split($word))),
             $words,
         );
 
-        return new self('/(?<![\p{L}\p{M}\p{N}])'.implode($isNumber ? $between : '(?:[\s\p{Z}\p{P}+]|%20){1,3}', $patterns).'(?![\p{L}\p{M}\p{N}])/iu');
+        return new self('/(?<![\p{L}\p{M}\p{N}])'.implode(self::SIGNS.($isNumber ? '{0,3}' : '{1,3}'), $patterns).'(?![\p{L}\p{M}\p{N}])/iu');
     }
 
     /**
