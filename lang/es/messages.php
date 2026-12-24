@@ -75,7 +75,9 @@ return [
         'sections' => [
             'year' => 'Ejercicio',
             'later' => 'Saldos iniciales',
-            'later_description' => 'Este ejercicio empieza con lo que dejó el anterior.',
+            'later_description' => 'Este ejercicio empieza con lo que dejó el anterior, tal como lo aprobó la asamblea.',
+            'later_closed' => 'Este ejercicio empieza con lo que dejó el anterior, que está cerrado y a la espera de la asamblea. Hasta que se apruebe puede cambiar.',
+            'later_open' => 'Este ejercicio empieza con lo que deje el anterior, que sigue abierto. Estas cifras son las de hoy.',
         ],
         'open_first' => [
             'label' => 'Abrir el primer ejercicio',

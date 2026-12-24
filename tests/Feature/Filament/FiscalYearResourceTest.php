@@ -281,8 +281,9 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $this->assertSame(['2025', '2026', '2027'], TreasuryFiscalYearModel::query()->orderBy('position')->pluck('label')->all());
         $last = TreasuryFiscalYearModel::query()->where('label', '2027')->sole();
         Livewire::test(ViewFiscalYear::class, ['record' => $last->id])
-            ->assertSee('Este ejercicio empieza con lo que dejó el anterior.')
-            ->assertDontSee('Fondo social')
+            ->assertSee('Este ejercicio empieza con lo que deje el anterior, que sigue abierto.')
+            ->assertSeeInOrder(['En caja o en el banco', 'Total de lo que se tiene', 'Fondo social inicial'])
+            ->assertDontSee('Se calcula solo')
             ->assertActionHidden('edit');
     }
 

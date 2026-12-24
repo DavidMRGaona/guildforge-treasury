@@ -75,7 +75,9 @@ return [
         'sections' => [
             'year' => 'Fiscal year',
             'later' => 'Opening balances',
-            'later_description' => 'This fiscal year starts with what the previous one left.',
+            'later_description' => 'This year starts with what the one before left, as the assembly approved it.',
+            'later_closed' => 'This year starts with what the one before left, which is closed and waits for the assembly. It may change until it is approved.',
+            'later_open' => 'This year starts with what the one before leaves, which is still open. These figures are those of today.',
         ],
         'open_first' => [
             'label' => 'Open the first fiscal year',

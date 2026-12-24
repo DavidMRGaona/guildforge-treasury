@@ -14,11 +14,13 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -32,6 +34,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\OpenFirstFiscalYear;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
+use Modules\Treasury\Filament\Support\ClosingTables;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Filament\Support\OpeningForm;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -133,8 +136,13 @@ final class FiscalYearResource extends BaseResource
                 ]),
 
             Section::make(self::text('sections.later'))
-                ->description(self::text('sections.later_description'))
-                ->hidden(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst()),
+                ->description(static fn (TreasuryFiscalYearModel $record): string => self::text(match (self::before($record)?->status) {
+                    FiscalYearStatus::Approved->value => 'sections.later_description',
+                    FiscalYearStatus::Closed->value => 'sections.later_closed',
+                    default => 'sections.later_open',
+                }))
+                ->hidden(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst())
+                ->schema([self::whatWasLeft()]),
 
             ...self::openingSections(),
         ]);
@@ -260,6 +268,28 @@ final class FiscalYearResource extends BaseResource
                     ];
                 }),
         ];
+    }
+
+    /**
+     * The balance sheet of the year before: what any year but the first one starts with
+     */
+    private static function whatWasLeft(): View
+    {
+        /** @var view-string $view */
+        $view = 'treasury::filament.budget-table';
+
+        return View::make($view)->viewData(static function (TreasuryFiscalYearModel $record): array {
+            $before = self::before($record);
+
+            return ['table' => $before instanceof TreasuryFiscalYearModel
+                ? ClosingTables::balance(app(ClosingServiceInterface::class)->show($before->id)->accounts->balance)
+                : ['columns' => [], 'rows' => []]];
+        });
+    }
+
+    private static function before(TreasuryFiscalYearModel $record): ?TreasuryFiscalYearModel
+    {
+        return TreasuryFiscalYearModel::query()->where('position', $record->position - 1)->first();
     }
 
     private static function total(string $name, Money $amount): TextEntry
