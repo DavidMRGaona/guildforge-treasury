@@ -107,7 +107,8 @@ interface StatementMatchServiceInterface
 
     /**
      * As enter(), the same for several: all of them or none. Those inDoubt() are left as they are, to
-     * be looked at one by one.
+     * be looked at one by one. They settle nothing pending: what is left of it changes with each one,
+     * and nobody would have been told.
      *
      * @param  list<string>  $lineIds
      * @return int how many

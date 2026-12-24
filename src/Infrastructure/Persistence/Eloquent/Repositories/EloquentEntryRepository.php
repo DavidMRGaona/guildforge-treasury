@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 
@@ -49,6 +50,8 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             'created_by' => $entry->createdBy,
             'activity_id' => $entry->activityId,
             'payment_id' => $entry->paymentId,
+            'settles_pending_id' => $entry->settles?->pendingId,
+            'settled_cents' => $entry->settled()->cents,
         ])->save();
 
         $this->saveShares($entry);
@@ -66,6 +69,14 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
             ->where('reverses_entry_id', $id)
             ->when($exceptId !== null, static fn ($query) => $query->whereKeyNot($exceptId))
             ->sum('amount_cents'));
+    }
+
+    public function undoneSettledOf(string $id, ?string $exceptId = null): Money
+    {
+        return Money::fromCents(abs((int) TreasuryEntryModel::query()
+            ->where('reverses_entry_id', $id)
+            ->when($exceptId !== null, static fn ($query) => $query->whereKeyNot($exceptId))
+            ->sum('settled_cents')));
     }
 
     public function undoneSharesOf(string $id, ?string $exceptId = null): array
@@ -168,6 +179,7 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
                 ->map(static fn (TreasuryGrantShareModel $share): GrantShare => new GrantShare($share->grant_id, GrantShareKind::from($share->kind), Money::fromCents($share->amount_cents)))
                 ->all())),
             paymentId: $model->payment_id,
+            settles: $model->settles_pending_id === null ? null : new SettledPending($model->settles_pending_id, Money::fromCents(abs($model->settled_cents))),
         );
     }
 

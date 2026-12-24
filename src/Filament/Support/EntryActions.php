@@ -13,6 +13,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -108,6 +109,9 @@ final class EntryActions
                 // What was left when it was opened: the service refuses to undo the same part twice
                 Hidden::make('left'),
 
+                Callout::make(self::text('reversal.settles'))
+                    ->info()
+                    ->visible(static fn (TreasuryEntryModel $record): bool => $record->settles_pending_id !== null),
                 TextEntry::make('of')
                     ->label(self::text('reversal.of'))
                     ->state(static fn (TreasuryEntryModel $record): string => $record->occurred_on->format('d/m/Y').' · '.$record->concept.' · '.TreasuryTexts::money(Money::fromCents($record->amount_cents))),
@@ -180,6 +184,7 @@ final class EntryActions
                     ? self::text('delete_description')
                     : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]),
                 $record->statementMatches->isEmpty() ? null : self::text('delete_matched_description'),
+                $record->settles_pending_id === null ? null : self::text('delete_settles_description'),
             ])));
     }
 
@@ -201,6 +206,8 @@ final class EntryActions
             EntryRefusal::ReversedTooMuch, EntryRefusal::SharedTooMuch => 'amount',
             // The shares are not always in sight, and nothing may be refused without a word
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
+            // Nor is what it settles
+            EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares,
             EntryRefusal::ChangedMeanwhile, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }

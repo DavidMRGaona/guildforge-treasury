@@ -67,4 +67,16 @@ enum EntryRefusal: string
 
     /** What is shared among grants is written by hand: one that follows its source changes by itself */
     case AutomaticInGrants = 'automatic_in_grants';
+
+    /** What it would settle is not there, or is not for an entry of its kind */
+    case PendingUnavailable = 'pending_unavailable';
+
+    /** What a year leaves pending is settled in another one after it */
+    case PendingNotYet = 'pending_not_yet';
+
+    /** Nothing is left of what it would settle: another entry did, or it was given up */
+    case PendingSettled = 'pending_settled';
+
+    /** What a grant gives or takes back is not settled as something pending */
+    case SettlesAndShares = 'settles_and_shares';
 }

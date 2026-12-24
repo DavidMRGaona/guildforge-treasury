@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property string $id
@@ -27,6 +28,9 @@ final class TreasuryCategoryModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+
+    /** What keeps it from being deleted, for withExists() */
+    public const array USES = ['opening', 'entries', 'budgetLines', 'pendings', 'writeOffs'];
 
     protected $table = 'treasury_categories';
 
@@ -68,17 +72,37 @@ final class TreasuryCategoryModel extends Model
     }
 
     /**
+     * What counts in it and was pending when some year ended
+     *
+     * @return HasMany<TreasuryPendingModel, $this>
+     */
+    public function pendings(): HasMany
+    {
+        return $this->hasMany(TreasuryPendingModel::class, 'category_id');
+    }
+
+    /**
+     * What was given up and counts in it
+     *
+     * @return HasMany<TreasuryWriteOffModel, $this>
+     */
+    public function writeOffs(): HasMany
+    {
+        return $this->hasMany(TreasuryWriteOffModel::class, 'category_id');
+    }
+
+    /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
-     * a row read withExists(['opening', 'entries', 'budgetLines']), and never minds whether the rest of the row
+     * a row read withExists(self::USES), and never minds whether the rest of the row
      * makes sense.
      */
     public function mayBeDeleted(): bool
     {
-        $isHeld = $this->hasAttribute('opening_exists') && $this->hasAttribute('entries_exists') && $this->hasAttribute('budget_lines_exists')
-            ? $this->getAttribute('opening_exists') || $this->getAttribute('entries_exists') || $this->getAttribute('budget_lines_exists')
-            : $this->opening()->exists() || $this->entries()->exists() || $this->budgetLines()->exists();
+        return $this->reserved === null && array_all(self::USES, function (string $use): bool {
+            $read = Str::snake($use).'_exists';
 
-        return $this->reserved === null && ! $isHeld;
+            return ! ($this->hasAttribute($read) ? $this->getAttribute($read) : $this->{$use}()->exists());
+        });
     }
 
     /**

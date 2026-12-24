@@ -105,7 +105,8 @@ final readonly class SettlementService implements SettlementServiceInterface
     }
 
     /**
-     * What the entries do, by fiscal year and category
+     * What the entries do, by fiscal year and category. In a fiscal year, only what counts in its result:
+     * what settles something pending counted already. Of an activity, all that was collected and paid.
      *
      * @return array<string, array<string, int>>
      */
@@ -117,7 +118,7 @@ final readonly class SettlementService implements SettlementServiceInterface
             ->whereIn('kind', [EntryKind::Income->value, EntryKind::Expense->value])
             ->groupBy('fiscal_year_id', 'category_id')
             ->select('fiscal_year_id', 'category_id')
-            ->selectRaw('sum(effect_cents) as cents')
+            ->selectRaw($column === 'fiscal_year_id' ? 'sum(effect_cents - settled_cents) as cents' : 'sum(effect_cents) as cents')
             ->get();
 
         foreach ($rows as $row) {

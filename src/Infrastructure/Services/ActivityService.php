@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
@@ -34,6 +35,7 @@ final readonly class ActivityService implements ActivityServiceInterface
         private EntryRepositoryInterface $entries,
         private BudgetRepositoryInterface $budgets,
         private GrantRepositoryInterface $grants,
+        private PendingRepositoryInterface $pendings,
         private ChangeLogInterface $changes,
         private LinkableRecordLookupInterface $records,
         private TreasuryWriteLock $lock,
@@ -106,6 +108,7 @@ final readonly class ActivityService implements ActivityServiceInterface
             $this->entries->anyInActivity($id) => ActivityRefusal::HasEntries,
             $this->budgets->anyOf(BudgetOwner::activity($id)) => ActivityRefusal::HasBudget,
             $this->grants->anyOfActivity($id) => ActivityRefusal::HasGrants,
+            $this->pendings->anyOfActivity($id) => ActivityRefusal::HasPendings,
             default => null,
         };
     }

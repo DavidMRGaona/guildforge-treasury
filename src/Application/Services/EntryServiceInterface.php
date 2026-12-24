@@ -78,6 +78,17 @@ interface EntryServiceInterface
     public function spendOnGrant(string $grantId, array $amounts, ?string $actorId): void;
 
     /**
+     * Several entries already in the ledger settle something pending, each what it is worth until
+     * nothing is left
+     *
+     * @param  array<string, Money>  $amounts  what each was worth when it was read, by id
+     *
+     * @throws EntryNotFoundException
+     * @throws EntryRefusedException when one of them does not, and then none does
+     */
+    public function settlePending(string $pendingId, array $amounts, ?string $actorId): void;
+
+    /**
      * Why it cannot be reversed, if it cannot
      *
      * @throws EntryNotFoundException

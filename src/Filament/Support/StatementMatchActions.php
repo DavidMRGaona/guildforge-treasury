@@ -28,8 +28,10 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementNotFoundException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ListStatementLines;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
 
@@ -134,7 +136,9 @@ final class StatementMatchActions
             ->successNotificationTitle(StatementTexts::text('enter.done'))
             ->action(static function (Action $action, TreasuryStatementLineModel $record, array $data): void {
                 self::attempt($action, static function () use ($record, $data): void {
-                    Shortfalls::warnAbout(self::service()->enter($record->id, StatementEntryForm::read($data), EntryActions::actor()));
+                    $entry = self::service()->enter($record->id, StatementEntryForm::read($data), EntryActions::actor());
+                    Shortfalls::warnAbout($entry);
+                    SettleFields::warnAbout($entry, $data);
                 });
                 $action->success();
             });
@@ -226,6 +230,7 @@ final class StatementMatchActions
                 return implode(' ', array_filter([
                     StatementTexts::choice('enter_many.description', $records->count(), ['amount' => TreasuryTexts::signedMoney(Money::fromCents((int) $records->sum('amount_cents')))]),
                     $inDoubt === 0 ? null : StatementTexts::choice('enter_many.in_doubt', $inDoubt),
+                    TreasuryPendingModel::query()->outstanding()->exists() ? StatementTexts::text('enter_many.pendings') : null,
                 ]));
             })
             ->fillForm(static function (BulkAction $action, Collection $records): array {
@@ -337,6 +342,7 @@ final class StatementMatchActions
             StatementTexts::text('unmatch.deletes', ['entry' => $undoing->entered->occurredOn->format('d/m/Y').' · '.$undoing->entered->concept]),
             $undoing->vouchers === 0 ? null : StatementTexts::choice('unmatch.vouchers', $undoing->vouchers),
             $undoing->isElsewhere ? StatementTexts::text('unmatch.elsewhere') : null,
+            $undoing->entered->settles instanceof SettledPending ? TreasuryTexts::text('entries.delete_settles_description') : null,
         ]));
     }
 

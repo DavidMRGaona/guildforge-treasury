@@ -76,6 +76,8 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
+                            SettleFields::retract($get, $set);
+                            $set(SettleFields::PENDING, null);
                             GrantShareFields::keepFor($state, $get, $set);
                         })
                         ->required()
@@ -89,6 +91,8 @@ final class EntryForm
                         ->disabled($automatic)
                         ->default(self::today(...))
                         ->maxDate(self::today(...))
+                        // What may be settled depends on its year
+                        ->live()
                         ->required(),
 
                     MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
@@ -183,6 +187,7 @@ final class EntryForm
                         ->columnSpanFull(),
                 ]),
 
+            SettleFields::section(),
             GrantShareFields::section(),
             GrantShareFields::dropped(),
 
@@ -211,6 +216,7 @@ final class EntryForm
             'counterparty' => $entry->counterparty,
             'notes' => $entry->notes,
             GrantShareFields::NAME => GrantShareFields::fill($entry->grants),
+            ...SettleFields::fill($entry),
         ];
     }
 
@@ -242,6 +248,8 @@ final class EntryForm
             notes: $value('notes'),
             activityId: $value('activity_id'),
             grants: GrantShareKind::of($kind) === [] ? new GrantShareList : GrantShareFields::read($data, $kind),
+            settlesPendingId: $value(SettleFields::PENDING),
+            settlesWhole: ($data[SettleFields::WHOLE] ?? false) === true,
         );
     }
 

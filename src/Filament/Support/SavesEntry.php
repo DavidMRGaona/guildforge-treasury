@@ -21,9 +21,10 @@ trait SavesEntry
 {
     /**
      * @param  Closure(?string): Entry  $save  given who saves it
+     * @param  array<string, mixed>  $data  what the form held
      * @param  list<string|null>  $before  the accounts and the category it had
      */
-    protected function saveEntry(Closure $save, array $before = []): Entry
+    protected function saveEntry(Closure $save, array $data, array $before = []): Entry
     {
         try {
             $entry = $save(EntryActions::actor());
@@ -50,6 +51,7 @@ trait SavesEntry
         }
 
         Shortfalls::warnAbout($entry, $before);
+        SettleFields::warnAbout($entry, $data);
 
         return $entry;
     }

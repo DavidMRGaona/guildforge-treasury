@@ -32,6 +32,7 @@ use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\PaymentTerms;
@@ -40,8 +41,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentS
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 /**
- * Locks, always in this order: the treasury (shared, as every entry), the payment, its entry. The
- * source is asked with the payment locked, so nobody writes what they read before somebody else did.
+ * Locks, always in this order: the treasury (shared, as every entry), the payment, its entry and what
+ * that settles of something pending. The source is asked with the payment locked, so nobody writes what they read before somebody else did.
  */
 final readonly class PaymentFollower implements PaymentFollowerInterface
 {
@@ -56,6 +57,8 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         private ChangeLogInterface $changes,
         private PaymentPlacement $placement,
         private UsualCategories $usualCategories,
+        private PendingRepositoryInterface $pendings,
+        private PendingSettling $settling,
         private PaymentReaderInterface $reader,
         private TreasuryWriteLock $lock,
     ) {}
@@ -141,10 +144,11 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         // Each entry first and then its vouchers, as whoever writes them does
         foreach ($this->entries->lockAutomaticIn($fiscalYearId) as $entry) {
             $payment = $this->payments->find((string) $entry->paymentId);
+            $terms = $payment?->terms;
 
-            if ($payment?->terms instanceof PaymentTerms) {
-                $this->takeOut($entry, ChangeAction::TakenOut, $actorId);
-                $payment->waitWith($payment->terms, WaitReason::FiscalYear);
+            if ($payment instanceof SourcePayment && $terms instanceof PaymentTerms) {
+                $this->takeOut($payment, $entry, ChangeAction::TakenOut, $actorId);
+                $payment->waitWith($terms, WaitReason::FiscalYear);
                 $this->payments->save($payment);
             }
         }
@@ -196,8 +200,9 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             }
 
             $this->undo($entry, $year, $actorId);
+            $payment->remember($entry);
         } elseif ($entry instanceof Entry) {
-            $this->takeOut($entry, $action, $actorId);
+            $this->takeOut($payment, $entry, $action, $actorId);
         }
 
         $payment->annul();
@@ -254,6 +259,10 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         $place = $this->placement->of($terms, $accountId);
 
         if (! $place->year instanceof FiscalYear || ! $place->day instanceof DateTimeImmutable || $place->accountId === null) {
+            if ($like instanceof Entry) {
+                $payment->remember($like);
+            }
+
             $place->waitsFor instanceof WaitReason ? $payment->waitWith($terms, $place->waitsFor) : $payment->beBeforeStart($terms);
 
             return;
@@ -271,6 +280,11 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             notes: $place->isMoved ? $this->movedNote($terms) : null,
             activityId: $like?->activityId,
             paymentId: $payment->id,
+            settles: match (true) {
+                $like instanceof Entry => $this->settling->following($like, $terms->amount, $place->year, null),
+                $payment->settledPendingId !== null => $this->settling->again($payment->settledPendingId, $payment->settledWhole, EntryKind::Income, $terms->amount, $place->year),
+                default => null,
+            },
         );
 
         $this->entries->save($entry);
@@ -288,7 +302,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         $place = $this->placeAfter($before, $entry, $terms, $accountId);
 
         if (! $place->year instanceof FiscalYear || ! $place->day instanceof DateTimeImmutable) {
-            $this->takeOut($entry, ChangeAction::TakenOut, null);
+            $this->takeOut($payment, $entry, ChangeAction::TakenOut, null);
             $place->waitsFor instanceof WaitReason ? $payment->waitWith($terms, $place->waitsFor) : $payment->beBeforeStart($terms);
 
             return;
@@ -306,6 +320,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             notes: $before->isOfDay($terms) ? $entry->notes : $this->notesAfter($before, $entry, $terms, $place->isMoved),
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
+            settles: $this->settling->following($entry, $terms->amount, $place->year, $entry->id),
         );
         $changes = $entry->changesTo($after, $this->names());
 
@@ -430,18 +445,20 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             createdBy: $actorId,
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
+            settles: $this->settling->undone($entry, $entry->amount),
         );
         $this->entries->save($reversal);
         $this->changes->add(ChangeSubject::Entry, $reversal->id, $actorId === null ? ChangeAction::Entered : ChangeAction::Created, [], $actorId);
     }
 
-    private function takeOut(Entry $entry, ChangeAction $action, ?string $actorId): void
+    private function takeOut(SourcePayment $payment, Entry $entry, ChangeAction $action, ?string $actorId): void
     {
         $changes = [...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($entry->id)->changesTo(new VoucherList)];
         $this->vouchers->replace($entry->id, new VoucherList);
         $this->entries->delete($entry->id);
         $this->changes->add(ChangeSubject::Entry, $entry->id, $action, $changes, $actorId);
         $this->years->outdate($entry->fiscalYearId);
+        $payment->remember($entry);
     }
 
     /**
@@ -493,7 +510,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
      */
     private function names(): array
     {
-        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names()];
+        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names(), ...$this->pendings->names()];
     }
 
     /**

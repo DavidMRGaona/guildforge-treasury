@@ -31,6 +31,13 @@ interface EntryRepositoryInterface
     public function reversedOf(string $id, ?string $exceptId = null): Money;
 
     /**
+     * What its reversals leave pending again of what it settled
+     *
+     * @param  string|null  $exceptId  a reversal left out of the sum
+     */
+    public function undoneSettledOf(string $id, ?string $exceptId = null): Money;
+
+    /**
      * What its reversals undo of what is shared to each grant
      *
      * @param  string|null  $exceptId  a reversal left out of the sums

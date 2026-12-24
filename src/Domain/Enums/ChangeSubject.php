@@ -12,6 +12,9 @@ enum ChangeSubject: string
     /** What the first fiscal year opened with; its id is the year's */
     case Opening = 'opening';
 
+    /** Something a closing leaves pending, or what was given up of anything pending */
+    case Pending = 'pending';
+
     /** An entry of the ledger, with its vouchers */
     case Entry = 'entry';
 

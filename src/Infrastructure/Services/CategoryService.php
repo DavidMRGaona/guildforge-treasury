@@ -23,6 +23,7 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -36,6 +37,7 @@ final readonly class CategoryService implements CategoryServiceInterface
         private ChangeLogInterface $changes,
         private EntryRepositoryInterface $entries,
         private BudgetRepositoryInterface $budgets,
+        private PendingRepositoryInterface $pendings,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -94,6 +96,7 @@ final readonly class CategoryService implements CategoryServiceInterface
             $this->entries->anyInCategory($id) => CategoryRefusal::HasEntries,
             $this->budgets->anyWithCategory($id) => CategoryRefusal::InBudget,
             $this->openings->hasCategory($id) => CategoryRefusal::InOpening,
+            $this->pendings->anyWithCategory($id) => CategoryRefusal::HasPendings,
             default => null,
         };
     }

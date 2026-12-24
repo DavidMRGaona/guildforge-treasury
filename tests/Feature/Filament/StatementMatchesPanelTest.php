@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Feature\Filament;
 
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -14,6 +15,7 @@ use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\EditTreasuryEntry;
@@ -25,6 +27,7 @@ use Modules\Treasury\Filament\Support\StatementBalanceAction;
 use Modules\Treasury\Filament\Support\StatementMatchActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
@@ -130,6 +133,49 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->assertContains('Entrada apuntada', $this->notices());
         $entry = TreasuryEntryModel::query()->sole();
         $this->assertSame(['2026-03-04', -1_250, 'Luz de marzo', auth()->id()], [$entry->occurred_on->format('Y-m-d'), $entry->effect_cents, $entry->concept, $entry->created_by]);
+    }
+
+    public function test_a_line_settles_something_pending_and_says_so_before(): void
+    {
+        $this->correct($this->opening([$this->bank => 0], [], [$this->pending(PendingDirection::Payable, 'Luz de diciembre', 12_000), $this->pending(PendingDirection::Receivable, 'Rifa', 5_000)]));
+        $pending = TreasuryPendingModel::query()->where('concept', 'Luz de diciembre')->sole()->id;
+        [$line, $next] = $this->bankSays(['260304', -9_000, 'RECIBO LUZ'], ['260305', -500, 'OTRO']);
+
+        $page = $this->tray()
+            ->mountAction($this->on(StatementMatchActions::ENTER, $line))
+            ->assertMountedActionModalSee('Cobra o paga un pendiente')
+            // Not what is to be collected
+            ->assertFormFieldExists('settles_pending_id', static fn (Select $field): bool => array_keys($field->getOptions()) === [$pending])
+            ->fillForm(['settles_pending_id' => $pending])
+            // Only what the bank does not say is proposed
+            ->assertSchemaStateSet(['amount' => '90,00', 'concept' => 'Luz de diciembre'])
+            ->assertMountedActionModalSee(['90,00 €', '30,00 €'])
+            ->fillForm(['settles_whole' => true])
+            ->assertMountedActionModalSee('120,00 €')
+            ->fillForm(['category_id' => $this->usual('Suministros')])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $this->assertSame([-9_000, -12_000, $pending], array_values(TreasuryEntryModel::query()->sole()->only(['effect_cents', 'settled_cents', 'settles_pending_id'])));
+        $page->mountAction($this->on(StatementMatchActions::UNDO, $line))->assertMountedActionModalSee('Volverá a quedar pendiente lo que saldó.');
+
+        // Nothing is left to be paid
+        $this->tray()->mountAction($this->on(StatementMatchActions::ENTER, $next))->assertMountedActionModalDontSee('Cobra o paga un pendiente');
+    }
+
+    public function test_what_was_settled_meanwhile_is_told(): void
+    {
+        $this->correct($this->opening([$this->bank => 0], [], [$this->pending(PendingDirection::Payable, 'Luz de diciembre', 12_000)]));
+        $pending = TreasuryPendingModel::query()->sole()->id;
+        [$line] = $this->bankSays(['260304', -9_000, 'RECIBO LUZ']);
+        $page = $this->tray()->mountAction($this->on(StatementMatchActions::ENTER, $line))->fillForm(['settles_pending_id' => $pending, 'category_id' => $this->usual('Suministros')]);
+        $this->anEntry(cents: 10_000, on: '2026-03-01', categoryId: $this->usual('Suministros'), settles: $pending);
+
+        $page->callMountedAction()->assertHasNoFormErrors();
+
+        // 20 € were left of it, and not the 90 € it was going to settle
+        $this->assertSame(-2_000, TreasuryEntryModel::query()->where('effect_cents', -9_000)->sole()->settled_cents);
+        $this->assertStringContainsString('20,00 €', implode(' ', $this->notices()));
     }
 
     public function test_what_there_is_like_it_is_told_before_writing_it_again(): void

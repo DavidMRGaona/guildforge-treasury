@@ -11,10 +11,12 @@ use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\StatementRefusal;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
@@ -143,6 +145,36 @@ final class SimultaneousStatementsTest extends ModuleTestCase
 
             $this->assertSame(0, app(StatementMatchServiceInterface::class)->matchFees());
             $this->assertDatabaseCount('treasury_statement_matches', 1);
+        });
+    }
+
+    /**
+     * The line, then the entry, then what it settles: whoever writes an entry of the same pending
+     * waits for it having taken nothing the other needs
+     */
+    public function test_a_line_and_an_entry_that_settle_the_same_wait_for_each_other(): void
+    {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            $bank = $this->anAccount('Banco', iban: self::IBAN);
+            $this->firstYear('2026-01-01', $this->opening([$bank->id => 0], [], [$this->pending(PendingDirection::Payable, 'Luz', 1_500)]));
+            $pending = TreasuryPendingModel::query()->sole()->id;
+            $category = $this->aCategory()->id;
+            $this->importFile($bank->id, $this->norma43($this->norma43Account([['260302', -1_000, 'LUZ']])));
+            $line = TreasuryStatementLineModel::query()->sole()->id;
+            $enter = static fn () => app(StatementMatchServiceInterface::class)->enter($line, new StatementEntryDTO(EntryKind::Expense, 'Luz', $category, settlesPendingId: $pending), null);
+
+            $first = DB::getDefaultConnection();
+            DB::beginTransaction();
+            $this->anEntry(cents: 1_000, on: '2026-03-02', categoryId: $category, settles: $pending);
+            DB::setDefaultConnection($other);
+            DB::statement("SET lock_timeout = '200ms'");
+            $this->assertThrows($enter, static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03' && str_contains($e->getSql(), 'treasury_pendings'));
+            DB::connection($first)->commit();
+
+            // 5 € were left, and it settles no more than those
+            $this->assertSame(500, $enter()->settles?->amount->cents);
+            $this->assertSame(0, $this->leftOf($pending));
         });
     }
 

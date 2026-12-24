@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -177,5 +178,85 @@ final class EntryTest extends TestCase
             'id' => 'entry', 'fiscalYearId' => 'year', 'kind' => EntryKind::Expense, 'occurredOn' => new DateTimeImmutable('2026-03-02'),
             'accountId' => 'bank', 'amount' => Money::fromCents(1_050), 'concept' => 'Local', 'categoryId' => 'rent',
         ], ...$data]);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, int, int}> what it settles, with the sign of its effect, and what counts
+     */
+    public static function settled(): array
+    {
+        $income = ['kind' => EntryKind::Income];
+
+        return [
+            'nothing' => [[], 0, -1_050],
+            'the whole of what was owed to it' => [[...$income, 'settles' => self::settles(1_050)], 1_050, 0],
+            'less than what it was paid' => [[...$income, 'settles' => self::settles(1_000)], 1_000, 50],
+            'more than what it was paid' => [[...$income, 'settles' => self::settles(1_200)], 1_200, -150],
+            'something it owed' => [['settles' => self::settles(1_050)], -1_050, 0],
+            'something it owed, paid with more' => [['settles' => self::settles(1_000)], -1_000, -50],
+            'undone' => [['settles' => self::settles(1_000), 'reversesEntryId' => 'other', 'notes' => 'Error'], 1_000, 50],
+            'a transfer, which never counts' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null], 0, 0],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('settled')]
+    public function test_what_settles_something_pending_does_not_count_again(array $data, int $settled, int $counted): void
+    {
+        $entry = $this->entry($data);
+
+        $this->assertSame([$settled, $counted], [$entry->settled()->cents, $entry->counted()->cents]);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function impossibleToSettle(): array
+    {
+        return [
+            'with a transfer' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null, 'settles' => self::settles(100)]],
+            'with a loan' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanRepaid, 'settles' => self::settles(100)]],
+            'with what is received of a grant' => [['kind' => EntryKind::Income, 'settles' => self::settles(100), 'grants' => self::shares(GrantShareKind::Received, 100)]],
+            'with what is given back of a grant' => [['settles' => self::settles(100), 'grants' => self::shares(GrantShareKind::Repaid, 100)]],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    #[DataProvider('impossibleToSettle')]
+    public function test_only_income_and_expenses_settle_something_pending(array $data): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->entry($data);
+    }
+
+    public function test_what_is_paid_for_a_grant_may_settle_something_pending(): void
+    {
+        $entry = $this->entry(['settles' => self::settles(1_050), 'grants' => self::shares(GrantShareKind::Spent, 1_050)]);
+
+        $this->assertSame(1_050, $entry->sharedAs($entry->grants)->settles?->amount->cents);
+    }
+
+    public function test_what_it_settles_is_part_of_what_was_read_and_of_what_is_told(): void
+    {
+        $before = $this->entry(['settles' => self::settles(1_000)]);
+        $after = $this->entry(['settles' => self::settles(1_050)]);
+
+        $this->assertNotSame($before->fingerprint(), $after->fingerprint());
+        $this->assertNotSame($before->fingerprint(), $this->entry()->fingerprint());
+        $this->assertEquals([new FieldChange('settled_amount', '1000', '1050')], $before->changesTo($after, ['pending' => 'Luz']));
+        $this->assertEquals(
+            [new FieldChange('settles_pending', 'Luz', null), new FieldChange('settled_amount', '1000', null)],
+            $before->changesTo($this->entry(), ['pending' => 'Luz']),
+        );
+    }
+
+    private static function settles(int $cents): SettledPending
+    {
+        return new SettledPending('pending', Money::fromCents($cents));
     }
 }

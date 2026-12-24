@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $unavailable_since
  * @property Carbon|null $kept_at
  * @property Carbon|null $seen_at
+ * @property string|null $settled_pending_id
+ * @property bool $settled_whole
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryPaymentSourceModel|null $source
@@ -47,7 +49,7 @@ final class TreasuryPaymentModel extends Model
      */
     protected $fillable = [
         'source_type', 'source_id', 'state', 'waits_for', 'amount_cents', 'paid_on', 'method', 'concept', 'account_id',
-        'unavailable_since', 'kept_at', 'seen_at',
+        'unavailable_since', 'kept_at', 'seen_at', 'settled_pending_id', 'settled_whole',
     ];
 
     /**
@@ -57,6 +59,7 @@ final class TreasuryPaymentModel extends Model
     {
         return [
             'amount_cents' => 'integer',
+            'settled_whole' => 'boolean',
             // A calendar day: it keeps its day whatever the zones
             'paid_on' => 'date',
             'unavailable_since' => 'datetime',

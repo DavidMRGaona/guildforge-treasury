@@ -17,6 +17,8 @@ enum GrantRefusal: string
     case ActivityFixed = 'activity_fixed';
     /** Money of the ledger is shared to it: it is neither deleted nor said not to be granted */
     case HasShares = 'has_shares';
+    /** It pays for something pending: it is neither deleted nor said not to be granted */
+    case HasPendings = 'has_pendings';
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

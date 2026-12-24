@@ -25,6 +25,8 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasury
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ManagePayments;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasuryGrants;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\ListTreasuryPendings;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ListStatementLines;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ManageStatementImports;
@@ -33,6 +35,7 @@ use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\PaymentActions;
+use Modules\Treasury\Filament\Support\PendingActions;
 use Modules\Treasury\Filament\Support\StatementLineActions;
 use Modules\Treasury\Filament\Support\StatementMatchActions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -58,7 +61,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, TreasuryStatementLineResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryStatementLineResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -87,6 +90,11 @@ final class PanelTablesTest extends ModuleTestCase
                 ListTreasuryGrants::class,
                 ['reference' => null, 'status' => 'sm', 'activity' => '2xl', 'justify_by' => 'md', 'received' => 'xl', 'left' => 'xl', 'granted' => null],
                 ['view', 'edit', ChangeHistory::GRANT, 'delete'],
+            ],
+            'pendings' => [
+                ListTreasuryPendings::class,
+                ['concept' => null, 'direction' => 'sm', 'year' => 'md', 'category' => 'xl', 'amount' => 'xl', 'left' => null],
+                ['view', 'edit', PendingActions::SETTLE, PendingActions::WRITE_OFF, PendingActions::UNDO_WRITE_OFF, ChangeHistory::PENDING, 'delete'],
             ],
             'statement lines' => [
                 ListStatementLines::class,

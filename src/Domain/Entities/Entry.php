@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 
 /**
  * One line of the ledger: money that came in, went out or moved, on a day, through an account. The
@@ -44,6 +45,8 @@ final readonly class Entry
      * @param  string|null  $activityId  what it was for, only for income and expenses
      * @param  GrantShareList  $grants  the part of it that is of each grant, only for income and expenses
      * @param  string|null  $paymentId  the payment of another module it comes from; it never changes
+     * @param  SettledPending|null  $settles  what it settles of something pending, only for income and expenses;
+     *                                        of a reversal, what it leaves pending again
      *
      * @throws InvalidArgumentException when something in it does not go with its kind, the amount is
      *                                  not above zero or is past the cap, or a text is too long
@@ -66,6 +69,7 @@ final readonly class Entry
         public ?string $activityId = null,
         public GrantShareList $grants = new GrantShareList,
         public ?string $paymentId = null,
+        public ?SettledPending $settles = null,
     ) {
         if (! $amount->isPositive() || $amount->cents > self::MAX_CENTS) {
             throw new InvalidArgumentException('An entry is above zero and up to the cap');
@@ -95,6 +99,11 @@ final readonly class Entry
 
         if ($grants->total()->cents > $amount->cents || array_any($grants->shares, fn (GrantShare $share): bool => ! in_array($share->kind, $this->shareKinds(), true))) {
             throw new InvalidArgumentException('An entry is shared as its kind allows, and never more than there is of it');
+        }
+
+        // What a grant gives or takes back is never pending: its own figures say it
+        if ($settles instanceof SettledPending && (! $kind->takesActivity() || array_any($grants->shares, static fn (GrantShare $share): bool => $share->kind !== GrantShareKind::Spent))) {
+            throw new InvalidArgumentException('Only income and expenses settle something pending, and never a grant');
         }
 
         $this->concept = $this->text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
@@ -136,6 +145,22 @@ final readonly class Entry
      */
     public function sharedAs(GrantShareList $grants): self
     {
+        return $this->copy($grants, $this->settles);
+    }
+
+    /**
+     * The same one, settling something pending or nothing
+     */
+    public function settling(?SettledPending $settles): self
+    {
+        return $this->copy($this->grants, $settles);
+    }
+
+    /**
+     * Through the constructor, so what it may not be is refused
+     */
+    private function copy(GrantShareList $grants, ?SettledPending $settles): self
+    {
         return new self(
             id: $this->id,
             fiscalYearId: $this->fiscalYearId,
@@ -154,6 +179,7 @@ final readonly class Entry
             activityId: $this->activityId,
             grants: $grants,
             paymentId: $this->paymentId,
+            settles: $settles,
         );
     }
 
@@ -170,6 +196,33 @@ final readonly class Entry
         };
 
         return $isMoneyIn === $this->isReversal() ? Money::zero()->minus($this->amount) : $this->amount;
+    }
+
+    /**
+     * What it settles of something pending, with the sign of its effect
+     */
+    public function settled(): Money
+    {
+        $amount = $this->settles->amount ?? Money::zero();
+
+        return $this->effect()->isNegative() ? Money::zero()->minus($amount) : $amount;
+    }
+
+    /**
+     * Whether it settles more than it is worth: nothing is left pending though less was paid
+     */
+    public function settlesForLess(): bool
+    {
+        return $this->settles instanceof SettledPending && $this->settles->amount->cents > $this->amount->cents;
+    }
+
+    /**
+     * What counts in the result of its year: all it does but what settles something pending, which
+     * counted already. Money moved and movements of equity never do.
+     */
+    public function counted(): Money
+    {
+        return $this->kind->takesActivity() ? $this->effect()->minus($this->settled()) : Money::zero();
     }
 
     /**
@@ -192,14 +245,14 @@ final readonly class Entry
         return hash('sha256', serialize([
             $this->kind->value, $this->occurredOn->format('Y-m-d'), $this->accountId, $this->toAccountId, $this->amount->cents,
             $this->categoryId, $this->movement?->value, $this->concept, $this->counterparty, $this->notes, $this->activityId,
-            $this->grants->state(),
+            $this->grants->state(), $this->settles?->pendingId, $this->settles?->amount->cents,
         ]));
     }
 
     /**
      * What changes from this entry to another; to none when it is deleted
      *
-     * @param  array<string, string>  $names  of accounts, categories, activities and grants, by id
+     * @param  array<string, string>  $names  of accounts, categories, activities, grants and pendings, by id
      * @return list<FieldChange>
      */
     public function changesTo(?self $after, array $names): array
@@ -218,7 +271,14 @@ final readonly class Entry
             new FieldChange('concept', $this->concept, $after?->concept),
             new FieldChange('counterparty', $this->counterparty, $after?->counterparty),
             new FieldChange('notes', $this->notes, $after?->notes),
+            new FieldChange('settles_pending', $name($this->settles?->pendingId), $name($after?->settles?->pendingId)),
+            new FieldChange('settled_amount', $this->centsOf($this->settles), $this->centsOf($after?->settles)),
         ]), ...$this->grants->changesTo($after->grants ?? new GrantShareList, $names)];
+    }
+
+    private function centsOf(?SettledPending $settles): ?string
+    {
+        return $settles instanceof SettledPending ? (string) $settles->amount->cents : null;
     }
 
     /**
