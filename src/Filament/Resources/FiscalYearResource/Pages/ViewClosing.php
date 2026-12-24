@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 use App\Application\Services\TimezoneServiceInterface;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
@@ -137,15 +138,18 @@ final class ViewClosing extends Page
     }
 
     /**
-     * @return array<Action>
+     * @return array<Action|ActionGroup>
      */
     protected function getHeaderActions(): array
     {
         return [
             ClosingActions::close(),
             ClosingActions::report(),
-            ChangeHistory::closing(),
-            ClosingActions::reopen(),
+            // Reopening is not one more step: it stays out of the way
+            ActionGroup::make([
+                ChangeHistory::closing(),
+                ClosingActions::reopen(),
+            ]),
         ];
     }
 
