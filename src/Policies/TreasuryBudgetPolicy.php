@@ -23,6 +23,14 @@ final class TreasuryBudgetPolicy
     }
 
     /**
+     * As a file, with all its versions
+     */
+    public function exportAny(UserModel $user): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::VIEW_ANY);
+    }
+
+    /**
      * To prepare a draft, and to delete it
      */
     public function draft(UserModel $user): bool

@@ -186,9 +186,11 @@ final class BudgetTables
     }
 
     /**
+     * Those of a type, in their order
+     *
      * @return list<TreasuryBudgetLineModel>
      */
-    private static function linesOf(TreasuryBudgetModel $budget, CategoryType $type): array
+    public static function linesOf(TreasuryBudgetModel $budget, CategoryType $type): array
     {
         return array_values($budget->lines
             ->filter(static fn (TreasuryBudgetLineModel $line): bool => $line->category->type === $type->value)

@@ -9,6 +9,14 @@
     <style>
         @page { size: A4 portrait; margin: 16mm 14mm; }
 
+        @isset($running)
+            /* What is said at the foot of every page, where the browser knows how: a page may get lost */
+            @@page {
+                @@bottom-left { content: {!! \Modules\Treasury\Filament\Support\CssString::quoted($running) !!}; font: 8pt system-ui, sans-serif; color: #44403c; }
+                @@bottom-right { content: {!! \Modules\Treasury\Filament\Support\CssString::quoted((string) __('treasury::messages.print.page')) !!} " " counter(page) " / " counter(pages); font: 8pt system-ui, sans-serif; color: #44403c; }
+            }
+        @endisset
+
         :root { color-scheme: light; }
 
         * { box-sizing: border-box; }
@@ -76,6 +84,12 @@
 
         .sheet header { border-bottom: 2px solid #1c1917; padding-bottom: 8px; margin-bottom: 16px; }
 
+        .sheet header .site { margin: 0; font-weight: 600; }
+
+        .notice { margin: 0 0 16px; padding: 10px 12px; border: 2px solid #1c1917; }
+
+        .watermark { display: none; }
+
         h1 { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
 
         dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 20px; }
@@ -97,6 +111,18 @@
         td.number, th.number, td.day { white-space: nowrap; }
 
         tbody.category th[scope="rowgroup"] { padding-top: 12px; font-size: 14px; border-bottom: 1px solid #a8a29e; }
+
+        tr.line th { font-size: inherit; border-bottom: 1px solid #a8a29e; padding-top: 10px; }
+
+        tr.line td { font-weight: 600; border-bottom: 1px solid #a8a29e; padding-top: 10px; }
+
+        /* With its total, when it fits in a page */
+        tbody.whole { break-inside: avoid; }
+
+        /* The name of a line never stays alone at the foot of a page */
+        tr.line { break-after: avoid; }
+
+        tr.part td:first-child { padding-left: 20px; }
 
         tr.subtotal td { font-weight: 600; border-bottom: 1px solid #a8a29e; }
 
@@ -136,6 +162,9 @@
             .sheet { max-width: none; padding: 0; box-shadow: none; }
             /* A total is told once, not at the foot of every page */
             tfoot { display: table-row-group; }
+            /* Once in every page, behind what it says */
+            .watermark { display: block; position: fixed; top: 40%; left: 0; right: 0; z-index: -1; margin: 0; text-align: center; font-size: 64pt; font-weight: 700; color: #d6d3d1; transform: rotate(-30deg); print-color-adjust: exact; }
+            .sheet { background: none; }
         }
     </style>
 </head>

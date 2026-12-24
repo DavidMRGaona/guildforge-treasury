@@ -14,6 +14,7 @@ use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\GrantAccountDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -36,14 +37,14 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\PrintGrantAccount;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasuryGrant;
+use Modules\Treasury\Filament\Support\ExportAction;
 use Modules\Treasury\Filament\Support\GrantAccountActions;
 use Modules\Treasury\Filament\Support\GrantAccountTexts;
+use Modules\Treasury\Infrastructure\Export\ExportFailedException;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Cell\FormulaCell;
-use OpenSpout\Reader\XLSX\Reader;
+use Modules\Treasury\Tests\Support\ReadsExports;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -57,6 +58,7 @@ final class GrantAccountTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsExports;
 
     protected ?string $moduleName = 'treasury';
 
@@ -250,7 +252,29 @@ final class GrantAccountTest extends ModuleTestCase
         Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])
             ->callAction(GrantAccountActions::XLSX)
             ->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
-        Exceptions::assertReported(RuntimeException::class);
+        Exceptions::assertReported(ExportFailedException::class);
+    }
+
+    public function test_an_account_that_cannot_be_read_is_told_and_reported(): void
+    {
+        Exceptions::fake();
+        $grant = $this->aGrant();
+        $page = Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id]);
+        // Only for the export: the page itself reads the account again to show its notices
+        $this->app->instance(GrantAccountInterface::class, new readonly class(app(GrantAccountInterface::class)) implements GrantAccountInterface
+        {
+            public function __construct(private GrantAccountInterface $accounts) {}
+
+            public function of(string $grantId): GrantAccountDTO
+            {
+                return array_any(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn (array $frame): bool => ($frame['class'] ?? null) === ExportAction::class)
+                    ? throw new RuntimeException('Not read')
+                    : $this->accounts->of($grantId);
+            }
+        });
+
+        $page->callAction(GrantAccountActions::XLSX)->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
+        Exceptions::assertReported(ExportFailedException::class);
     }
 
     /**
@@ -298,24 +322,6 @@ final class GrantAccountTest extends ModuleTestCase
      */
     private function read(Grant $grant): array
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'treasury-test-');
-        file_put_contents($path, app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id))));
-        $reader = new Reader;
-        $reader->open($path);
-        $sheets = [];
-        foreach ($reader->getSheetIterator() as $sheet) {
-            foreach ($sheet->getRowIterator() as $row) {
-                $sheets[$sheet->getName()][] = array_map(function (Cell $cell): mixed {
-                    $this->assertNotInstanceOf(FormulaCell::class, $cell);
-                    $value = $cell->getValue();
-
-                    return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : $value;
-                }, array_values($row->getCells()));
-            }
-        }
-        $reader->close();
-        unlink($path);
-
-        return $sheets;
+        return $this->workbook(app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id))));
     }
 }
