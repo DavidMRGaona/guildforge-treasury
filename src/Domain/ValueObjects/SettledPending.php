@@ -24,4 +24,16 @@ final readonly class SettledPending
             throw new InvalidArgumentException('What is settled is above zero and up to the cap');
         }
     }
+
+    /**
+     * How much something of an amount settles of what is left: all of it when it is settled whole or
+     * paid with as much, and what it is worth otherwise. The form says it beforehand and the service
+     * stores it, both from here.
+     *
+     * @param  Money  $left  without what the entry itself settles already
+     */
+    public static function amountOf(Money $amount, Money $left, bool $isWhole): Money
+    {
+        return $isWhole || $amount->cents > $left->cents ? $left : $amount;
+    }
 }

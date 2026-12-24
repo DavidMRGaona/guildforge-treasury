@@ -80,7 +80,7 @@ final class EditTreasuryEntry extends EditRecord
             EntryForm::read($data, $record instanceof TreasuryEntryModel ? $record : null),
             $this->read,
             $actorId,
-        ), $record instanceof TreasuryEntryModel ? [$record->account_id, $record->to_account_id, $record->category_id] : []);
+        ), $data, $record instanceof TreasuryEntryModel ? [$record->account_id, $record->to_account_id, $record->category_id] : []);
 
         return $record->refresh();
     }

@@ -178,6 +178,8 @@ final readonly class EntryService implements EntryServiceInterface
             // Every entry first and always in the same order, and then what they settle
             ksort($amounts);
             $entries = array_map(fn (string $id): Entry => $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id), array_keys($amounts));
+            // The oldest settles first, as the list they were chosen from says
+            usort($entries, static fn (Entry $one, Entry $other): int => [$one->occurredOn, $one->id] <=> [$other->occurredOn, $other->id]);
             $names = $this->names();
 
             foreach ($entries as $before) {
@@ -370,7 +372,7 @@ final readonly class EntryService implements EntryServiceInterface
         // Said as what it is, before it is no entry at all
         $this->refuse($grants->total()->cents > $data->amount->cents ? EntryRefusal::SharedTooMuch : null);
         $settles = match (true) {
-            $undoes instanceof Entry => $this->settling->undone($undoes, $data->amount, $before?->id),
+            $undoes instanceof Entry => $this->settling->undone($undoes, $data->amount, $before),
             $data->settlesPendingId === null || ! $data->kind->takesActivity() => null,
             default => $this->settling->settle($data->settlesPendingId, $data->settlesWhole, $data->kind, $data->amount, $year, $before),
         };

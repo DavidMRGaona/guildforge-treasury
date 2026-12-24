@@ -81,6 +81,7 @@ final class PendingServiceTest extends ModuleTestCase
             'income to be paid' => [static fn (self $test): PendingDataDTO => $test->pendingData(categoryId: $test->usual('Donaciones')), PendingRefusal::CategoryUnavailable],
             'a category switched off' => [static fn (self $test): PendingDataDTO => $test->pendingData(categoryId: $test->aCategory('Vieja', isActive: false)->id), PendingRefusal::CategoryUnavailable],
             'what is to come of a grant' => [static fn (self $test): PendingDataDTO => $test->pendingData(PendingDirection::Receivable, categoryId: $test->usual('Subvenciones de la actividad')), PendingRefusal::GrantsCategory],
+            'what is given back of a grant' => [static fn (self $test): PendingDataDTO => $test->pendingData(categoryId: $test->usual('Reintegro de subvenciones')), PendingRefusal::RepaidGrantsCategory],
             'an archived activity' => [static fn (self $test): PendingDataDTO => $test->pendingData(activityId: $test->anArchivedActivity()), PendingRefusal::ActivityUnavailable],
             'a grant that takes no more expenses' => [static fn (self $test): PendingDataDTO => $test->pendingData(grantId: $test->aGrant(status: GrantStatus::Justified)->id), PendingRefusal::GrantUnavailable],
         ];

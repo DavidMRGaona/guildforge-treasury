@@ -72,6 +72,7 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
+                            SettleFields::retract($get, $set);
                             $set(SettleFields::PENDING, null);
                             GrantShareFields::keepFor($state, $get, $set);
                         })
@@ -86,6 +87,8 @@ final class EntryForm
                         ->disabled($automatic)
                         ->default(self::today(...))
                         ->maxDate(self::today(...))
+                        // What may be settled depends on its year
+                        ->live()
                         ->required(),
 
                     MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)

@@ -21,6 +21,9 @@ enum PendingRefusal: string
     /** What is still to come of a grant is worked out from what is shared to it */
     case GrantsCategory = 'grants_category';
 
+    /** Nor what has to be given back of one: what is left of it is owed already */
+    case RepaidGrantsCategory = 'repaid_grants_category';
+
     /** The activity does not exist or is archived */
     case ActivityUnavailable = 'activity_unavailable';
 

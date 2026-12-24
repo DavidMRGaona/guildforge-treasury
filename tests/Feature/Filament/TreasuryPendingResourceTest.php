@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Domain\Payments\PaymentNotice;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\PendingDirection;
@@ -27,14 +31,17 @@ use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\CreateTrea
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\EditTreasuryPending;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\ListTreasuryPendings;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\ViewTreasuryPending;
+use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\PendingActions;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\FollowsPayments;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Payments\InMemoryPaymentSource;
 
 /**
  * «Pendientes», and what an entry settles of them in its form
@@ -43,6 +50,7 @@ final class TreasuryPendingResourceTest extends ModuleTestCase
 {
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
+    use FollowsPayments;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = 'treasury';
@@ -154,6 +162,99 @@ final class TreasuryPendingResourceTest extends ModuleTestCase
             ->assertSee('Cobra o paga un pendiente');
     }
 
+    /**
+     * What the form says beforehand is what is stored, in the two cases where what is left has grown
+     */
+    public function test_an_entry_edited_settles_what_it_was_told_it_would(): void
+    {
+        $fees = $this->aPending($this->before, PendingDirection::Receivable, 10_000, 'Cuotas de 2025');
+        $entries = array_map(fn (string $on): string => $this->anEntry(EntryKind::Income, 4_000, $on, settles: $fees->id)->id, ['2026-02-01', '2026-02-02', '2026-02-03']);
+        $this->deleteEntry($entries[0]);
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entries[2]])
+            ->assertSee('Salda 40,00 € y quedan 20,00 €. No cuenta')
+            ->fillForm(['notes' => 'De enero'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame([4_000, 2_000], [TreasuryEntryModel::query()->findOrFail($entries[2])->settled_cents, $this->leftOf($fees->id)]);
+
+        $light = $this->aPending($this->before);
+        $entry = $this->anEntry(cents: 8_500, on: '2026-02-01', settles: $light->id, whole: true);
+        TreasuryPendingModel::query()->findOrFail($light->id)->update(['amount_cents' => 10_000]);
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->assertSee('Salda 100,00 € y quedan 0,00 €')
+            ->fillForm(['notes' => 'De enero'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame([-10_000, 0], [TreasuryEntryModel::query()->findOrFail($entry->id)->settled_cents, $this->leftOf($light->id)]);
+    }
+
+    public function test_choosing_another_one_takes_back_what_the_first_one_wrote_but_what_was_touched(): void
+    {
+        $grant = $this->aGrant();
+        $first = $this->aPending($this->before, cents: 9_000, activityId: $grant->activityId, grantId: $grant->id);
+        $second = $this->aPending($this->before, cents: 4_000, concept: 'Imprenta', categoryId: $this->usual('Publicidad e imprenta'));
+
+        $page = Livewire::test(CreateTreasuryEntry::class)
+            ->set('data.settles_pending_id', $first->id)
+            ->assertCount('data.grants', 1)
+            ->set('data.concept', 'Lo que escribí')
+            ->set('data.settles_pending_id', $second->id)
+            ->assertSet('data.amount', '40,00')
+            ->assertSet('data.concept', 'Lo que escribí')
+            ->assertSet('data.category_id', $this->usual('Publicidad e imprenta'))
+            ->assertSet('data.activity_id', null)
+            ->assertCount('data.grants', 0);
+        $page->set('data.settles_pending_id', null)->assertSet('data.amount', null)->assertSet('data.category_id', null);
+    }
+
+    public function test_only_what_an_earlier_year_left_is_offered(): void
+    {
+        $pending = $this->aPending($this->before);
+        $this->aPending($this->now, concept: 'De 2026');
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->assertFormFieldExists('settles_pending_id', static fn (Select $field): bool => array_keys($field->getOptions()) === [$pending->id])
+            ->set('data.occurred_on', '2025-12-31')
+            ->assertDontSee('Cobra o paga un pendiente');
+    }
+
+    public function test_it_is_said_when_somebody_settled_a_part_meanwhile(): void
+    {
+        $pending = $this->aPending($this->before);
+        $page = Livewire::test(CreateTreasuryEntry::class)->set('data.settles_pending_id', $pending->id);
+        $this->anEntry(cents: 6_000, on: '2026-02-01', settles: $pending->id);
+
+        $page->call('create')->assertHasNoFormErrors()->assertNotified('Esta entrada salda 30,00 €, y no 90,00 €');
+    }
+
+    public function test_an_automatic_one_is_linked_from_its_own_form(): void
+    {
+        InMemoryPaymentSource::install($this->app);
+        $this->editAccount($this->entryData()->accountId, new AccountDataDTO('Otro banco', AccountType::Bank));
+        $this->accountsForPayments();
+        $this->followPayments();
+        $this->paid(3_000, '2026-01-10');
+        $this->announce(PaymentNotice::Recorded);
+        $pending = $this->aPending($this->before, PendingDirection::Receivable, 10_000, 'Cuotas de 2025');
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $this->theEntry()->id])
+            ->set('data.settles_pending_id', $pending->id)
+            ->assertSee('Salda 30,00 € y quedan 70,00 €')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame([3_000, 7_000], [$this->theEntry()->settled_cents, $this->leftOf($pending->id)]);
+    }
+
+    public function test_the_history_of_one_of_the_opening_says_where_it_is_told(): void
+    {
+        $this->correct($this->opening([$this->entryData()->accountId => 10_000], pendings: [$this->pending(PendingDirection::Receivable, 'Rifa', 5_000)]));
+
+        Livewire::test(ViewTreasuryPending::class, ['record' => TreasuryPendingModel::query()->sole()->id])
+            ->mountAction(ChangeHistory::PENDING)
+            ->assertMountedActionModalSee('Lo que viene de la apertura se cambia allí');
+    }
+
     public function test_a_pending_of_the_same_year_is_refused_on_a_notice(): void
     {
         $pending = $this->aPending($this->before);
@@ -194,6 +295,9 @@ final class TreasuryPendingResourceTest extends ModuleTestCase
             ->mountAction(PendingActions::WRITE_OFF)
             ->assertMountedActionModalSee('Contará como gasto en el ejercicio que elijas')
             ->fillForm(['category_id' => $this->usual('Otros gastos'), 'reason' => 'Cerró la empresa'])
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation'])
+            ->fillForm(['confirmation' => true])
             ->callMountedAction()
             ->assertNotified('Pendiente dado de baja')
             ->assertSee('Dado de baja: Cerró la empresa');

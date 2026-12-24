@@ -125,11 +125,13 @@ final class GrantShareFields
     /**
      * What was pending and is of a grant is spent on it when it is paid, unless the entry says of which
      * it is already
+     *
+     * @return array{grant_id: string, amount: string}|null what was proposed, for retract()
      */
-    public static function proposeSpent(TreasuryGrantModel $grant, Money $left, Get $get, Set $set): void
+    public static function proposeSpent(TreasuryGrantModel $grant, Money $left, Get $get, Set $set): ?array
     {
         if (self::rows($get(self::NAME)) !== [] || ! GrantStatus::from($grant->status)->takes(GrantShareKind::Spent)) {
-            return;
+            return null;
         }
 
         $amount = Money::fromCents(min($left->cents, MoneyInput::read($get('amount'))->cents ?? $left->cents));
@@ -139,6 +141,20 @@ final class GrantShareFields
             'name' => $grant->label(),
             'amount' => MoneyInput::write($amount),
         ]]);
+
+        return ['grant_id' => $grant->id, 'amount' => MoneyInput::write($amount)];
+    }
+
+    /**
+     * Takes back what was proposed, when it is all there is and nobody changed it
+     */
+    public static function retract(mixed $proposed, Get $get, Set $set): void
+    {
+        $rows = array_values(self::rows($get(self::NAME)));
+
+        if (is_array($proposed) && count($rows) === 1 && array_intersect_key($rows[0], $proposed) == $proposed) {
+            $set(self::NAME, []);
+        }
     }
 
     private static function kindFor(TreasuryGrantModel $grant, mixed $categoryId): GrantShareKind

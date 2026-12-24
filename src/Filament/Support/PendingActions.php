@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Support;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -37,6 +38,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryWriteOffModel;
+use WeakMap;
 
 /**
  * What is done to something pending: saying which entries settle it, giving it up and undoing that,
@@ -80,7 +82,7 @@ final class PendingActions
                     ->visible(static fn (TreasuryPendingModel $record): bool => self::entries($record)->isEmpty()),
                 CheckboxList::make('entries')
                     ->label(self::text('link.entries'))
-                    ->helperText(static fn (TreasuryPendingModel $record): ?string => self::offered($record)->count() > self::OFFERED ? self::text('link.oldest', ['count' => (string) self::OFFERED]) : null)
+                    ->helperText(static fn (TreasuryPendingModel $record): ?string => self::all($record)->count() > self::OFFERED ? self::text('link.oldest', ['count' => (string) self::OFFERED]) : null)
                     ->options(static fn (TreasuryPendingModel $record): array => self::entries($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [
                         $entry->id => $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(Money::fromCents($entry->amount_cents)),
                     ])->all())
@@ -124,6 +126,7 @@ final class PendingActions
                     $action->halt();
                 }
 
+                unset(self::found()[$record]);
                 Notification::make()->success()->title(trans_choice('treasury::messages.pendings.link.done', count($amounts), ['count' => count($amounts)]))->send();
                 $record->refresh();
             });
@@ -176,6 +179,10 @@ final class PendingActions
                     ->helperText(self::text('helpers.concept'))
                     ->rows(3)
                     ->maxLength(WriteOff::REASON_MAX_LENGTH)
+                    ->required(),
+                Checkbox::make('confirmation')
+                    ->label(self::text('write_off.confirmation'))
+                    ->accepted()
                     ->required(),
             ])
             ->modalSubmitActionLabel(self::text('write_off.label'))
@@ -259,7 +266,7 @@ final class PendingActions
     public static function fieldOf(PendingRefusal $refusal): ?string
     {
         return match ($refusal) {
-            PendingRefusal::CategoryUnavailable, PendingRefusal::GrantsCategory => 'category_id',
+            PendingRefusal::CategoryUnavailable, PendingRefusal::GrantsCategory, PendingRefusal::RepaidGrantsCategory => 'category_id',
             PendingRefusal::ActivityUnavailable => 'activity_id',
             PendingRefusal::SettledMore => 'amount',
             // The grant is not always in sight, nor the year, and nothing may be refused without a word
@@ -317,7 +324,29 @@ final class PendingActions
      */
     private static function entries(TreasuryPendingModel $pending): Collection
     {
-        return self::offered($pending)->with('category')->orderBy('occurred_on')->orderBy('id')->limit(self::OFFERED)->get();
+        return self::all($pending)->take(self::OFFERED);
+    }
+
+    /**
+     * One more than are offered, to tell that there are more. Asked once for the dialog, however many
+     * of its fields need them.
+     *
+     * @return Collection<int, TreasuryEntryModel>
+     */
+    private static function all(TreasuryPendingModel $pending): Collection
+    {
+        return self::found()[$pending] ??= self::offered($pending)->with('category')->orderBy('occurred_on')->orderBy('id')->limit(self::OFFERED + 1)->get();
+    }
+
+    /**
+     * @return WeakMap<TreasuryPendingModel, Collection<int, TreasuryEntryModel>>
+     */
+    private static function found(): WeakMap
+    {
+        /** @var WeakMap<TreasuryPendingModel, Collection<int, TreasuryEntryModel>> $found */
+        static $found = new WeakMap;
+
+        return $found;
     }
 
     /**
