@@ -846,6 +846,7 @@ return [
         'delete_description' => 'The entry will be deleted with its vouchers. The history will keep what it said, who deleted it and when.',
         'delete_shared_description' => 'The entry will be deleted with its vouchers and will no longer count in :grants. The history will keep what it said, who deleted it and when.',
         'delete_matched_description' => 'Its line of the statement will have to be dealt with again.',
+        'delete_settles_description' => 'What it settled will be pending again.',
         'delete_changed_meanwhile' => 'Somebody changed the entry while you had the dialog open, and it has not been deleted. Close it and open it again to see how it is.',
         'gone' => 'The entry is no longer there: somebody has deleted it.',
         'refusals' => [
@@ -1481,6 +1482,7 @@ return [
             'use_text' => 'Use in each the text the bank wrote',
             'use_text_help' => 'It may name people, and the concept is in the reports.',
             'in_doubt' => '{1} 1 of them may already be in the ledger and stays as it is. Look at it apart.|[2,*] :count of them may already be in the ledger and stay as they are. Look at them apart.',
+            'pendings' => 'Nothing pending is settled this way: if a line collects or pays something, enter it on its own.',
             'left' => '{1} 1 line is left to deal with: it may already be in the ledger. Look at it apart.|[2,*] :count lines are left to deal with: they may already be in the ledger. Look at them apart.',
             'done' => '{0} Nothing has been entered|{1} 1 entry added|[2,*] :count entries added',
         ],

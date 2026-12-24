@@ -846,6 +846,7 @@ return [
         'delete_description' => 'La entrada se borrará con sus justificantes. En el historial quedará qué decía, quién la borró y cuándo.',
         'delete_shared_description' => 'La entrada se borrará con sus justificantes y dejará de contar en :grants. En el historial quedará qué decía, quién la borró y cuándo.',
         'delete_matched_description' => 'Su línea del extracto volverá a quedar por resolver.',
+        'delete_settles_description' => 'Volverá a quedar pendiente lo que saldó.',
         'delete_changed_meanwhile' => 'Alguien ha cambiado la entrada mientras tenías el diálogo abierto y no se ha borrado. Ciérralo y vuelve a abrirlo para ver cómo está.',
         'gone' => 'La entrada ya no existe: alguien la ha borrado.',
         'refusals' => [
@@ -1481,6 +1482,7 @@ return [
             'use_text' => 'Usar en cada una el texto que escribió el banco',
             'use_text_help' => 'Puede tener nombres de personas, y el concepto sale en los informes.',
             'in_doubt' => '{1} 1 de ellas puede estar ya en el libro y se queda como está. Mírala aparte.|[2,*] :count de ellas pueden estar ya en el libro y se quedan como están. Míralas aparte.',
+            'pendings' => 'Así no se salda ningún pendiente: si alguna línea cobra o paga uno, apúntala aparte.',
             'left' => '{1} 1 línea se queda por resolver: puede estar ya en el libro. Mírala aparte.|[2,*] :count líneas se quedan por resolver: pueden estar ya en el libro. Míralas aparte.',
             'done' => '{0} No se ha apuntado nada|{1} 1 entrada apuntada|[2,*] :count entradas apuntadas',
         ],

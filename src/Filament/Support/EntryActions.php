@@ -184,6 +184,7 @@ final class EntryActions
                     ? self::text('delete_description')
                     : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]),
                 $record->statementMatches->isEmpty() ? null : self::text('delete_matched_description'),
+                $record->settles_pending_id === null ? null : self::text('delete_settles_description'),
             ])));
     }
 

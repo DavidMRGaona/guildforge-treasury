@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\StatementCandidateDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
@@ -45,7 +46,7 @@ use Modules\Treasury\Infrastructure\Statements\EntryCandidates;
 
 /**
  * What it takes is always taken in this order, so nobody waits for each other: the treasury, the
- * lines and then the entries, those of each by their id.
+ * lines and then the entries, those of each by their id. What an entry settles comes last.
  */
 final readonly class StatementMatchService implements StatementMatchServiceInterface
 {
@@ -161,6 +162,10 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
 
     public function enterMany(array $lineIds, StatementEntryDTO $data, ?string $actorId): int
     {
+        if ($data->settlesPendingId !== null) {
+            throw new InvalidArgumentException('Several lines at once settle nothing pending');
+        }
+
         $lineIds = array_values(array_unique($lineIds));
         $this->refuse(count($lineIds) > self::AT_ONCE ? StatementRefusal::TooMany : null);
 
@@ -331,6 +336,8 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             notes: $data->notes,
             activityId: $data->activityId,
             grants: $data->grants,
+            settlesPendingId: $data->settlesPendingId,
+            settlesWhole: $data->settlesWhole,
         ), new VoucherList, $actorId);
 
         // An expense of money that came in, or the other way round

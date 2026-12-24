@@ -36,7 +36,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 final class StatementEntryForm
 {
     /**
-     * @param  bool  $isOne  whether it is for one line, which may be shared among grants
+     * @param  bool  $isOne  whether it is for one line, which may be shared among grants and settle
+     *                       something pending
      */
     public static function fields(bool $isOne): Component
     {
@@ -45,6 +46,7 @@ final class StatementEntryForm
         return Group::make([
             // As the fields of the ledger look for them; the service takes the bank's
             Hidden::make('amount')->dehydrated(false),
+            Hidden::make('occurred_on')->dehydrated(false),
             Hidden::make('is_money_in')->dehydrated(false),
             Hidden::make('account_id')->dehydrated(false),
             Hidden::make('bank_text')->dehydrated(false),
@@ -58,6 +60,8 @@ final class StatementEntryForm
                     $set('category_id', null);
                     $set('movement', null);
                     $set('other_account_id', null);
+                    SettleFields::retract($get, $set);
+                    $set(SettleFields::PENDING, null);
                     GrantShareFields::keepFor($state, $get, $set);
                 })
                 ->required(),
@@ -117,7 +121,7 @@ final class StatementEntryForm
                 ->rows(2)
                 ->maxLength(Entry::NOTES_MAX_LENGTH),
 
-            ...($isOne ? [GrantShareFields::section(), GrantShareFields::dropped()] : []),
+            ...($isOne ? [SettleFields::section(), GrantShareFields::section(), GrantShareFields::dropped()] : []),
         ])
             // The fields of the ledger ask for the entry being edited, and there is none
             ->model(TreasuryEntryModel::class);
@@ -133,6 +137,7 @@ final class StatementEntryForm
 
         return [
             'amount' => $isOne ? MoneyInput::write(Money::fromCents(abs($line->amount_cents))) : null,
+            'occurred_on' => $line->occurred_on->format('Y-m-d'),
             'is_money_in' => $isMoneyIn,
             'account_id' => $line->account_id,
             'bank_text' => $isOne ? $line->text : null,
@@ -166,6 +171,8 @@ final class StatementEntryForm
             counterparty: $value('counterparty'),
             notes: $value('notes'),
             grants: GrantShareKind::of($kind) === [] ? new GrantShareList : GrantShareFields::read($data, $kind),
+            settlesPendingId: $kind->takesActivity() ? $value(SettleFields::PENDING) : null,
+            settlesWhole: ($data[SettleFields::WHOLE] ?? null) === true,
         );
     }
 

@@ -28,12 +28,14 @@ use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\StatementRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
@@ -155,6 +157,83 @@ final class StatementMatchServiceTest extends ModuleTestCase
 
         $this->matching()->enter($loan, new StatementEntryDTO(EntryKind::Equity, null, $this->anEquityCategory()->id, EquityMovement::LoanReceived), null);
         $this->assertSame([], $this->pendingLines());
+    }
+
+    /**
+     * 120 € were owed, the bank says 90 € and nothing else is due: the other 30 € count, and undoing the
+     * line owes them all again
+     */
+    public function test_a_line_settles_something_pending_and_undoing_it_leaves_it_pending(): void
+    {
+        $pending = $this->owed(12_000);
+        [$line] = $this->bankSays(['260305', -9_000, 'RECIBO LUZ']);
+
+        $entry = $this->matching()->enter($line, $this->settling($pending, isWhole: true), null);
+
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'effect_cents' => -9_000, 'settles_pending_id' => $pending, 'settled_cents' => -12_000]);
+        $this->assertSame([0, []], [$this->leftOf($pending), $this->pendingLines()]);
+
+        $this->undo($line);
+        $this->assertSame([12_000, [$line]], [$this->leftOf($pending), $this->pendingLines()]);
+        $this->assertDatabaseCount('treasury_entries', 0);
+
+        // Not whole this time: 30 € are still owed. Undoing the statement opens it again too
+        $this->matching()->enter($line, $this->settling($pending), null);
+        $this->assertSame(3_000, $this->leftOf($pending));
+        $this->undoTheImport();
+        $this->assertSame(12_000, $this->leftOf($pending));
+    }
+
+    public function test_what_a_line_cannot_settle_leaves_it_as_it_was(): void
+    {
+        $pending = $this->owed(12_000);
+        [$in, $one, $other] = $this->bankSays(['260304', 9_000, 'ABONO'], ['260305', -12_000, 'RECIBO'], ['260306', -500, 'OTRO']);
+        $refused = fn (EntryRefusal $reason, string $line, StatementEntryDTO $data) => $this->assertThrows(
+            fn () => $this->matching()->enter($line, $data, null),
+            static fn (Throwable $e): bool => $e instanceof EntryRefusedException && $e->reason === $reason,
+        );
+
+        // Money that came in pays nothing that was owed
+        $refused(EntryRefusal::PendingUnavailable, $in, new StatementEntryDTO(EntryKind::Income, 'Abono', $this->usual('Donaciones'), settlesPendingId: $pending));
+        $this->matching()->enter($one, $this->settling($pending), null);
+        $refused(EntryRefusal::PendingSettled, $other, $this->settling($pending));
+
+        $this->assertSame([$in, $other], $this->pendingLines());
+        $this->assertDatabaseCount('treasury_entries', 1);
+    }
+
+    public function test_several_lines_at_once_settle_nothing(): void
+    {
+        $pending = $this->owed(12_000);
+        $lines = $this->bankSays(['260304', -1_000, 'UNO'], ['260305', -2_000, 'DOS']);
+
+        $this->assertThrows(fn () => $this->matching()->enterMany($lines, $this->settling($pending), null), InvalidArgumentException::class);
+
+        $this->assertSame([12_000, $lines], [$this->leftOf($pending), $this->pendingLines()]);
+    }
+
+    public function test_what_was_settled_the_last_time_is_not_proposed_again(): void
+    {
+        $pending = $this->owed(12_000);
+        [$march, $april] = $this->bankSays(['260304', -1_000, 'LUZ'], ['260404', -1_000, 'LUZ']);
+        $this->matching()->enter($march, $this->settling($pending), null);
+
+        $this->assertNull($this->matching()->lastTime($april)?->settlesPendingId);
+    }
+
+    /**
+     * What the first year opened owing
+     */
+    private function owed(int $cents): string
+    {
+        $this->correct($this->opening([...array_fill_keys($this->accounts, 0), $this->bank => 10_000], [], [$this->pending(PendingDirection::Payable, 'Luz de diciembre', $cents)]));
+
+        return TreasuryPendingModel::query()->sole()->id;
+    }
+
+    private function settling(string $pendingId, bool $isWhole = false): StatementEntryDTO
+    {
+        return new StatementEntryDTO(EntryKind::Expense, 'Luz de diciembre', $this->usual('Suministros'), settlesPendingId: $pendingId, settlesWhole: $isWhole);
     }
 
     public function test_what_goes_the_other_way_is_not_written(): void

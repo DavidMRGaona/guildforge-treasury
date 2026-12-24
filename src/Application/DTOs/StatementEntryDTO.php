@@ -17,6 +17,8 @@ final readonly class StatementEntryDTO
     /**
      * @param  string|null  $concept  null for the text of the bank
      * @param  string|null  $otherAccountId  the other one of a transfer, whichever way it goes
+     * @param  string|null  $settlesPendingId  what it settles; only of one line, never of several at once
+     * @param  bool  $settlesWhole  nothing is left of it, though the bank says less
      */
     public function __construct(
         public EntryKind $kind,
@@ -28,5 +30,7 @@ final readonly class StatementEntryDTO
         public ?string $counterparty = null,
         public ?string $notes = null,
         public GrantShareList $grants = new GrantShareList,
+        public ?string $settlesPendingId = null,
+        public bool $settlesWhole = false,
     ) {}
 }
