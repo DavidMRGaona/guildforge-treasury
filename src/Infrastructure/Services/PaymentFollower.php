@@ -144,10 +144,11 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         // Each entry first and then its vouchers, as whoever writes them does
         foreach ($this->entries->lockAutomaticIn($fiscalYearId) as $entry) {
             $payment = $this->payments->find((string) $entry->paymentId);
+            $terms = $payment?->terms;
 
-            if ($payment?->terms instanceof PaymentTerms) {
+            if ($payment instanceof SourcePayment && $terms instanceof PaymentTerms) {
                 $this->takeOut($payment, $entry, ChangeAction::TakenOut, $actorId);
-                $payment->waitWith($payment->terms, WaitReason::FiscalYear);
+                $payment->waitWith($terms, WaitReason::FiscalYear);
                 $this->payments->save($payment);
             }
         }

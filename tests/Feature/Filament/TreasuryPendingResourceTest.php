@@ -204,7 +204,7 @@ final class TreasuryPendingResourceTest extends ModuleTestCase
             ->assertSet('data.category_id', $this->usual('Publicidad e imprenta'))
             ->assertSet('data.activity_id', null)
             ->assertCount('data.grants', 0);
-        $page->set('data.settles_pending_id', null)->assertSet('data.amount', null)->assertSet('data.category_id', null);
+        $page->set('data.settles_pending_id')->assertSet('data.amount', null)->assertSet('data.category_id', null);
     }
 
     public function test_only_what_an_earlier_year_left_is_offered(): void
