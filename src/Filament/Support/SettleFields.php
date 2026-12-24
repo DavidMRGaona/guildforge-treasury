@@ -16,6 +16,7 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
@@ -84,7 +85,7 @@ final class SettleFields
      */
     private static function propose(Get $get, Set $set, mixed $state, ?TreasuryEntryModel $record): void
     {
-        $pending = is_string($state) && $state !== '' ? TreasuryPendingModel::query()->with(['category', 'activity'])->find($state) : null;
+        $pending = is_string($state) && $state !== '' ? TreasuryPendingModel::query()->with(['category', 'activity', 'grant'])->find($state) : null;
 
         // What follows its source says all but where it is filed
         if (! $pending instanceof TreasuryPendingModel || $record?->payment_id !== null) {
@@ -102,6 +103,10 @@ final class SettleFields
             if ($value !== null && blank($get($field))) {
                 $set($field, $value);
             }
+        }
+
+        if ($pending->grant instanceof TreasuryGrantModel) {
+            GrantShareFields::proposeSpent($pending->grant, $pending->left(), $get, $set);
         }
     }
 

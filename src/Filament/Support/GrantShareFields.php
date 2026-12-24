@@ -11,6 +11,7 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\ReversalOptionsDTO;
 use Modules\Treasury\Domain\Entities\Entry;
@@ -119,6 +120,25 @@ final class GrantShareFields
                 $set(self::NAME.'.'.$key.'.kind', $kind->value);
             }
         }
+    }
+
+    /**
+     * What was pending and is of a grant is spent on it when it is paid, unless the entry says of which
+     * it is already
+     */
+    public static function proposeSpent(TreasuryGrantModel $grant, Money $left, Get $get, Set $set): void
+    {
+        if (self::rows($get(self::NAME)) !== [] || ! GrantStatus::from($grant->status)->takes(GrantShareKind::Spent)) {
+            return;
+        }
+
+        $amount = Money::fromCents(min($left->cents, MoneyInput::read($get('amount'))->cents ?? $left->cents));
+        $set(self::NAME, [Str::uuid()->toString() => [
+            'grant_id' => $grant->id,
+            'kind' => GrantShareKind::Spent->value,
+            'name' => $grant->label(),
+            'amount' => MoneyInput::write($amount),
+        ]]);
     }
 
     private static function kindFor(TreasuryGrantModel $grant, mixed $categoryId): GrantShareKind

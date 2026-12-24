@@ -95,6 +95,19 @@ final class TreasuryPendingResourceTest extends ModuleTestCase
         Livewire::test(EditTreasuryPending::class, ['record' => $pending->id])->assertForbidden();
     }
 
+    public function test_paying_what_is_of_a_grant_proposes_to_share_it_to_that_grant(): void
+    {
+        $grant = $this->aGrant();
+        $pending = $this->aPending($this->before, cents: 9_000, activityId: $grant->activityId, grantId: $grant->id);
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->set('data.settles_pending_id', $pending->id)
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('treasury_grant_shares', ['grant_id' => $grant->id, 'kind' => 'spent', 'amount_cents' => 9_000]);
+    }
+
     public function test_paying_it_in_the_form_of_an_entry_proposes_what_it_was_and_tells_the_difference(): void
     {
         $activity = $this->anActivity();
