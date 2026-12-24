@@ -284,6 +284,12 @@ return [
                 'text' => 'No se han comprobado ese día, o no coinciden con el libro: :names.',
                 'link' => 'Ir a las cuentas de tesorería',
             ],
+            'bank_lines' => [
+                'title' => '{1} Una línea del banco sin resolver|[2,*] :count líneas del banco sin resolver',
+                'account' => ':name (:count)',
+                'text' => 'Hasta el :day: :names. Emparéjalas, apúntalas o descártalas antes de cerrar. Si alguna falta en el libro, las cuentas tampoco la tienen.',
+                'link' => 'Ver las líneas',
+            ],
             'shortfalls' => [
                 'title' => 'Hay algo por debajo de cero',
                 'text' => ':shortfalls',

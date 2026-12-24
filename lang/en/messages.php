@@ -284,6 +284,12 @@ return [
                 'text' => 'Not checked that day, or different from the ledger: :names.',
                 'link' => 'Go to the treasury accounts',
             ],
+            'bank_lines' => [
+                'title' => '{1} A line of the bank nobody has dealt with|[2,*] :count lines of the bank nobody has dealt with',
+                'account' => ':name (:count)',
+                'text' => 'Until :day: :names. Match them, enter them or discard them before closing. If one is missing in the ledger, the accounts do not have it either.',
+                'link' => 'See the lines',
+            ],
             'shortfalls' => [
                 'title' => 'Something is below zero',
                 'text' => ':shortfalls',
