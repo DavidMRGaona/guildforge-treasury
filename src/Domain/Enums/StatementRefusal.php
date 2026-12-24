@@ -31,6 +31,9 @@ enum StatementRefusal: string
     /** Every movement was imported already, or is of a year that takes none */
     case NothingNew = 'nothing_new';
 
+    /** Some of its lines are of a fiscal year already approved, where they are only discarded */
+    case ApprovedYear = 'approved_year';
+
     /** Somebody changed it since it was read */
     case ChangedMeanwhile = 'changed_meanwhile';
 

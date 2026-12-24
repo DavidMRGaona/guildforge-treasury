@@ -17,7 +17,7 @@ final readonly class Statement
      * @param  Money|null  $opening  at the end of the day before; null when it does not say it
      * @param  Money|null  $closing  after its last movement; null when it does not say it, or it does not follow
      * @param  list<StatementNotice>  $notices
-     * @param  int  $passedOver  rows below the table that are no movement
+     * @param  list<int>  $passedOver  the rows below the last movement that is read, which are not
      */
     public function __construct(
         public DateTimeImmutable $from,
@@ -26,6 +26,6 @@ final readonly class Statement
         public ?Money $opening = null,
         public ?Money $closing = null,
         public array $notices = [],
-        public int $passedOver = 0,
+        public array $passedOver = [],
     ) {}
 }

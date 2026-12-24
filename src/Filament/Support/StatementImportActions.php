@@ -51,6 +51,7 @@ final class StatementImportActions
         return implode(' ', array_filter([
             StatementTexts::choice('undo.lines', $undoing->lines),
             $undoing->discarded === 0 ? null : StatementTexts::choice('undo.discarded', $undoing->discarded),
+            $undoing->back === 0 ? null : StatementTexts::choice('undo.back', $undoing->back),
             StatementTexts::text('undo.later'),
         ]));
     }

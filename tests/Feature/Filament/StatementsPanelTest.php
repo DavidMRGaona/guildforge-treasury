@@ -324,6 +324,52 @@ final class StatementsPanelTest extends ModuleTestCase
         Livewire::test(ListStatementLines::class)->assertSee('Su ejercicio está cerrado');
     }
 
+    public function test_a_line_without_text_says_the_same_of_itself(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000, 'CUOTA']])));
+        $this->importFile($this->bank->id, $this->csv([['02/03/2026', '', '30,00', '130,00']]), $this->columns());
+        $line = TreasuryStatementLineModel::query()->whereNull('text')->sole();
+
+        Livewire::test(ListStatementLines::class)
+            ->filterTable('notice', 'doubtful')
+            ->assertCanSeeTableRecords([$line])
+            ->assertCountTableRecords(1)
+            ->assertSee('Sin texto')
+            ->assertSeeHtml('<span class="sm:hidden">02/03/2026</span>')
+            ->assertSee('Puede estar repetida');
+    }
+
+    public function test_a_sheet_of_an_unknown_account_asks_the_same(): void
+    {
+        $page = $this->wizard($this->csv([['02/03/2026', 'Cuota', '30,00', '130,00']], above: 'Cuenta;'.self::OTHER_IBAN), 'extracto.csv')
+            ->tap($this->next(0))
+            ->assertMountedActionModalSee(['Acabada en 6789', 'He comprobado que el fichero es de esta cuenta'])
+            ->tap($this->next(1))
+            ->assertHasFormErrors(['is_this_account']);
+
+        $page->fillForm(['is_this_account' => true])->tap($this->next(1))->callMountedAction()->assertHasNoFormErrors();
+        $this->assertSame(['2026-03-02 3000 Cuota'], $this->linesOf($this->bank->id));
+    }
+
+    public function test_the_rows_not_read_are_told_with_their_numbers(): void
+    {
+        $this->wizard($this->csv([['02/03/2026', 'Cuota', '30,00', '130,00'], ['', 'Total', '30,00', ''], ['', 'Fin', '', '']]), 'extracto.csv')
+            ->tap($this->next(0))->tap($this->next(1))
+            ->assertMountedActionModalSee('No se han leído 2 filas de debajo de la tabla (de la 4 a la 5).');
+    }
+
+    public function test_undoing_says_which_ones_wait_again(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000, 'CUOTA']])));
+        $import = TreasuryStatementImportModel::query()->sole();
+        $this->importFile($this->bank->id, $this->csv([['02/03/2026', 'Cuota nueva', '30,00', '130,00']]), $this->columns());
+        app(StatementLineServiceInterface::class)->discard([TreasuryStatementLineModel::query()->whereNotNull('repeats_line_id')->sole()->id], DiscardReason::Repeated, null, null);
+
+        Livewire::test(ManageStatementImports::class)
+            ->mountAction($this->on('delete', $import))
+            ->assertMountedActionModalSee('1 línea de otro extracto, descartada por estar repetida en este, volverá a quedar por resolver.');
+    }
+
     public function test_an_import_is_undone_whole_after_reading_what_goes(): void
     {
         $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000], ['260303', 1]])));

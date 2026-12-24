@@ -26,6 +26,15 @@ final class StatementTextTest extends TestCase
         yield 'stuck to other words' => ['IBANES9121000418450200051332CUOTA', 'IBANES•• •••• 1332CUOTA'];
         yield 'after letters with accents' => ['ÑÁ ES9121000418450200051332 Ñ', 'ÑÁ ES•• •••• 1332 Ñ'];
         yield 'an account without the letters' => ['CTA 2100-0418-45-0200051332 X 21000418450200051332', 'CTA •••• 1332 X •••• 1332'];
+        yield 'an IBAN with hyphens' => ['A ES91-2100-0418-4502-0005-1332 CUOTA', 'A ES•• •••• 1332 CUOTA'];
+        yield 'an IBAN with points' => ['A ES91.2100.0418.45.0200051332', 'A ES•• •••• 1332'];
+        yield 'a foreign one with hyphens' => ['DE89-3704-0044-0532-0130-00', 'DE•• •••• 3000'];
+        yield 'an IBAN with other control digits' => ['A ES12 2100 0418 4502 0005 1332 CUOTA', 'A •••• 1332 CUOTA'];
+        yield 'one with other control digits stuck to a word' => ['RECIBOES1221000418450200051332', 'RECIBO•••• 1332'];
+        yield 'an account in groups of four' => ['CTA 2100 0418 4502 0005 1332 X', 'CTA •••• 1332 X'];
+        yield 'an account with points' => ['CTA 2100.0418.45.0200051332', 'CTA •••• 1332'];
+        yield 'an account after another number' => ['REC 12 2100 0418 45 0200051332', 'REC 12 •••• 1332'];
+        yield 'a card with points' => ['4111.1111.1111.1111', '•••• 1111'];
         yield 'a card' => ['COMPRA TARJ. 4111 1111 1111 1111 SUPER', 'COMPRA TARJ. •••• 1111 SUPER'];
         yield 'numbers that are neither' => ['FACTURA 2026000123456789 ES12ABC', 'FACTURA 2026000123456789 ES12ABC'];
         yield 'control and direction characters' => ["A\u{202E}B\x07C", 'ABC'];

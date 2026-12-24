@@ -53,14 +53,10 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
     {
         return DB::transaction(function () use ($ids, $change): int {
             $this->lock->share();
-            // Always in the same order, so two people with the same ones never wait for each other
-            sort($ids);
             $changed = 0;
 
-            foreach ($ids as $id) {
-                $line = $this->statements->lockLine($id);
-
-                if ($line instanceof StatementLine && $change($line)) {
+            foreach ($this->statements->lockLines($ids) as $line) {
+                if ($change($line)) {
                     $this->statements->saveLine($line);
                     $changed++;
                 }

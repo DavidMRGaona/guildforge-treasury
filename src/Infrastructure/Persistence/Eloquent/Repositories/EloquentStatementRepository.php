@@ -6,6 +6,7 @@ namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\StatementImport;
@@ -19,6 +20,7 @@ use Modules\Treasury\Domain\ValueObjects\StatementColumns;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLayoutModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
+use RuntimeException;
 
 final readonly class EloquentStatementRepository implements StatementRepositoryInterface
 {
@@ -77,7 +79,12 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
         }
 
         foreach (array_chunk($rows, self::CHUNK) as $chunk) {
-            TreasuryStatementLineModel::query()->insert($chunk);
+            try {
+                TreasuryStatementLineModel::query()->insert($chunk);
+            } catch (QueryException $fault) {
+                // Its message holds every value, what the bank wrote included, and goes to the log
+                throw new RuntimeException('The lines of a bank statement cannot be stored: SQLSTATE '.$fault->getCode(), $fault->getCode(), $fault);
+            }
         }
     }
 
@@ -89,6 +96,48 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
     public function findImport(string $id): ?StatementImport
     {
         return $this->toImport(TreasuryStatementImportModel::query()->find($id));
+    }
+
+    public function anyAcross(string $accountId, DateTimeImmutable $day): bool
+    {
+        return TreasuryStatementImportModel::query()
+            ->where('account_id', $accountId)
+            ->whereDate('from_on', '<', $day->format('Y-m-d'))
+            ->whereDate('to_on', '>=', $day->format('Y-m-d'))
+            ->exists();
+    }
+
+    public function daysOf(string $importId): array
+    {
+        return array_values(TreasuryStatementLineModel::query()
+            ->where('import_id', $importId)
+            ->distinct()
+            ->orderBy('occurred_on')
+            ->get(['occurred_on'])
+            ->map(static fn (TreasuryStatementLineModel $line): DateTimeImmutable => new DateTimeImmutable($line->occurred_on->format('Y-m-d')))
+            ->all());
+    }
+
+    public function stateOf(string $importId): string
+    {
+        return hash('sha256', serialize(TreasuryStatementLineModel::query()
+            ->where('import_id', $importId)
+            ->orderBy('id')
+            ->toBase()
+            ->get(['id', 'discard_reason', 'discard_note'])
+            ->map(static fn (object $line): array => [$line->id, $line->discard_reason, $line->discard_note])
+            ->all()));
+    }
+
+    public function repeatedIn(string $importId): array
+    {
+        return array_values(TreasuryStatementLineModel::query()
+            ->where('import_id', '!=', $importId)
+            ->where('discard_reason', DiscardReason::Repeated->value)
+            ->whereIn('repeats_line_id', TreasuryStatementLineModel::query()->select('id')->where('import_id', $importId))
+            ->orderBy('id')
+            ->pluck('id')
+            ->all());
     }
 
     public function lastEndingBefore(string $accountId, DateTimeImmutable $day): ?StatementImport
@@ -115,11 +164,14 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
         TreasuryStatementImportModel::query()->whereKey($id)->delete();
     }
 
-    public function lockLine(string $id): ?StatementLine
+    public function lockLines(array $ids): array
     {
-        $line = TreasuryStatementLineModel::query()->lockForUpdate()->find($id);
+        return array_values(TreasuryStatementLineModel::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->map($this->toLine(...))->all());
+    }
 
-        return $line instanceof TreasuryStatementLineModel ? new StatementLine(
+    private function toLine(TreasuryStatementLineModel $line): StatementLine
+    {
+        return new StatementLine(
             id: $line->id,
             importId: $line->import_id,
             accountId: $line->account_id,
@@ -130,17 +182,20 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             discardNote: $line->discard_note,
             discardedBy: $line->discarded_by,
             discardedAt: $line->discarded_at === null ? null : DateTimeImmutable::createFromInterface($line->discarded_at)->setTimezone(new DateTimeZone('UTC')),
-        ) : null;
+        );
     }
 
     public function saveLine(StatementLine $line): void
     {
-        TreasuryStatementLineModel::query()->findOrFail($line->id)->fill([
+        // Cast as the model stores them, without reading it again
+        $changed = (new TreasuryStatementLineModel)->fill([
             'discard_reason' => $line->discardReason?->value,
             'discard_note' => $line->discardNote,
             'discarded_by' => $line->discardedBy,
             'discarded_at' => $line->discardedAt,
-        ])->save();
+        ])->getAttributes();
+
+        TreasuryStatementLineModel::query()->whereKey($line->id)->update($changed);
     }
 
     public function anyOfAccount(string $accountId): bool

@@ -102,6 +102,40 @@ final class Norma43FileTest extends TestCase
         $this->assertCount(1, Norma43File::read($contents)->accounts[0]->statement()->moves);
     }
 
+    public function test_a_charge_of_nothing_is_counted_as_the_bank_does(): void
+    {
+        $account = $this->norma43Account([['260302', 3_000]], but: ['debits' => 1]);
+        // Key 1, a debit, of zero euros
+        $nothing = $this->record('22'.'    '.'0418'.'260302'.'260302'.'04'.'000'.'1'.str_repeat('0', 14).str_repeat('0', 22));
+        $file = str_replace($this->record('2301MOVIMIENTO'), $this->record('2301MOVIMIENTO').$nothing, $account);
+
+        $this->assertCount(2, Norma43File::read($this->norma43($file))->accounts[0]->statement()->moves);
+    }
+
+    public function test_records_with_no_breaks_may_end_with_one(): void
+    {
+        $contents = str_replace("\r\n", '', $this->norma43($this->norma43Account([['260302', 3_000]])));
+
+        foreach (['', "\r\n", "\n\n", "\r\n\x1A"] as $end) {
+            $this->assertCount(1, Norma43File::read($contents.$end)->accounts[0]->statement()->moves);
+        }
+    }
+
+    public function test_a_value_day_of_zeros_is_none(): void
+    {
+        $contents = str_replace('0418'.'260302'.'260302', '0418'.'260302'.'000000', $this->norma43($this->norma43Account([['260302', 3_000]])));
+
+        $this->assertNotInstanceOf(\DateTimeImmutable::class, Norma43File::read($contents)->accounts[0]->statement()->moves[0]->valueOn);
+    }
+
+    public function test_the_letter_two_encodings_share_is_told_by_those_beside_it(): void
+    {
+        foreach (["Caf\xE9 del local" => 'Café del local', "MEN\xE9 DEL LOCAL" => 'MENÚ DEL LOCAL'] as $written => $read) {
+            $contents = str_replace('TEXTO DE PRUEBA', $written, $this->norma43($this->norma43Account([['260302', 3_000, 'TEXTO DE PRUEBA']])));
+            $this->assertSame($read, Norma43File::read($contents)->accounts[0]->statement()->moves[0]->text);
+        }
+    }
+
     public function test_the_same_account_in_several_blocks_is_one(): void
     {
         $file = Norma43File::read($this->norma43(

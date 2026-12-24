@@ -16,7 +16,6 @@ use Modules\Treasury\Application\DTOs\StatementUndoDTO;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
-use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\StatementImport;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\ChangeAction;
@@ -40,6 +39,7 @@ use Modules\Treasury\Domain\ValueObjects\Statement;
 use Modules\Treasury\Domain\ValueObjects\StatementColumns;
 use Modules\Treasury\Domain\ValueObjects\StatementComparison;
 use Modules\Treasury\Domain\ValueObjects\StatementMove;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Infrastructure\Statements\Norma43Account;
 use Modules\Treasury\Infrastructure\Statements\Norma43File;
@@ -95,7 +95,7 @@ final readonly class StatementImportService implements StatementImportServiceInt
             $headers[$row] = $sheet->headersIn($row);
         }
 
-        return new StatementOutlineDTO($opened->format, $columns, $areRemembered, $headers, $columns instanceof StatementColumns ? $sheet->headerRowOf($columns) : null);
+        return new StatementOutlineDTO($opened->format, $columns, $areRemembered, $headers, $columns instanceof StatementColumns ? $sheet->headerRowOf($columns) : null, $this->unknownIn($account, $sheet));
     }
 
     public function proposal(StatementFileDTO $file, int $headerRow): ?StatementColumns
@@ -140,8 +140,9 @@ final readonly class StatementImportService implements StatementImportServiceInt
     {
         $this->statements->findImport($importId) ?? throw StatementNotFoundException::withId($importId);
         $counts = $this->statements->countsOf($importId);
+        $back = $this->statements->repeatedIn($importId);
 
-        return new StatementUndoDTO($counts['lines'], $counts['discarded'], hash('sha256', serialize($counts)));
+        return new StatementUndoDTO($counts['lines'], $counts['discarded'], count($back), hash('sha256', serialize([$this->statements->stateOf($importId), $back])));
     }
 
     public function undo(string $importId, string $read, ?string $actorId): void
@@ -151,6 +152,16 @@ final readonly class StatementImportService implements StatementImportServiceInt
             $import = $this->statements->lockImport($importId) ?? throw StatementNotFoundException::withId($importId);
             $undoing = $this->undoing($importId);
             $this->refuse(hash_equals($undoing->fingerprint, $read) ? null : StatementRefusal::ChangedMeanwhile);
+            // It could never be imported again
+            $isApproved = fn (DateTimeImmutable $day): bool => $this->years->containing($day)?->status === FiscalYearStatus::Approved;
+            $this->refuse(array_any($this->statements->daysOf($importId), $isApproved) ? StatementRefusal::ApprovedYear : null);
+
+            // The only one left of each is no repetition any more
+            foreach ($this->statements->lockLines($this->statements->repeatedIn($importId)) as $line) {
+                $line->recover();
+                $this->statements->saveLine($line);
+            }
+
             $this->statements->deleteImport($importId);
             $this->changes->add(ChangeSubject::Statement, $import->accountId, ChangeAction::Deleted, $import->changes($this->account($import->accountId)->name->value, $undoing->lines, isUndone: true), $actorId);
         });
@@ -165,7 +176,7 @@ final readonly class StatementImportService implements StatementImportServiceInt
         $opened = OpenedStatement::at($file->path, $this->sheets);
         $statement = $opened->norma43 instanceof Norma43File
             ? $this->accountOf($account, $opened->norma43, $file->fileAccount)->statement()
-            : $this->readSheet($account, $opened, $file->columns);
+            : $this->readSheet($account, $opened, $file);
 
         if (count($statement->moves) > self::MAX_LINES) {
             throw StatementUnreadableException::because(StatementProblem::TooMany);
@@ -174,9 +185,13 @@ final readonly class StatementImportService implements StatementImportServiceInt
         return [$opened, $statement];
     }
 
-    private function readSheet(Account $account, OpenedStatement $opened, ?StatementColumns $chosen): Statement
+    private function readSheet(Account $account, OpenedStatement $opened, StatementFileDTO $file): Statement
     {
         $sheet = $this->sheetOf($account, $opened);
+        $unknown = $this->unknownIn($account, $sheet);
+        // Of an account that is not known: somebody has to say it is this one
+        $this->refuse($unknown === [] || isset($unknown[$file->fileAccount ?? -1]) ? null : StatementRefusal::UnknownAccount);
+        $chosen = $file->columns;
         $columns = $chosen ?? $this->statements->columnsOf($account->id);
 
         // The bank changed them, or nobody has chosen them yet: never guessed
@@ -202,6 +217,20 @@ final readonly class StatementImportService implements StatementImportServiceInt
         }
 
         return $sheet;
+    }
+
+    /**
+     * The accounts a sheet says it is of when none is this one
+     *
+     * @return list<string> their last digits
+     */
+    private function unknownIn(Account $account, SheetStatement $sheet): array
+    {
+        $written = array_map(static fn (Iban $iban): string => $iban->value, $sheet->ibans());
+
+        return in_array($account->iban?->value, $written, true)
+            ? []
+            : array_values(array_map(static fn (string $iban): string => substr($iban, -4), array_unique($written)));
     }
 
     /**
@@ -249,9 +278,10 @@ final readonly class StatementImportService implements StatementImportServiceInt
         $places = [];
         $blocked = [];
         $moves = [];
+        $years = array_values(TreasuryFiscalYearModel::query()->orderBy('position')->get()->all());
 
         foreach ($statement->moves as $move) {
-            $place = $places[$move->on->format('Y-m-d')] ??= $this->placeOf($move->on);
+            $place = $places[$move->on->format('Y-m-d')] ??= $this->placeOf($move->on, $years);
 
             if (isset($left[$place])) {
                 $left[$place]++;
@@ -261,10 +291,12 @@ final readonly class StatementImportService implements StatementImportServiceInt
             }
         }
 
+        // By the days of the movements, which may be out of those the header says
+        $days = array_map(static fn (StatementMove $move): DateTimeImmutable => $move->on, $moves);
         $keys = array_map(static fn (StatementMove $move): string => StatementTextKey::of($move->text), $moves);
         $compared = StatementComparison::of(
             array_map(static fn (StatementMove $move, string $key): KnownStatementLine => new KnownStatementLine('', $move->on->format('Y-m-d'), $move->amount->cents, $key, $move->balance?->cents), $moves, $keys),
-            $this->statements->knownBetween($file->accountId, $statement->from, $statement->to),
+            $days === [] ? [] : $this->statements->knownBetween($file->accountId, min($days), max($days)),
         );
         [$lines, $doubtful, $unsure, $known] = [[], [], [], 0];
         // Where a file made up of the last movements may cut a day in two
@@ -314,13 +346,14 @@ final readonly class StatementImportService implements StatementImportServiceInt
 
     /**
      * Whether the year of a day takes entries now, may take them again or never will
+     *
+     * @param  list<TreasuryFiscalYearModel>  $years  in their order
      */
-    private function placeOf(DateTimeImmutable $day): string
+    private function placeOf(DateTimeImmutable $day, array $years): string
     {
-        $first = $this->years->first();
         $written = $day->format('Y-m-d');
 
-        if (! $first instanceof FiscalYear || $written < $first->startsOn->format('Y-m-d')) {
+        if ($years === [] || $written < $years[0]->starts_on->format('Y-m-d')) {
             return 'before';
         }
 
@@ -329,9 +362,11 @@ final readonly class StatementImportService implements StatementImportServiceInt
             return 'later';
         }
 
-        return match ($this->years->containing($day)?->status) {
-            FiscalYearStatus::Approved => 'approved',
-            FiscalYearStatus::Closed => 'closed',
+        $year = array_find($years, static fn (TreasuryFiscalYearModel $year): bool => $year->starts_on->format('Y-m-d') <= $written && $written <= $year->ends_on->format('Y-m-d'));
+
+        return match ($year?->status) {
+            FiscalYearStatus::Approved->value => 'approved',
+            FiscalYearStatus::Closed->value => 'closed',
             default => 'open',
         };
     }
@@ -342,7 +377,8 @@ final readonly class StatementImportService implements StatementImportServiceInt
      */
     private function gapBefore(string $accountId, Statement $statement): ?Money
     {
-        if (! $statement->opening instanceof Money) {
+        // Between one that goes on past that day and this one there is nothing to miss
+        if (! $statement->opening instanceof Money || $this->statements->anyAcross($accountId, $statement->from)) {
             return null;
         }
 

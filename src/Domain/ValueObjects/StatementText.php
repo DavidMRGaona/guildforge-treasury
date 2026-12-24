@@ -15,13 +15,17 @@ final class StatementText
     public const int MAX_LENGTH = 500;
 
     /** Wherever an IBAN may begin, even inside another word, with as much after it as the longest one takes */
-    private const string IBAN_PATTERN = '/(?=([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}))/i';
+    private const string IBAN_PATTERN = '/(?=([A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,30}))/i';
 
     private const int IBAN_MIN_LENGTH = 15;
 
-    private const string ACCOUNT_PATTERN = '/(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{2}[ -]?\d{6}(\d{4})(?!\d)/';
+    /**
+     * The twenty digits of a Spanish account however they are written, after ES and two more or not.
+     * Not checked: one with a digit wrong is still somebody's.
+     */
+    private const string ACCOUNT_PATTERN = '/(?:ES[ .-]?\d[ .-]?\d[ .-]?|(?<!\d))(?:\d[ .-]?){16}((?:\d[ .-]?){3}\d)(?!\d)/i';
 
-    private const string CARD_PATTERN = '/(?<!\d)\d{4}([ -]?)\d{4}\1\d{4}\1(\d{4})(?!\d)/';
+    private const string CARD_PATTERN = '/(?<!\d)\d{4}([ .-]?)\d{4}\1\d{4}\1(\d{4})(?!\d)/';
 
     public static function clean(#[\SensitiveParameter] string $written): string
     {
@@ -59,7 +63,7 @@ final class StatementText
             $text = substr_replace($text, $found['iban']->masked(), $found['at'], $found['length']);
         }
 
-        $text = (string) preg_replace(self::ACCOUNT_PATTERN, '•••• $1', $text);
+        $text = (string) preg_replace_callback(self::ACCOUNT_PATTERN, static fn (array $match): string => '•••• '.preg_replace('/\D/', '', $match[1]), $text);
 
         return (string) preg_replace_callback(
             self::CARD_PATTERN,
@@ -84,7 +88,7 @@ final class StatementText
             $length = $at < $next ? null : self::ibanLength($candidate);
 
             if ($length !== null) {
-                $found[] = ['iban' => Iban::fromString(substr($candidate, 0, $length)), 'at' => $at, 'length' => $length];
+                $found[] = ['iban' => Iban::fromString(self::together(substr($candidate, 0, $length))), 'at' => $at, 'length' => $length];
                 $next = $at + $length;
             }
         }
@@ -103,12 +107,17 @@ final class StatementText
             $candidate = substr($text, 0, $length);
             $isWhole = stripos($text, 'ES') === 0 || ! ctype_alnum($text[$length] ?? ' ');
 
-            if ($isWhole && ! str_ends_with($candidate, ' ') && Iban::isValid($candidate)) {
+            if ($isWhole && ctype_alnum(substr($candidate, -1)) && Iban::isValid(self::together($candidate))) {
                 return $length;
             }
         }
 
         return null;
+    }
+
+    private static function together(#[\SensitiveParameter] string $grouped): string
+    {
+        return str_replace([' ', '.', '-'], '', $grouped);
     }
 
     /**

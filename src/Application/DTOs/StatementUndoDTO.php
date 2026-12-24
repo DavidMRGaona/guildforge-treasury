@@ -10,11 +10,13 @@ namespace Modules\Treasury\Application\DTOs;
 final readonly class StatementUndoDTO
 {
     /**
+     * @param  int  $back  lines of other imports, discarded for being repeated in this one, that wait again
      * @param  string  $fingerprint  what tells whether something of it has changed since
      */
     public function __construct(
         public int $lines,
         public int $discarded,
+        public int $back,
         public string $fingerprint,
     ) {}
 }

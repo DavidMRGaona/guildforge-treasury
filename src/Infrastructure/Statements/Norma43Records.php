@@ -57,7 +57,7 @@ final class Norma43Records
 
     private readonly Money $opening;
 
-    /** @var list<array{row: int, on: DateTimeImmutable, valueOn: DateTimeImmutable, amount: Money, concept: string, texts: list<string>, reference: string}> */
+    /** @var list<array{row: int, on: DateTimeImmutable, valueOn: DateTimeImmutable|null, isDebit: bool, amount: Money, concept: string, texts: list<string>, reference: string}> */
     private array $moves = [];
 
     public function __construct(#[\SensitiveParameter] string $header, int $row)
@@ -79,7 +79,9 @@ final class Norma43Records
         $this->moves[] = [
             'row' => $row,
             'on' => $this->day($record, 11, $row),
-            'valueOn' => $this->day($record, 17, $row),
+            // Some banks leave it in zeros
+            'valueOn' => self::field($record, 17, 6) === '000000' ? null : $this->day($record, 17, $row),
+            'isDebit' => self::field($record, 28, 1) === self::DEBIT,
             'amount' => $this->signed($record, 28, 29, $row),
             'concept' => self::field($record, 23, 2),
             'texts' => [],
@@ -108,7 +110,7 @@ final class Norma43Records
         $moves = [];
 
         foreach ($this->moves as $move) {
-            $move['amount']->isNegative() ? $debits[] = $move['amount'] : $credits[] = $move['amount'];
+            $move['isDebit'] ? $debits[] = $move['amount'] : $credits[] = $move['amount'];
             $balance = $balance->plus($move['amount']);
             $moves[] = new StatementMove($move['row'], $move['on'], $move['valueOn'], $move['amount'], $this->textOf($move['texts'], $move['reference'], $move['concept']), $balance);
         }
