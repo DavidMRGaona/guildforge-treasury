@@ -39,6 +39,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ImportsStatements;
+use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
 use Throwable;
 
@@ -411,6 +412,8 @@ final class StatementImportServiceTest extends ModuleTestCase
         try {
             app(StatementRepositoryInterface::class)->add($import, [$line]);
         } catch (Throwable $fault) {
+            $this->assertSame(RuntimeException::class, $fault::class);
+            $this->assertStringStartsWith('The lines of a bank statement cannot be stored: SQLSTATE 23', $fault->getMessage());
             $this->assertStringNotContainsString('ANA', $fault->getMessage());
             $this->assertNotInstanceOf(Throwable::class, $fault->getPrevious());
 
