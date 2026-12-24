@@ -1377,7 +1377,7 @@ return [
             'none_pending' => 'Nothing',
             'pending_lines' => '{1} 1 line, :amount|[2,*] :count lines, :amount in all',
             'explained' => 'The difference is exactly what is left to deal with.',
-            'unexplained' => 'What is left to deal with does not explain the whole difference. The ledger may have entries the bank has not posted yet, or the statement may have been downloaded in the middle of the day. In the ledger, the notice "Without a bank line" shows the former.',
+            'unexplained' => 'What is left to deal with does not explain the whole difference. The ledger may have entries the bank has not posted yet (there, the notice "Without a bank line" shows them), some lines discarded may have moved money, or the statement may have been downloaded in the middle of the day.',
             'submit' => 'Save the check',
             'note' => 'Statement from :from to :to',
             'done' => 'Check saved',

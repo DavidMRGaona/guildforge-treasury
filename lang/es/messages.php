@@ -1377,7 +1377,7 @@ return [
             'none_pending' => 'Nada',
             'pending_lines' => '{1} 1 línea, :amount|[2,*] :count líneas, :amount en total',
             'explained' => 'La diferencia es justo lo que queda por resolver.',
-            'unexplained' => 'Lo que queda por resolver no explica toda la diferencia. Puede haber entradas del libro que el banco aún no ha pasado, o el extracto puede haberse descargado a mitad del día. En el libro, el aviso "Sin línea del banco" enseña las primeras.',
+            'unexplained' => 'Lo que queda por resolver no explica toda la diferencia. Puede haber entradas del libro que el banco aún no ha pasado (en el libro, las enseña el aviso "Sin línea del banco"), líneas descartadas que sí movieron dinero, o un extracto descargado a mitad del día.',
             'submit' => 'Guardar la comprobación',
             'note' => 'Extracto del :from al :to',
             'done' => 'Comprobación guardada',
