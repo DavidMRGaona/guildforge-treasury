@@ -16,15 +16,24 @@ final class FormulaGuard
         return preg_match('/^[=+\-@\t\r]/', $text) === 1 ? "'".$text : $text;
     }
 
+    /** Where a cell starts, once its first spaces and quotes are skipped, and what makes a formula of it */
+    private const string IN_CSV = <<<'REGEX'
+        /(^|[,;\t\r\n])(?:
+            ["']*(?=[=+\-@])                          # right away, any of them
+            |[ "']*(?=[=@])                           # after a space, those no text starts with
+            |[ "']*(?=[+\-][^,;\t\r\n]*[(|!=])       # after a space, a sign of something that calls or asks for more
+        )/x
+        REGEX;
+
     /**
      * For a text of a CSV, which some program may split by another separator than ours: what follows
      * one of them inside the text would be the start of a cell there. Some skip the spaces a cell starts
-     * with. After a space, a sign is only an amount or a list ("Luz, -5 €"), and stays as it is.
+     * with. After a space, a sign that calls nothing is an amount or a dash ("Luz, -5 €") and stays as it is.
      */
     public static function neutraliseInCsv(string $text): string
     {
-        $text = preg_match('/^ +[=@]/', $text) === 1 ? "'".$text : self::neutralise($text);
+        $text = (string) preg_replace(self::IN_CSV, "$0'", $text);
 
-        return (string) preg_replace('/([,;\t\r\n](?:["\']*(?=[=+\-@])|[ "\']*(?=[=@])))/', "$1'", $text);
+        return preg_match('/^[\t\r]/', $text) === 1 ? "'".$text : $text;
     }
 }
