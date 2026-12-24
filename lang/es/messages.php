@@ -1499,6 +1499,7 @@ return [
             'grant_received' => 'Cobro de ":name"',
             'grant_spent' => 'Gasto de ":name"',
             'grant_repaid' => 'Reintegro de ":name"',
+            'vouchers_waiting' => 'Justificantes guardados con el cobro',
             'voucher_file' => 'Fichero del justificante :name',
             'voucher_url' => 'Enlace del justificante :name',
             'voucher_document_number' => 'Número del justificante :name',

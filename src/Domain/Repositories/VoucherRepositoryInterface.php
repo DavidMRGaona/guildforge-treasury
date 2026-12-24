@@ -20,8 +20,10 @@ interface VoucherRepositoryInterface
     /**
      * Those of an entry that leaves the ledger while its payment waits: they wait with it, and no
      * entry has them meanwhile
+     *
+     * @return int how many
      */
-    public function keepFor(string $paymentId, string $entryId): void;
+    public function keepFor(string $paymentId, string $entryId): int;
 
     /**
      * Those that waited with a payment, to the entry it has now
@@ -32,6 +34,8 @@ interface VoucherRepositoryInterface
 
     /**
      * Deletes those that waited with a payment, and lets go of their files, since it will not come back
+     *
+     * @return array<string, VoucherList> what was deleted, by the entry it was of
      */
-    public function dropKept(string $paymentId): void;
+    public function dropKept(string $paymentId): array;
 }

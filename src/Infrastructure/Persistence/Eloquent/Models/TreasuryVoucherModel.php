@@ -20,6 +20,7 @@ use Modules\Treasury\Domain\ValueObjects\VoucherFile;
  * @property string $id
  * @property string|null $entry_id null while it waits with its payment
  * @property string|null $payment_id the one it waits with, once its entry left the ledger
+ * @property string|null $left_entry_id the entry it was of, while it waits: not in the ledger any more
  * @property string|null $url
  * @property string|null $document_number
  * @property Carbon|null $issued_on
@@ -44,7 +45,7 @@ final class TreasuryVoucherModel extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['entry_id', 'payment_id', 'url', 'document_number', 'issued_on', 'issuer_tax_id', 'sort', 'file_path', 'file_kind', 'file_bytes'];
+    protected $fillable = ['entry_id', 'payment_id', 'left_entry_id', 'url', 'document_number', 'issued_on', 'issuer_tax_id', 'sort', 'file_path', 'file_kind', 'file_bytes'];
 
     /**
      * @return array<string, string>

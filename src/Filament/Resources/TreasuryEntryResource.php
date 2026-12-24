@@ -26,7 +26,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
-use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -384,12 +383,11 @@ final class TreasuryEntryResource extends BaseResource
      */
     private static function isGrantWithoutFile(TreasuryEntryModel $record): bool
     {
-        return $record->reverses_entry_id === null
-            && $record->vouchers->contains(static fn (TreasuryVoucherModel $voucher): bool => $voucher->file_path === null)
-            && $record->grantShares->contains(static function (TreasuryGrantShareModel $share): bool {
+        return $record->vouchers->contains(static fn (TreasuryVoucherModel $voucher): bool => $voucher->file_path === null)
+            && $record->grantShares->contains(static function (TreasuryGrantShareModel $share) use ($record): bool {
                 $status = GrantStatus::from($share->grant->status);
 
-                return $share->kind === GrantShareKind::Spent->value && $status->wasGranted() && ! $status->isOver();
+                return $status->wasGranted() && ! $status->isOver() && $record->spentLeftOf($share->grant_id) > 0;
             });
     }
 

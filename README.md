@@ -26,7 +26,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Va al almacén privado de la plataforma, sin su nombre original. Lo entrega la web, solo a quien ve la tesorería y comprobándolo cada vez: no hay ninguna dirección que funcione fuera. Al descargarlo se llama como su entrada: el día, el concepto y el número de documento.
   - Quitar un fichero, cambiarlo por otro o borrar su justificante o su entrada lo borra para siempre, y pide confirmarlo. El historial dice qué tipo de fichero era y cuánto ocupaba.
   - En la biblioteca de medios solo se ve que es el justificante de una entrada, sin decir de cuál.
-  - Si un cobro automático sale del libro porque espera a su ejercicio, sus justificantes esperan con él y vuelven a su entrada. Si se anula, se borran.
+  - Si un cobro automático sale del libro porque espera a su ejercicio, sus justificantes esperan con él y vuelven a su entrada. Si su origen lo anula, se borran, y el historial de la entrada que tuvo lo dice. Con el ejercicio aprobado no se borran: se quedan con la entrada aprobada.
   - Mientras se impersona a otra persona los ficheros se pueden abrir, pero no se sube ni se borra ninguno.
   - La web nunca abre ni descarga los enlaces.
 - **Actividades**, en *Asociación → Tesorería → Actividades*: unas jornadas, un torneo… Los ingresos y gastos del libro se asignan a una de forma optativa, y así se sabe cuánto cuesta cada una, en todos los ejercicios.

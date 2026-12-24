@@ -99,7 +99,6 @@ final readonly class GrantAccount implements GrantAccountInterface
 
             // Nothing but money given back is no expense, and of another activity only what is of the grant is told
             if ($amount->cents !== 0 && ($isOfActivity || $shared !== 0)) {
-                $undone = array_sum($entry->reversals->map(fn (TreasuryEntryModel $reversal): int => $this->counted($reversal, GrantShareKind::Spent, $grant->id))->all());
                 $expenses[] = new GrantExpenseDTO(
                     entryId: $entry->id,
                     paidOn: new DateTimeImmutable($entry->occurred_on->format('Y-m-d')),
@@ -111,7 +110,7 @@ final readonly class GrantAccount implements GrantAccountInterface
                     vouchers: $this->vouchers($entry),
                     amount: $amount,
                     shared: Money::fromCents($shared),
-                    sharedLeft: Money::fromCents($entry->reverses_entry_id === null ? $shared + (int) $undone : 0),
+                    sharedLeft: Money::fromCents($entry->spentLeftOf($grant->id)),
                     isOfActivity: $isOfActivity,
                     isReversal: $entry->reverses_entry_id !== null,
                 );

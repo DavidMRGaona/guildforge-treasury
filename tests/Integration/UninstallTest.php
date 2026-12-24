@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Integration;
 
 use App\Domain\Modules\Entities\Module;
+use App\Domain\Payments\PaymentNotice;
 use App\Infrastructure\Modules\Services\ModuleMigrationRunner;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Payments\InMemoryPaymentSource;
 
 /**
  * Uninstalling the module with its data undoes every migration, whatever there is stored: one that
@@ -23,6 +27,7 @@ use Tests\Support\Modules\ModuleTestCase;
 final class UninstallTest extends ModuleTestCase
 {
     use CreatesTreasury;
+    use FollowsPayments;
     use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
@@ -44,6 +49,21 @@ final class UninstallTest extends ModuleTestCase
             new Voucher(null, 'https://example.org/recibo'),
             new Voucher(null, 'https://example.org/factura', file: $this->aFile()),
         ]), new VoucherList()->fingerprint(), null);
+
+        $this->uninstalled();
+    }
+
+    public function test_it_goes_whole_while_vouchers_wait_with_their_payment(): void
+    {
+        InMemoryPaymentSource::install($this->app);
+        $accounts = $this->accountsForPayments();
+        $year = $this->firstYear('2026-01-01', $this->opening(array_fill_keys($accounts, 0)));
+        $this->followPayments();
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        app(VoucherServiceInterface::class)->save($this->theEntry()->id, new VoucherList([new Voucher(null, null, file: $this->aFile())]), new VoucherList()->fingerprint(), null);
+        app(FiscalYearServiceInterface::class)->delete($year->id, null);
+        $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => null]);
 
         $this->uninstalled();
     }

@@ -1499,6 +1499,7 @@ return [
             'grant_received' => 'Income of ":name"',
             'grant_spent' => 'Expense of ":name"',
             'grant_repaid' => 'Repayment of ":name"',
+            'vouchers_waiting' => 'Vouchers kept with the payment',
             'voucher_file' => 'File of voucher :name',
             'voucher_url' => 'Link of voucher :name',
             'voucher_document_number' => 'Number of voucher :name',

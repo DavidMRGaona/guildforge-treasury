@@ -35,6 +35,7 @@ use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\PaymentTerms;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
@@ -206,7 +207,10 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         }
 
         // Those of an entry it had before, if it was waiting: it will not come back for them
-        $this->vouchers->dropKept($payment->id);
+        foreach ($this->vouchers->dropKept($payment->id) as $entryId => $vouchers) {
+            $this->changes->add(ChangeSubject::Entry, $entryId, $action, $vouchers->changesTo(new VoucherList), $actorId);
+        }
+
         $payment->annul();
         $this->payments->save($payment);
 
@@ -459,10 +463,17 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
      */
     private function takeOut(SourcePayment $payment, Entry $entry, ChangeAction $action, ?string $actorId): void
     {
-        $changes = [...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($entry->id)->changesTo(new VoucherList)];
-        $action === ChangeAction::TakenOut ? $this->vouchers->keepFor($payment->id, $entry->id) : $this->vouchers->replace($entry->id, new VoucherList);
+        if ($action === ChangeAction::TakenOut) {
+            $waiting = $this->vouchers->keepFor($payment->id, $entry->id);
+            // Not as if they were deleted: what each one says is told when that happens, or when it comes back
+            $vouchers = $waiting === 0 ? [] : [new FieldChange('vouchers_waiting', null, (string) $waiting)];
+        } else {
+            $vouchers = $this->vouchers->of($entry->id)->changesTo(new VoucherList);
+            $this->vouchers->replace($entry->id, new VoucherList);
+        }
+
         $this->entries->delete($entry->id);
-        $this->changes->add(ChangeSubject::Entry, $entry->id, $action, $changes, $actorId);
+        $this->changes->add(ChangeSubject::Entry, $entry->id, $action, [...$entry->changesTo(null, $this->names()), ...$vouchers], $actorId);
         $this->years->outdate($entry->fiscalYearId);
         $payment->remember($entry);
     }

@@ -51,31 +51,38 @@ final readonly class EloquentVoucherRepository implements VoucherRepositoryInter
         $this->release($before->filesNotIn($vouchers));
     }
 
-    public function keepFor(string $paymentId, string $entryId): void
+    public function keepFor(string $paymentId, string $entryId): int
     {
-        $this->move(TreasuryVoucherModel::query()->where('entry_id', $entryId), entryId: null, paymentId: $paymentId);
+        return $this->move(TreasuryVoucherModel::query()->where('entry_id', $entryId), ['entry_id' => null, 'payment_id' => $paymentId, 'left_entry_id' => $entryId]);
     }
 
     public function giveBack(string $paymentId, string $entryId): VoucherList
     {
-        $this->move(TreasuryVoucherModel::query()->where('payment_id', $paymentId), $entryId, paymentId: null);
+        $this->move(TreasuryVoucherModel::query()->where('payment_id', $paymentId), ['entry_id' => $entryId, 'payment_id' => null, 'left_entry_id' => null]);
 
         return $this->of($entryId);
     }
 
-    public function dropKept(string $paymentId): void
+    public function dropKept(string $paymentId): array
     {
-        $kept = TreasuryVoucherModel::query()->where('payment_id', $paymentId)->get()->toBase();
-        $kept->each(static fn (TreasuryVoucherModel $row): ?bool => $row->delete());
-        $this->release($this->listOf($kept)->filesNotIn(new VoucherList));
+        $dropped = [];
+
+        foreach (TreasuryVoucherModel::query()->where('payment_id', $paymentId)->orderBy('sort')->get()->toBase()->groupBy('left_entry_id') as $entryId => $rows) {
+            $rows->each(static fn (TreasuryVoucherModel $row): ?bool => $row->delete());
+            $dropped[(string) $entryId] = $this->listOf($rows);
+            $this->release($dropped[(string) $entryId]->filesNotIn(new VoucherList));
+        }
+
+        return $dropped;
     }
 
     /**
      * @param  Builder<TreasuryVoucherModel>  $which
+     * @param  array<string, string|null>  $to
      */
-    private function move(Builder $which, ?string $entryId, ?string $paymentId): void
+    private function move(Builder $which, array $to): int
     {
-        $which->get()->toBase()->each(static fn (TreasuryVoucherModel $row): bool => $row->fill(['entry_id' => $entryId, 'payment_id' => $paymentId])->save());
+        return $which->get()->toBase()->each(static fn (TreasuryVoucherModel $row): bool => $row->fill($to)->save())->count();
     }
 
     /**

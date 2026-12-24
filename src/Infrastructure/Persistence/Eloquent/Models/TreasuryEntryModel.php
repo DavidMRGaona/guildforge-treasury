@@ -207,6 +207,18 @@ final class TreasuryEntryModel extends Model
     }
 
     /**
+     * What of an expense is still justified to a grant, once what undoes it is counted; nothing for
+     * what undoes another
+     */
+    public function spentLeftOf(string $grantId): int
+    {
+        return $this->reverses_entry_id !== null ? 0 : (int) new Collection([$this, ...$this->reversals])
+            ->flatMap(static fn (self $entry): Collection => $entry->grantShares)
+            ->filter(static fn (TreasuryGrantShareModel $share): bool => $share->kind === GrantShareKind::Spent->value && $share->grant_id === $grantId)
+            ->sum('counted_cents');
+    }
+
+    /**
      * Those a grant may take that way, as Entry::shareKinds() says
      *
      * @param  Builder<self>  $query
