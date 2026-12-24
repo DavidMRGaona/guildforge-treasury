@@ -282,7 +282,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             paymentId: $payment->id,
             settles: match (true) {
                 $like instanceof Entry => $this->settling->following($like, $terms->amount, $place->year, null),
-                $payment->settledPendingId !== null => $this->settling->again($payment->settledPendingId, $payment->settledWhole, $terms->amount, $place->year),
+                $payment->settledPendingId !== null => $this->settling->again($payment->settledPendingId, $payment->settledWhole, EntryKind::Income, $terms->amount, $place->year),
                 default => null,
             },
         );
