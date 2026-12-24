@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Application\Services\SiteBrandingServiceInterface;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Impersonation\ReadOnlyActions;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -179,6 +182,16 @@ final class LedgerExportTest extends ModuleTestCase
 
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE));
         Livewire::test(ListTreasuryEntries::class)->assertActionHidden(ExportAction::NAME);
+    }
+
+    public function test_it_comes_out_while_an_administrator_only_looks(): void
+    {
+        $target = $this->userWith(TreasuryPermissions::VIEW_ANY);
+        $this->actingAs($target);
+        $this->anEntry(concept: 'Luz');
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::ReadOnly, 'log-id');
+
+        $this->assertSame('Luz', $this->csvRows($this->export(Livewire::test(ListTreasuryEntries::class), 'csv'))[1][3]);
     }
 
     public function test_the_dialog_says_that_there_may_be_names_in_it(): void
