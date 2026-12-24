@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -88,7 +89,9 @@ final class ViewClosing extends Page
                 ->description($this->text('preview'))
                 ->info()
                 ->visible(fn (): bool => $this->year()->isOpen() && ClosingActions::refusalOf($this->year()) !== null),
-            $this->notices()->visible($isOpen),
+            $this->notices('notices.heading', 'notices.description', fn (): array => ClosingNotices::of($this->year(), $this->closing()))->visible($isOpen),
+            $this->notices('notices.waiting_heading', 'notices.waiting_description', fn (): array => ClosingNotices::whileItWaits($this->closing()))
+                ->visible(fn (): bool => $this->year()->status === FiscalYearStatus::Closed->value && ClosingNotices::whileItWaits($this->closing()) !== []),
             Section::make($this->text('pendings.title'))
                 ->description($this->text('pendings.description'))
                 ->headerActions([
@@ -144,6 +147,7 @@ final class ViewClosing extends Page
     {
         return [
             ClosingActions::close(),
+            ClosingActions::approve(),
             ClosingActions::report(),
             // Reopening is not one more step: it stays out of the way
             ActionGroup::make([
@@ -158,16 +162,19 @@ final class ViewClosing extends Page
         return 'budgets.year_gone';
     }
 
-    private function notices(): Section
+    /**
+     * @param  Closure(): list<array<string, mixed>>  $which
+     */
+    private function notices(string $title, string $description, Closure $which): Section
     {
         /** @var view-string $view */
         $view = 'treasury::filament.grant-notices';
 
-        return Section::make($this->text('notices.heading'))
-            ->description($this->text('notices.description'))
+        return Section::make($this->text($title))
+            ->description($this->text($description))
             ->icon('heroicon-o-exclamation-triangle')
             ->iconColor('warning')
-            ->schema([View::make($view)->viewData(fn (): array => ['notices' => ClosingNotices::of($this->year(), $this->closing())])]);
+            ->schema([View::make($view)->viewData(static fn (): array => ['notices' => $which()])]);
     }
 
     /**

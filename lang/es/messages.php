@@ -229,6 +229,15 @@ return [
             'description' => 'Se guarda una copia de estas cuentas para la asamblea y ya no se podrá apuntar nada en el ejercicio. Hasta que se apruebe se puede reabrir.',
             'done' => 'Ejercicio cerrado',
         ],
+        'approve' => [
+            'label' => 'Aprobar las cuentas',
+            'heading' => '¿Aprobar las cuentas de :year?',
+            'description' => 'Apunta aquí lo que ya aprobó la asamblea. Desde entonces nada del ejercicio cambia: lo que haga falta corregir se deshace con un contraasiento en el ejercicio abierto.',
+            'before_closing' => 'La asamblea es anterior al día en que se cerró aquí',
+            'before_closing_text' => 'Se cerró el :day. Comprueba que la asamblea aprobó estas mismas cifras.',
+            'confirmation' => 'Entiendo que una vez aprobadas no se pueden cambiar ni reabrir',
+            'done' => 'Cuentas aprobadas',
+        ],
         'reopen' => [
             'label' => 'Reabrir el ejercicio',
             'heading' => '¿Reabrir el ejercicio :year?',
@@ -254,6 +263,8 @@ return [
         'notices' => [
             'heading' => 'Antes de cerrar',
             'description' => 'Conviene mirarlo, pero nada de esto impide cerrar el ejercicio.',
+            'waiting_heading' => 'Antes de aprobar',
+            'waiting_description' => 'Ha cambiado después de cerrar. No impide aprobar las cuentas.',
             'item' => ':name (:amount)',
             'more' => ':names y :count más',
             'unclassified' => [
@@ -299,6 +310,11 @@ return [
             'grants_closed' => [
                 'title' => 'Subvenciones cerradas que no cuadran',
                 'text' => 'Están cerradas, pero lo cobrado no es lo que se ha gastado de ellas: :names. Quizá falte imputar un gasto o un reintegro.',
+                'link' => 'Ir a las subvenciones',
+            ],
+            'grants_changed' => [
+                'title' => 'Alguna subvención ha cambiado desde que se cerró',
+                'text' => 'Es otro el importe concedido, su fecha o si está cerrada: :names. Estas cuentas dicen lo que decían ese día, y la diferencia contará en el ejercicio siguiente. Si tiene que estar en estas, reabre el ejercicio y ciérralo otra vez.',
                 'link' => 'Ir a las subvenciones',
             ],
             'third_parties' => [

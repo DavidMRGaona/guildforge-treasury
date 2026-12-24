@@ -8,21 +8,16 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Impersonation\ReadOnlyActions;
 use Closure;
 use DateTimeImmutable;
-use DateTimeInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Domain\Entities\Budget;
@@ -33,7 +28,6 @@ use Modules\Treasury\Domain\Exceptions\BudgetRefusedException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
-use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
@@ -110,50 +104,23 @@ final class BudgetActions
     public static function approve(): Action
     {
         return self::deciding(self::APPROVE, 'approve', [
-            DatePicker::make('assembly_on')
-                ->label(self::text('fields.assembly_on'))
-                ->native(false)
-                ->displayFormat('d/m/Y')
-                ->maxDate(static fn (): string => app(TimezoneServiceInterface::class)->today()->format('Y-m-d'))
-                ->live()
-                ->required(),
-
-            TextInput::make('minutes')
-                ->label(self::text('fields.minutes'))
-                ->helperText(self::text('helpers.minutes'))
-                ->maxLength(Budget::MINUTES_MAX_LENGTH)
-                ->live(onBlur: true)
-                ->required()
-                // `required` lets Unicode spaces through
-                ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! is_string($value) || CatalogueName::normalise($value) === '') {
-                        $fail(TreasuryTexts::text('validation.blank'));
-                    }
-                }),
-
-            // Told and let through: it is how a day mistyped in the version in force is put right
-            Callout::make(self::text('approve.earlier'))
-                ->description(static fn (Get $get, TreasuryFiscalYearModel $record): ?string => self::laterAssembly($get('assembly_on'), $record))
-                ->danger()
-                // The one of its colour is a cross, as if it were refused
-                ->icon('heroicon-o-exclamation-triangle')
-                ->visible(static fn (Get $get, TreasuryFiscalYearModel $record): bool => self::laterAssembly($get('assembly_on'), $record) !== null),
-
-            // In words and large, where a slip in the day is seen: this version keeps it for good. The
-            // theme of the panel does not compile the classes of the module
-            Callout::make(static fn (Get $get): HtmlString => new HtmlString('<span style="font-size: 1.25rem; line-height: 1.75rem; font-weight: 600">'.e(self::assembly($get('assembly_on'), $get('minutes')) ?? '').'</span>'))
-                ->description(self::text('approve.check'))
-                ->warning()
-                ->visible(static fn (Get $get): bool => self::assembly($get('assembly_on'), $get('minutes')) !== null),
+            ...AssemblyFields::make([
+                // Told and let through: it is how a day mistyped in the version in force is put right
+                Callout::make(self::text('approve.earlier'))
+                    ->description(static fn (Get $get, TreasuryFiscalYearModel $record): ?string => self::laterAssembly($get('assembly_on'), $record))
+                    ->danger()
+                    // The one of its colour is a cross, as if it were refused
+                    ->icon('heroicon-o-exclamation-triangle')
+                    ->visible(static fn (Get $get, TreasuryFiscalYearModel $record): bool => self::laterAssembly($get('assembly_on'), $record) !== null),
+            ]),
 
             Checkbox::make('confirmation')
                 ->label(self::text('approve.confirmation'))
                 ->accepted()
                 ->required(),
         ], static function (string $id, string $read, array $data): void {
-            $text = static fn (string $key): string => is_string($data[$key] ?? null) ? $data[$key] : '';
-
-            self::service()->approve($id, VoucherFields::day($text('assembly_on')) ?? throw new InvalidArgumentException('An assembly has a day'), $text('minutes'), $read, EntryActions::actor());
+            [$assemblyOn, $minutes] = AssemblyFields::read($data);
+            self::service()->approve($id, $assemblyOn, $minutes, $read, EntryActions::actor());
         });
     }
 
@@ -377,42 +344,17 @@ final class BudgetActions
     }
 
     /**
-     * "Asamblea del 14 de marzo de 2027, Acta 1/2027". Null until both are written
-     */
-    private static function assembly(mixed $day, mixed $minutes): ?string
-    {
-        $day = self::day($day);
-        $minutes = is_string($minutes) ? CatalogueName::normalise($minutes) : '';
-
-        return ! $day instanceof DateTimeImmutable || $minutes === '' ? null : self::text('approve.assembly', ['day' => self::inWords($day), 'minutes' => $minutes]);
-    }
-
-    /**
      * Which version is in force and of which day, when the one written is earlier
      */
     private static function laterAssembly(mixed $day, TreasuryFiscalYearModel $record): ?string
     {
-        $day = self::day($day);
+        $day = AssemblyFields::day($day);
         $current = self::currentOf($record);
         $held = $current?->assembly_on;
 
         return ! $day instanceof DateTimeImmutable || ! $current instanceof TreasuryBudgetModel || $held === null || $day->format('Y-m-d') >= $held->format('Y-m-d')
             ? null
-            : self::text('approve.earlier_than', ['version' => (string) $current->version, 'day' => self::inWords($held)]);
-    }
-
-    private static function day(mixed $written): ?DateTimeImmutable
-    {
-        try {
-            return VoucherFields::day(is_string($written) && $written !== '' ? $written : null);
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-    }
-
-    private static function inWords(DateTimeInterface $day): string
-    {
-        return Carbon::instance($day)->isoFormat('LL');
+            : self::text('approve.earlier_than', ['version' => (string) $current->version, 'day' => AssemblyFields::inWords($held)]);
     }
 
     /**

@@ -16,8 +16,10 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
@@ -148,6 +150,52 @@ final class ViewClosingTest extends ModuleTestCase
 
         $page->callMountedAction()->assertNotified('Algo ha cambiado desde que abriste la página, y no se ha guardado nada. Revisa las cifras y vuelve a intentarlo.');
         $this->assertSame('open', TreasuryFiscalYearModel::query()->sole()->status);
+    }
+
+    public function test_what_the_assembly_approved_is_written_down_with_a_box(): void
+    {
+        $this->closeYear($this->year->id);
+        $page = $this->page();
+
+        $page->mountAction('approveYear')
+            ->assertMountedActionModalSee('Patrimonio neto')
+            ->fillForm(['assembly_on' => '2026-12-31', 'minutes' => " \u{00A0} "])
+            ->callMountedAction()
+            ->assertHasActionErrors(['assembly_on', 'minutes', 'confirmation']);
+        $this->assertSame('closed', TreasuryFiscalYearModel::query()->sole()->status);
+
+        $page->fillForm(['assembly_on' => '2027-01-20', 'minutes' => 'Acta 1/2027', 'confirmation' => true])
+            ->assertMountedActionModalSee(['Asamblea del 20 de enero de 2027, Acta 1/2027', 'Se cerró el 01/02/2027'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('Cuentas aprobadas')
+            ->assertSee('Asamblea del 20/01/2027 (Acta 1/2027)')
+            ->assertActionHidden('approveYear')
+            ->assertActionHidden('reopenYear');
+        $this->assertSame([$this->treasurer->id, 'approved'], [TreasuryAnnualAccountsModel::query()->sole()->approved_by, TreasuryFiscalYearModel::query()->sole()->status]);
+    }
+
+    public function test_what_changes_in_a_grant_after_closing_is_told_and_stops_nothing(): void
+    {
+        $grant = $this->aGrant();
+        $this->anEntry(cents: 2_000, grants: [$this->share($grant, GrantShareKind::Spent, 2_000)]);
+        $this->closed($this->year);
+        $this->page()->assertDontSee('Antes de aprobar');
+
+        // Justified, it counts the same
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Justified));
+        $this->page()->assertDontSee('Antes de aprobar');
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Justified, ['granted' => Money::fromCents(1_000)]));
+
+        $this->page()->assertSee('Antes de aprobar')->assertSee('Alguna subvención ha cambiado')->assertActionEnabled('approveYear')->assertSee('Queda por cobrar 20,00 €');
+    }
+
+    public function test_an_outdated_year_is_not_approved(): void
+    {
+        $this->closed($this->year);
+        TreasuryFiscalYearModel::query()->sole()->update(['outdated_since' => now()]);
+
+        $this->page()->assertActionDisabled('approveYear')->assertSee('Para aprobarlo hay que reabrirlo');
     }
 
     public function test_the_report_is_written_until_it_is_approved(): void
