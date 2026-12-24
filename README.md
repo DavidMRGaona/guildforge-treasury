@@ -12,6 +12,9 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - El historial guarda quién la apuntó, cambió o borró, cuándo y qué decía.
   - Una caja que se queda en negativo, o un préstamo o una fianza de los que sale más de lo que había, se avisa y no se impide: a menudo falta otra entrada por apuntar.
   - Un premio de más de 300 € recuerda la retención del IRPF. No la calcula.
+  - Se **exporta** en Excel o en CSV lo que enseña la lista, con sus filtros, su búsqueda y su orden. Los importes van como números, los traspasos en su propia columna y el Excel dice además qué filtros se usaron y cuánto suman las entradas.
+    - No lleva quién pagó cada cobro automático, ni las notas, ni quién apuntó cada entrada. Los conceptos y los proveedores salen tal como se escribieron.
+    - Un texto que empieza como una fórmula se escribe con una comilla delante, para que ningún programa la ejecute.
 - **Cobros automáticos**, en *Asociación → Tesorería → Cobros automáticos*: lo que cobran otros módulos, como las cuotas de socios, entra solo en el libro, una entrada por cobro.
   - No entra nada hasta que alguien lo pide. Antes se ve cuántos cobros son, cuánto suman y a qué cuenta van. Llegan desde el primer día del primer ejercicio: los anteriores ya están en los saldos iniciales.
   - Cada entrada sigue a su origen: el importe, la fecha y el concepto se corrigen allí. Aquí se cambian la cuenta, la partida (menos a la de subvenciones), la actividad, las notas y los justificantes. No se borra a mano.
@@ -40,6 +43,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Se prepara como borrador: en blanco, desde la versión vigente o copiando el aprobado del ejercicio anterior. Aprobarlo pide la fecha de la asamblea y el acta, y desde entonces no cambia, tampoco los nombres de sus partidas. Para modificarlo se aprueba otra versión, y las anteriores se conservan. Vale siempre la última versión aprobada, por su número. Su asamblea puede ser anterior a la de la vigente, para corregir una fecha mal puesta, y el diálogo lo avisa.
   - Sin ninguno aprobado se ve lo que ha habido, sin compararlo con ceros. Una partida con movimientos que no estaba prevista sale como "Sin presupuestar".
   - Con el ejercicio cerrado o aprobado, su presupuesto no cambia.
+  - El de un ejercicio y el de una actividad se exportan: en Excel, lo previsto frente a lo real y una hoja por cada versión. En CSV, solo la comparación.
 - **Pendientes** de cobro y de pago, en *Asociación → Tesorería → Pendientes*: lo que un ejercicio deja por cobrar o por pagar cuando termina, con su partida y, si hace falta, su actividad y la subvención que lo paga. Ahí están también los de la apertura.
   - Al apuntar el cobro o el pago se dice qué pendiente salda, y así no cuenta otra vez en el ejercicio en que se cobra o se paga. Si es por menos, queda el resto pendiente o se da por saldado y cuenta la diferencia. Si es por más, cuenta lo que sobra.
   - Un cobro automático también puede saldar uno, y si cambia en su origen el pendiente se ajusta solo.
@@ -74,6 +78,6 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
-Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
+Ningún rol recibe los permisos solo: `treasury.view_any` (ver, exportar e imprimir), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
 
 En desarrollo: el trabajo se sigue en las issues de este repositorio.

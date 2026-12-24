@@ -18,6 +18,8 @@ use Modules\Treasury\Domain\Enums\PaymentState;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\ExportAction;
+use Modules\Treasury\Filament\Support\LedgerExport;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
 use Modules\Treasury\Filament\Support\ShowsPayers;
@@ -143,7 +145,17 @@ final class ListTreasuryEntries extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label(TreasuryTexts::text('entries.create')), $this->payments(), ChangeHistory::deletedEntries()];
+        return [
+            CreateAction::make()->label(TreasuryTexts::text('entries.create')),
+            $this->payments(),
+            ExportAction::make(
+                'ledger',
+                TreasuryEntryModel::class,
+                fn (): array => LedgerExport::ofList($this)->sheets(),
+                LedgerExport::fileName(...),
+            ),
+            ChangeHistory::deletedEntries(),
+        ];
     }
 
     private function payments(): Action

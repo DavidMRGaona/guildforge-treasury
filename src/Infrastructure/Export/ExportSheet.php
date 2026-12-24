@@ -21,7 +21,7 @@ final readonly class ExportSheet
 
     /**
      * @param  list<string>  $headers  none for a sheet that needs none
-     * @param  list<list<Value>>  $rows
+     * @param  iterable<list<Value>>  $rows  read once, as they are written: a long sheet is never whole in memory
      * @param  list<list<Value>>  $totals  after the rows, in bold
      *
      * @throws InvalidArgumentException when a workbook would refuse the name
@@ -29,7 +29,7 @@ final readonly class ExportSheet
     public function __construct(
         public string $name,
         public array $headers,
-        public array $rows,
+        public iterable $rows,
         public array $totals = [],
     ) {
         if ($name === '' || mb_strlen($name) > self::NAME_MAX_LENGTH || preg_match('#[\\\\/?*:\[\]]#', $name) === 1) {

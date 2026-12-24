@@ -62,6 +62,14 @@ final class TreasuryEntryPolicy
         return $this->create($user);
     }
 
+    /**
+     * The ledger as a file, which is out of here for good
+     */
+    public function exportAny(UserModel $user): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::VIEW_ANY);
+    }
+
     public function deleteAny(UserModel $user): bool
     {
         return false;
