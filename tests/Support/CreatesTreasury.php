@@ -206,6 +206,8 @@ trait CreatesTreasury
 
     /**
      * What is left of something pending
+     *
+     * @phpstan-impure
      */
     protected function leftOf(string $pendingId): int
     {

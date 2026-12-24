@@ -207,6 +207,7 @@ final class TreasuryPendingResource extends BaseResource
                     ->state(static fn (TreasuryPendingModel $record): string => TreasuryTexts::money($record->left()))
                     ->alignment(Alignment::End),
             ])
+            /** @param Builder<TreasuryPendingModel> $query */
             ->modifyQueryUsing(static fn (Builder $query): Builder => $query->forPanel()->with(['fiscalYear', 'category']))
             ->filters([
                 SelectFilter::make('situation')
@@ -215,6 +216,7 @@ final class TreasuryPendingResource extends BaseResource
                     ->label(self::text('filters.situation'))
                     ->options([self::LEFT => self::text('filters.left'), 'settled' => self::text('filters.settled')])
                     ->default(self::LEFT)
+                    /** @param Builder<TreasuryPendingModel> $query */
                     ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         self::LEFT => $query->outstanding(),
                         'settled' => $query->whereNotIn('treasury_pendings.id', TreasuryPendingModel::query()->outstanding()->select('treasury_pendings.id')),

@@ -143,7 +143,11 @@ final class SettleFields
     {
         $pending = is_string($pendingId) && $pendingId !== '' ? TreasuryPendingModel::query()->withLeft()->find($pendingId) : null;
 
-        return $pending?->left()->plus(Money::fromCents($record?->settles_pending_id === $pending->id ? abs($record->settled_cents) : 0));
+        if (! $pending instanceof TreasuryPendingModel) {
+            return null;
+        }
+
+        return $pending->left()->plus(Money::fromCents($record?->settles_pending_id === $pending->id ? abs($record->settled_cents) : 0));
     }
 
     /**
