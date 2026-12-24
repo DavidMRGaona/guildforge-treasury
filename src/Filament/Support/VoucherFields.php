@@ -94,13 +94,7 @@ final class VoucherFields
                     ->label(self::text('fields.url'))
                     ->helperText(self::text('helpers.url'))
                     ->placeholder('https://')
-                    ->required(static fn (Get $get): bool => ! self::hasFile($get('stored'), $get('remove_file'), $get('file')))
-                    ->validationMessages(['required' => self::text('validation.nothing')])
-                    ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
-                        if (Voucher::link($value) === null) {
-                            $fail(self::text('validation.url'));
-                        }
-                    }),
+                    ->rule(static fn (Get $get): VoucherLinkRule => new VoucherLinkRule(self::hasFile($get('stored'), $get('remove_file'), $get('file')))),
 
                 TextInput::make('document_number')
                     ->label(self::text('fields.document_number'))
@@ -199,14 +193,37 @@ final class VoucherFields
     }
 
     /**
-     * The same, from what the history keeps (VoucherFile::told())
+     * The same, from what the history keeps (VoucherFile::told() and toldAfter())
      */
     public static function toldInHistory(string $kept): string
     {
-        [$kind, $bytes] = [...explode(' ', $kept, 2), ''];
+        [$kind, $bytes, $isOther] = [...explode(' ', $kept, 3), '', ''];
         $kind = PrivateFileKind::tryFrom($kind);
 
-        return $kind instanceof PrivateFileKind ? self::kindAndSize($kind, (int) $bytes) : $kept;
+        if (! $kind instanceof PrivateFileKind) {
+            return $kept;
+        }
+
+        $told = self::kindAndSize($kind, (int) $bytes);
+
+        return $isOther === '' ? $told : self::text('other_file', ['file' => $told]);
+    }
+
+    /**
+     * Takes from the server what the form holds, once it is of no use, and from the form too
+     */
+    public static function forgetUploads(Component $page, string $path): void
+    {
+        $rows = data_get($page, $path);
+
+        foreach (is_array($rows) ? $rows : [] as $key => $row) {
+            $upload = TemporaryUploads::of(is_array($row) ? $row['file'] ?? null : null);
+
+            if ($upload instanceof TemporaryUploadedFile) {
+                TemporaryUploads::forget($upload);
+                data_set($page, $path.'.'.$key.'.file', []);
+            }
+        }
     }
 
     private static function kindAndSize(PrivateFileKind $kind, int $bytes): string

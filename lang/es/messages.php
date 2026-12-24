@@ -1305,6 +1305,7 @@ return [
         'outside' => 'Fuera de la web',
         'open' => 'Abrir el fichero',
         'file' => ':kind, :size',
+        'other_file' => 'otro fichero (:file)',
         'fields' => [
             'stored_file' => 'Fichero guardado',
             'remove_file' => 'Quitar este fichero',

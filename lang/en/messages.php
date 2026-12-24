@@ -1305,6 +1305,7 @@ return [
         'outside' => 'Outside this site',
         'open' => 'Open the file',
         'file' => ':kind, :size',
+        'other_file' => 'another file (:file)',
         'fields' => [
             'stored_file' => 'Stored file',
             'remove_file' => 'Remove this file',

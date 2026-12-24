@@ -8,6 +8,7 @@ use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\PrivateFiles\PrivateFileKind;
 use DateTimeImmutable;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Http\UploadedFile;
 use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportTesting\Testable;
@@ -86,7 +87,10 @@ final class VoucherFilesPanelTest extends ModuleTestCase
 
     public function test_a_voucher_without_a_file_nor_a_link_is_not_one(): void
     {
-        $this->creating([['document_number' => 'T-1']])
+        $page = $this->creating([['document_number' => 'T-1']]);
+
+        // The browser would say it first, in its own words and only of the link
+        $page->assertFormFieldExists('vouchers.'.array_key_first($page->get('data.vouchers')).'.url', static fn (TextInput $field): bool => ! $field->isRequired() && ! $field->isMarkedAsRequired())
             ->call('create')
             ->assertSee('Adjunta el fichero o escribe un enlace.');
 
@@ -128,6 +132,22 @@ final class VoucherFilesPanelTest extends ModuleTestCase
 
         $page->fillForm(['occurred_on' => '2026-06-01'])->call('create')->assertHasNoFormErrors();
         $this->assertCount(1, $this->store()->files);
+    }
+
+    public function test_one_the_store_does_not_take_is_said_in_the_dialog_too(): void
+    {
+        $entry = $this->anEntry(vouchers: [new Voucher(null, 'https://example.com')]);
+        $page = $this->changing($entry);
+        $path = $this->rowPath($page);
+        $this->store()->unavailable = true;
+
+        $page->set($path.'.file', $this->uploaded($this->pdfFixture()))->callMountedAction();
+        $this->assertSame('No se ha podido guardar el fichero. Inténtalo de nuevo más tarde.', $page->errors()->first($path.'.file'));
+        $this->assertNull($this->vouchersOf($entry)->vouchers[0]->file);
+
+        $this->store()->unavailable = false;
+        $page->callMountedAction()->assertHasNoFormErrors();
+        $this->assertNotNull($this->vouchersOf($entry)->vouchers[0]->file);
     }
 
     public function test_too_many_new_files_are_refused_at_once(): void
@@ -182,6 +202,8 @@ final class VoucherFilesPanelTest extends ModuleTestCase
         $page->set($this->rowPath($page).'.file', $this->uploaded($this->pdfFixture('otra')))
             ->callMountedAction()->assertHasFormErrors(['losing_files'])
             ->fillForm(['losing_files' => true])->callMountedAction()->assertHasNoFormErrors();
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(ChangeHistory::ENTRY)
+            ->assertMountedActionModalSee('Fichero del justificante 1: PDF, 1 KB → otro fichero (PDF, 1 KB)');
         $another = $this->vouchersOf($entry)->vouchers[0]->file;
         $this->assertNotSame($file->path, $another?->path);
         $this->assertSame([$file->path], $this->store()->released);
@@ -235,6 +257,8 @@ final class VoucherFilesPanelTest extends ModuleTestCase
 
         $this->assertStringContainsString('Alguien ha cambiado los justificantes', implode(' ', $this->notices()));
         $this->assertSame([], $this->store()->files);
+        $this->assertSame([], $this->store()->released, 'It was sent to the store for nothing');
+        $this->assertSame([], $this->temporary(), 'What was uploaded is still on the server');
     }
 
     public function test_deleting_the_entry_says_its_files_go_with_it(): void
