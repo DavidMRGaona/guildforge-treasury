@@ -149,7 +149,7 @@ final readonly class StatementImportService implements StatementImportServiceInt
         });
 
         try {
-            // Once it is there: it takes long to nobody, and one that fails tonight is tried again
+            // Once the import is kept, so it never costs it: what is not matched now is tried again every night
             return $preview->withMatched($this->matching->matchFees($file->accountId));
         } catch (Throwable $exception) {
             report($exception);
