@@ -42,6 +42,10 @@ final class ChangeHistory
 
     public const string GRANT = 'grantHistory';
 
+    public const string PENDING = 'pendingHistory';
+
+    public const string DELETED_PENDINGS = 'deletedPendings';
+
     public const string DELETED_GRANTS = 'deletedGrants';
 
     public const string DELETED_ACTIVITIES = 'deletedActivities';
@@ -93,6 +97,19 @@ final class ChangeHistory
     public static function grant(): Action
     {
         return self::ofRecord(self::GRANT, ChangeSubject::Grant);
+    }
+
+    /**
+     * «Historial» of something a year leaves pending, what was given up of it included
+     */
+    public static function pending(): Action
+    {
+        return self::ofRecord(self::PENDING, ChangeSubject::Pending);
+    }
+
+    public static function deletedPendings(): Action
+    {
+        return self::deleted(self::DELETED_PENDINGS, 'deleted_pendings', ChangeSubject::Pending);
     }
 
     /**
@@ -286,10 +303,10 @@ final class ChangeHistory
         }
 
         return match ($field) {
-            'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'real_balance', 'book_balance',
+            'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'settled_amount', 'real_balance', 'book_balance',
             'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
-            'pending_direction' => TreasuryTexts::text('opening.directions.'.$value),
+            'pending_direction', 'pending_kind' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'grant_status' => TreasuryTexts::text('grants.statuses.'.$value),

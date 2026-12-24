@@ -58,6 +58,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategory
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentBalanceCheckRepository;
@@ -102,6 +103,7 @@ use Modules\Treasury\Policies\TreasuryCategoryPolicy;
 use Modules\Treasury\Policies\TreasuryEntryPolicy;
 use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
 use Modules\Treasury\Policies\TreasuryGrantPolicy;
+use Modules\Treasury\Policies\TreasuryPendingPolicy;
 
 /**
  * Treasury («Tesorería»): the accounts every association has to keep and its general assembly
@@ -211,6 +213,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             TreasuryCategoryModel::class => TreasuryCategoryPolicy::class,
             TreasuryEntryModel::class => TreasuryEntryPolicy::class,
             TreasuryGrantModel::class => TreasuryGrantPolicy::class,
+            TreasuryPendingModel::class => TreasuryPendingPolicy::class,
         ];
     }
 

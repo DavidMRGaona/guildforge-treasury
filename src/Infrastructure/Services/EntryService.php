@@ -171,19 +171,19 @@ final readonly class EntryService implements EntryServiceInterface
         });
     }
 
-    public function settlePending(string $pendingId, array $reads, ?string $actorId): void
+    public function settlePending(string $pendingId, array $amounts, ?string $actorId): void
     {
-        DB::transaction(function () use ($pendingId, $reads, $actorId): void {
+        DB::transaction(function () use ($pendingId, $amounts, $actorId): void {
             $this->lock->share();
             // Every entry first and always in the same order, and then what they settle
-            ksort($reads);
-            $entries = array_map(fn (string $id): Entry => $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id), array_keys($reads));
+            ksort($amounts);
+            $entries = array_map(fn (string $id): Entry => $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id), array_keys($amounts));
             $names = $this->names();
 
             foreach ($entries as $before) {
                 $year = $this->yearOf($before);
                 $this->refuse($this->stateRefusal($year));
-                $this->refuse(hash_equals($before->fingerprint(), $reads[$before->id]) && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
+                $this->refuse($before->amount->cents === $amounts[$before->id]->cents && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
                 $this->refuse($this->settlesAndShares($before->grants) ? EntryRefusal::SettlesAndShares : null);
                 $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $year, null));
                 $this->entries->save($after);

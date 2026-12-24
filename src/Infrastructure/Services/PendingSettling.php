@@ -52,7 +52,7 @@ final readonly class PendingSettling
         }
 
         // Nothing about it was changed: neither does what it settles, whatever became of the rest since
-        if ($before?->settles?->pendingId === $pendingId && $before->amount->cents === $amount->cents && $isWhole === self::isSettledWhole($before)) {
+        if ($before?->settles?->pendingId === $pendingId && $before->amount->cents === $amount->cents && $isWhole === $before->settlesForLess()) {
             return $before->settles;
         }
 
@@ -88,7 +88,7 @@ final readonly class PendingSettling
         $left = $this->leftOf($pending, $exceptId);
 
         return $left->isPositive()
-            ? new SettledPending($pending->id, self::isSettledWhole($like) || $amount->cents > $left->cents ? $left : $amount)
+            ? new SettledPending($pending->id, $like->settlesForLess() || $amount->cents > $left->cents ? $left : $amount)
             : null;
     }
 
@@ -127,14 +127,6 @@ final readonly class PendingSettling
         $pending = $reversal->settles instanceof SettledPending ? $this->pendings->lock($reversal->settles->pendingId) : null;
 
         return ! $pending instanceof PendingItem || ! $this->leftOf($pending, $reversal->id)->isNegative();
-    }
-
-    /**
-     * Settled for less than what was owed: the difference counts, and nothing is left
-     */
-    public static function isSettledWhole(Entry $entry): bool
-    {
-        return $entry->settles instanceof SettledPending && $entry->settles->amount->cents > $entry->amount->cents;
     }
 
     /**

@@ -39,6 +39,7 @@ use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\GrantActions;
 use Modules\Treasury\Filament\Support\GrantShareFields;
 use Modules\Treasury\Filament\Support\PaymentActions;
+use Modules\Treasury\Filament\Support\SettleFields;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -161,6 +162,12 @@ final class TreasuryEntryResource extends BaseResource
                         ->visible(static fn (TreasuryEntryModel $record): bool => $record->grantShares->isNotEmpty())
                         ->state(GrantShareFields::told(...))
                         ->listWithLineBreaks()
+                        ->columnSpanFull(),
+                    TextEntry::make('settles')
+                        ->label(TreasuryTexts::text('pendings.settle.title'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->pending !== null)
+                        ->state(SettleFields::told(...))
+                        ->url(static fn (TreasuryEntryModel $record): ?string => $record->settles_pending_id === null ? null : TreasuryPendingResource::getUrl('view', ['record' => $record->settles_pending_id]))
                         ->columnSpanFull(),
                     TextEntry::make('counterparty')
                         ->label(self::text('fields.counterparty'))

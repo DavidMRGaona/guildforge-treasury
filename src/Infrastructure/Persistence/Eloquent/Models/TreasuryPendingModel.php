@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -45,6 +46,8 @@ final class TreasuryPendingModel extends Model
     private const string LEFT = 'treasury_pendings.amount_cents'
         .' - (select coalesce(abs(sum(entries.settled_cents)), 0) from treasury_entries entries where entries.settles_pending_id = treasury_pendings.id)'
         .' - (select coalesce(sum(offs.amount_cents), 0) from treasury_write_offs offs where offs.pending_id = treasury_pendings.id)';
+
+    private const string UNDOABLE = 'writeOffs as undoable_exists';
 
     protected $table = 'treasury_pendings';
 
@@ -135,7 +138,7 @@ final class TreasuryPendingModel extends Model
      * @param  Builder<self>  $query
      * @return Builder<self>
      */
-    public function scopeLeft(Builder $query): Builder
+    public function scopeOutstanding(Builder $query): Builder
     {
         return $query->whereRaw(self::LEFT.' > 0');
     }
@@ -151,6 +154,36 @@ final class TreasuryPendingModel extends Model
         return Money::fromCents(is_numeric($read) ? (int) $read : 0);
     }
 
+    /**
+     * With what the panel asks of each row: what is left, whether it may be deleted and whether
+     * something given up may still be undone
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForPanel(Builder $query): Builder
+    {
+        return $query->withLeft()->withExists(['entries', 'writeOffs', self::UNDOABLE => $this->ofOpenYears(...)]);
+    }
+
+    /**
+     * Whether the panel offers to delete it; the service has the last word. It asks nothing more of a
+     * row read forPanel().
+     */
+    public function mayBeDeleted(): bool
+    {
+        return ! ($this->hasAttribute('entries_exists') ? $this->getAttribute('entries_exists') : $this->entries()->exists())
+            && ! ($this->hasAttribute('write_offs_exists') ? $this->getAttribute('write_offs_exists') : $this->writeOffs()->exists());
+    }
+
+    /**
+     * Whether something was given up of it in a year still open
+     */
+    public function mayUndoWriteOff(): bool
+    {
+        return (bool) ($this->hasAttribute('undoable_exists') ? $this->getAttribute('undoable_exists') : $this->writeOffs()->tap($this->ofOpenYears(...))->exists());
+    }
+
     public function isOfOpening(): bool
     {
         return $this->origin === PendingOrigin::Opening->value;
@@ -159,5 +192,16 @@ final class TreasuryPendingModel extends Model
     public function isReceivable(): bool
     {
         return $this->direction === PendingDirection::Receivable->value;
+    }
+
+    /**
+     * @template TBuilder of Builder<TreasuryWriteOffModel>|HasMany<TreasuryWriteOffModel, self>
+     *
+     * @param  TBuilder  $writeOffs
+     * @return TBuilder
+     */
+    private function ofOpenYears(Builder|HasMany $writeOffs): Builder|HasMany
+    {
+        return $writeOffs->whereHas('fiscalYear', static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Open->value));
     }
 }

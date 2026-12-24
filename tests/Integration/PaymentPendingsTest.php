@@ -10,7 +10,7 @@ use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
-use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
@@ -118,7 +118,6 @@ final class PaymentPendingsTest extends ModuleTestCase
 
     private function link(): void
     {
-        $entry = app(EntryRepositoryInterface::class)->find($this->theEntry()->id);
-        app(EntryServiceInterface::class)->settlePending($this->pending, [$this->theEntry()->id => $entry?->fingerprint() ?? ''], null);
+        app(EntryServiceInterface::class)->settlePending($this->pending, [$this->theEntry()->id => Money::fromCents(3_000)], null);
     }
 }

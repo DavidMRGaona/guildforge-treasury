@@ -72,6 +72,7 @@ final class EntryForm
                             $set('category_id', null);
                             $set('movement', null);
                             $set('to_account_id', null);
+                            $set(SettleFields::PENDING, null);
                             GrantShareFields::keepFor($state, $get, $set);
                         })
                         ->required()
@@ -179,6 +180,7 @@ final class EntryForm
                         ->columnSpanFull(),
                 ]),
 
+            SettleFields::section(),
             GrantShareFields::section(),
             GrantShareFields::dropped(),
 
@@ -207,6 +209,7 @@ final class EntryForm
             'counterparty' => $entry->counterparty,
             'notes' => $entry->notes,
             GrantShareFields::NAME => GrantShareFields::fill($entry->grants),
+            ...SettleFields::fill($entry),
         ];
     }
 
@@ -238,6 +241,8 @@ final class EntryForm
             notes: $value('notes'),
             activityId: $value('activity_id'),
             grants: GrantShareKind::of($kind) === [] ? new GrantShareList : GrantShareFields::read($data, $kind),
+            settlesPendingId: $value(SettleFields::PENDING),
+            settlesWhole: ($data[SettleFields::WHOLE] ?? false) === true,
         );
     }
 

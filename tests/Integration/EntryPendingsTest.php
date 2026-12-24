@@ -186,11 +186,11 @@ final class EntryPendingsTest extends ModuleTestCase
         $pending = $this->aPending($this->before, PendingDirection::Receivable, 5_000, 'Cuotas de 2025');
         $entries = array_map(fn (int $cents): Entry => $this->anEntry(EntryKind::Income, $cents, '2026-02-01'), [2_000, 2_000, 2_000]);
 
-        $this->entries()->settlePending($pending->id, $this->reads($entries), null);
+        $this->entries()->settlePending($pending->id, $this->amounts($entries), null);
 
         $this->assertSame(0, $this->leftOf($pending->id));
         $this->assertSame(['Donaciones' => 1_000], $this->actualOf($this->now));
-        $this->assertRefused(EntryRefusal::ChangedMeanwhile, fn () => $this->entries()->settlePending($pending->id, $this->reads($entries), null));
+        $this->assertRefused(EntryRefusal::ChangedMeanwhile, fn () => $this->entries()->settlePending($pending->id, $this->amounts($entries), null));
     }
 
     public function test_none_does_when_one_of_them_cannot(): void
@@ -198,7 +198,7 @@ final class EntryPendingsTest extends ModuleTestCase
         $pending = $this->aPending($this->before, PendingDirection::Receivable, 2_000);
         $entries = array_map(fn (int $cents): Entry => $this->anEntry(EntryKind::Income, $cents, '2026-02-01'), [2_000, 2_000]);
 
-        $this->assertRefused(EntryRefusal::PendingSettled, fn () => $this->entries()->settlePending($pending->id, $this->reads($entries), null));
+        $this->assertRefused(EntryRefusal::PendingSettled, fn () => $this->entries()->settlePending($pending->id, $this->amounts($entries), null));
         $this->assertSame(2_000, $this->leftOf($pending->id));
     }
 
@@ -248,11 +248,11 @@ final class EntryPendingsTest extends ModuleTestCase
 
     /**
      * @param  list<Entry>  $entries
-     * @return array<string, string>
+     * @return array<string, Money>
      */
-    private function reads(array $entries): array
+    private function amounts(array $entries): array
     {
-        return array_combine(array_column($entries, 'id'), array_map(static fn (Entry $entry): string => $entry->fingerprint(), $entries));
+        return array_combine(array_column($entries, 'id'), array_column($entries, 'amount'));
     }
 
     private function stored(Entry $entry): TreasuryEntryModel

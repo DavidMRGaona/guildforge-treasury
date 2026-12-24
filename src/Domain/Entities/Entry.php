@@ -209,6 +209,14 @@ final readonly class Entry
     }
 
     /**
+     * Whether it settles more than it is worth: nothing is left pending though less was paid
+     */
+    public function settlesForLess(): bool
+    {
+        return $this->settles instanceof SettledPending && $this->settles->amount->cents > $this->amount->cents;
+    }
+
+    /**
      * What counts in the result of its year: all it does but what settles something pending, which
      * counted already. Money moved and movements of equity never do.
      */
