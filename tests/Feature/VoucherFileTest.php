@@ -69,6 +69,16 @@ final class VoucherFileTest extends ModuleTestCase
         $this->assertStringContainsString('"2026-03-01 Compra de dados.jpg"', (string) $response->headers->get('Content-Disposition'));
     }
 
+    public function test_a_long_concept_never_leaves_out_the_number_of_the_document(): void
+    {
+        $id = $this->idOf($this->anEntry(concept: str_repeat('Compra de dados ', 12), vouchers: [new Voucher(null, null, 'F-123', file: $this->aFile())])->id);
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+
+        $name = (string) $this->opened($id)->assertOk()->headers->get('Content-Disposition');
+        $this->assertStringContainsString('"2026-03-01 Compra de dados Compra', $name);
+        $this->assertStringContainsString(' F-123.pdf"', $name);
+    }
+
     /**
      * What there is and what there is not answer the same to whoever may not see it
      */
@@ -85,6 +95,7 @@ final class VoucherFileTest extends ModuleTestCase
             $there = $this->opened($id)->assertNotFound();
             $missing = $this->opened(Str::uuid7()->toString())->assertNotFound();
             $this->assertSame($missing->headers->get('X-Robots-Tag'), $there->headers->get('X-Robots-Tag'));
+            $this->assertSame($missing->getContent(), $there->getContent());
         }
 
         auth()->logout();

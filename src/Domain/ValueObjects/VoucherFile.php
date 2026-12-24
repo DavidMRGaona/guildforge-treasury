@@ -42,4 +42,12 @@ final readonly class VoucherFile
     {
         return $this->kind->value.' '.$this->bytes;
     }
+
+    /**
+     * The same of one that takes the place of another, marked: both may be of one kind and size
+     */
+    public function toldAfter(?self $before): string
+    {
+        return $this->told().($before instanceof self && $before->path !== $this->path ? ' other' : '');
+    }
 }

@@ -107,7 +107,7 @@ final class VoucherTest extends TestCase
         $told = static fn (VoucherList $from, VoucherList $to): array => array_map(static fn (FieldChange $change): array => [$change->field, $change->from, $change->to], $from->changesTo($to));
 
         $this->assertSame([['voucher_file', null, 'pdf 2048'], ['voucher_url', 'https://example.com', null]], $told($link, $file));
-        $this->assertSame([['voucher_file', 'pdf 2048', 'jpeg 10']], $told($file, $another));
+        $this->assertSame([['voucher_file', 'pdf 2048', 'jpeg 10 other']], $told($file, $another));
         $this->assertNotSame($file->fingerprint(), $another->fingerprint());
     }
 

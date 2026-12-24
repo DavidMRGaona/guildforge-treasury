@@ -50,7 +50,7 @@ final readonly class VoucherList
 
         foreach ($places as $id => $place) {
             [$from, $to, $name] = [$before[$id] ?? null, $now[$id] ?? null, (string) ($place + 1)];
-            $changes[] = new FieldChange('voucher_file', $from?->file?->told(), $to?->file?->told(), $name);
+            $changes[] = new FieldChange('voucher_file', $from?->file?->told(), $to?->file?->toldAfter($from?->file), $name);
             $changes[] = new FieldChange('voucher_url', $from?->url, $to?->url, $name);
             $changes[] = new FieldChange('voucher_document_number', $from?->documentNumber, $to?->documentNumber, $name);
             $changes[] = new FieldChange('voucher_issued_on', $from?->issuedOn?->format('Y-m-d'), $to?->issuedOn?->format('Y-m-d'), $name);

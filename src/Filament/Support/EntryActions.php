@@ -72,20 +72,23 @@ final class EntryActions
                     $stored = $service->of($record->id);
                     $read = is_string($data['read'] ?? null) ? $data['read'] : '';
 
-                    if (! hash_equals($stored->fingerprint(), $read)) {
-                        // The service would say so too, once every file was sent to the store
-                        throw EntryRefusedException::because(EntryRefusal::ChangedMeanwhile);
-                    }
+                    $path = 'mountedActions.'.array_key_last($livewire->mountedActions ?? []).'.data.'.VoucherFields::NAME;
 
-                    VoucherFields::storing(
-                        $livewire,
-                        'mountedActions.'.array_key_last($livewire->mountedActions ?? []).'.data.'.VoucherFields::NAME,
-                        $data,
-                        $stored,
-                        static function (VoucherList $vouchers) use ($service, $record, $read): void {
+                    try {
+                        if (! hash_equals($stored->fingerprint(), $read)) {
+                            // The service would say so too, once every file was sent to the store
+                            throw EntryRefusedException::because(EntryRefusal::ChangedMeanwhile);
+                        }
+
+                        VoucherFields::storing($livewire, $path, $data, $stored, static function (VoucherList $vouchers) use ($service, $record, $read): void {
                             $service->save($record->id, $vouchers, $read, self::actor());
-                        },
-                    );
+                        });
+                    } catch (EntryRefusedException $refused) {
+                        // The dialog has to be opened again, so what was uploaded in this one is of no use
+                        VoucherFields::forgetUploads($livewire, $path);
+
+                        throw $refused;
+                    }
                 }, TreasuryTexts::text('vouchers.changed_meanwhile'));
             });
     }
