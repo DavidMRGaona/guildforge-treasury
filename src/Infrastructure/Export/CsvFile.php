@@ -57,7 +57,7 @@ final readonly class CsvFile
     {
         fputcsv($stream, array_map(static fn (string|int|Money|DateTimeInterface|null $value): string => match (true) {
             $value === null => '',
-            is_string($value) => FormulaGuard::neutralise($value),
+            is_string($value) => FormulaGuard::neutraliseInCsv($value),
             is_int($value) => (string) $value,
             $value instanceof Money => $value->format(',', ''),
             default => $value->format('d/m/Y'),

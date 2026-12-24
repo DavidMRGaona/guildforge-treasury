@@ -29,6 +29,26 @@ final class CsvFileTest extends TestCase
         $this->assertSame("\u{FEFF}'=1+1\n'=1+1\n\"'+34 600\"\n'-5\n'@SUM(A1)\n\"'\tx\"\n\"'\rx\"\n-5,00\n", $bytes);
     }
 
+    /**
+     * Whoever opens it may split it by commas: what follows one is the start of a cell there
+     */
+    public function test_nothing_runs_however_the_file_is_split(): void
+    {
+        $texts = ['x,=1+1' => "x,'=1+1", 'x;=1+1' => "x;'=1+1", "x\n@SUM(A1)" => "x\n'@SUM(A1)", 'x,"=1+1"' => 'x,"\'=1+1"', 'Luz, -5 y =' => 'Luz, -5 y =', 'a-b, c+d' => 'a-b, c+d'];
+        $bytes = (new CsvFile)->bytes(new ExportSheet('Libro', [], array_map(static fn (string $text): array => ['01/03/2026', $text], array_keys($texts))));
+        $stream = fopen('php://temp', 'w+b') ?: $this->fail();
+        fwrite($stream, substr($bytes, 3));
+        rewind($stream);
+
+        foreach ($texts as $guarded) {
+            $this->assertSame(['01/03/2026', $guarded], fgetcsv($stream, separator: ';', escape: ''));
+        }
+
+        foreach (preg_split('/[,;\n]/', $bytes) ?: [] as $cell) {
+            $this->assertDoesNotMatchRegularExpression('/^"*[=+\-@]/', $cell);
+        }
+    }
+
     public function test_rows_are_read_one_by_one(): void
     {
         $rows = (static function () {

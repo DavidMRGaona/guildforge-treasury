@@ -15,4 +15,13 @@ final class FormulaGuard
     {
         return preg_match('/^[=+\-@\t\r]/', $text) === 1 ? "'".$text : $text;
     }
+
+    /**
+     * For a text of a CSV, which some program may split by another separator than ours: what follows
+     * one of them inside the text would be the start of a cell there
+     */
+    public static function neutraliseInCsv(string $text): string
+    {
+        return (string) preg_replace('/([,;\t\r\n]["\']*)(?=[=+\-@])/', "$1'", self::neutralise($text));
+    }
 }
