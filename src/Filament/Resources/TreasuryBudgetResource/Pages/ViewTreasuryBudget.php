@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
 use Modules\Treasury\Filament\Support\BudgetActions;
+use Modules\Treasury\Filament\Support\BudgetExport;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -38,6 +39,7 @@ final class ViewTreasuryBudget extends ViewRecord
             BudgetActions::edit($draftUrl),
             BudgetActions::approve(),
             BudgetActions::versions(),
+            BudgetExport::action(),
             ChangeHistory::budget(),
             BudgetActions::delete(),
         ];

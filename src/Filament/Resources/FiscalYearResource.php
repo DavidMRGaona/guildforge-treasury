@@ -35,6 +35,7 @@ use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\EditOpening;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\OpenFirstFiscalYear;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\PrintAnnualAccounts;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
 use Modules\Treasury\Filament\Support\ClosingTables;
@@ -204,6 +205,7 @@ final class FiscalYearResource extends BaseResource
             'view' => ViewFiscalYear::route('/{record}'),
             'edit' => EditOpening::route('/{record}/apertura'),
             'closing' => ViewClosing::route('/{record}/cierre'),
+            'accounts-sheet' => PrintAnnualAccounts::route('/{record}/cierre/hoja'),
         ];
     }
 

@@ -13,6 +13,7 @@ use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ActivityActions;
 use Modules\Treasury\Filament\Support\BudgetActions;
+use Modules\Treasury\Filament\Support\BudgetExport;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -48,6 +49,7 @@ final class ViewTreasuryActivity extends ViewRecord
                 BudgetActions::edit($draftUrl),
                 BudgetActions::fix(),
                 BudgetActions::versions(),
+                BudgetExport::action(),
                 ChangeHistory::budget(),
                 BudgetActions::delete(),
             ])
