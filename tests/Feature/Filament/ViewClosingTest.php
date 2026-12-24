@@ -198,6 +198,16 @@ final class ViewClosingTest extends ModuleTestCase
         $this->page()->assertActionDisabled('approveYear')->assertSee('Para aprobarlo hay que reabrirlo');
     }
 
+    public function test_whoever_is_approving_is_told_that_a_payment_changed_the_year_meanwhile(): void
+    {
+        $this->closed($this->year);
+        $page = $this->page()->mountAction('approveYear')->fillForm(['assembly_on' => '2027-01-20', 'minutes' => 'Acta 1/2027', 'confirmation' => true]);
+        TreasuryFiscalYearModel::query()->sole()->update(['outdated_since' => now()]);
+
+        $page->callMountedAction()->assertNotified('El ejercicio está desfasado: ha cambiado algún cobro automático después de cerrarlo. Reábrelo y ciérralo otra vez.');
+        $this->assertSame('closed', TreasuryFiscalYearModel::query()->sole()->status);
+    }
+
     public function test_the_report_is_written_until_it_is_approved(): void
     {
         $page = $this->page()

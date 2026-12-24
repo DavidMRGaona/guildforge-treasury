@@ -83,7 +83,7 @@ final class ClosingActions
             ->color('success')
             ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('close', $record))
             ->hidden(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->status !== FiscalYearStatus::Closed->value && ! OpenDialog::isOf($livewire, self::APPROVE, $record))
-            ->disabled(static fn (TreasuryFiscalYearModel $record): bool => $record->outdated_since !== null)
+            ->disabled(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->outdated_since !== null && ! OpenDialog::isOf($livewire, self::APPROVE, $record))
             ->tooltip(static fn (TreasuryFiscalYearModel $record): ?string => $record->outdated_since === null ? null : FiscalYearActions::refusal(FiscalYearRefusal::Outdated))
             ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('approve.heading', ['year' => $record->label]))
             ->modalDescription(self::text('approve.description'))
