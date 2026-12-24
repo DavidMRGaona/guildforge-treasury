@@ -12,7 +12,10 @@ use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
+use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
@@ -21,10 +24,28 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
 
 final readonly class SettlementService implements SettlementServiceInterface
 {
-    public function __construct(private BudgetRepositoryInterface $budgets) {}
+    public function __construct(
+        private BudgetRepositoryInterface $budgets,
+        private AnnualAccountsRepositoryInterface $accounts,
+    ) {}
 
     public function ofYear(string $fiscalYearId): SettlementDTO
     {
+        $accounts = $this->accounts->of($fiscalYearId);
+
+        // Once closed, what it was closed with: the catalogues may have changed since
+        if ($accounts instanceof AnnualAccounts) {
+            return new SettlementDTO($this->budgets->currentOf(BudgetOwner::fiscalYear($fiscalYearId)), array_map(static fn (PlannedCategory $category): SettlementLineDTO => new SettlementLineDTO(
+                categoryId: $category->categoryId,
+                type: $category->type,
+                line: $category->line,
+                name: $category->name,
+                nameNow: null,
+                planned: $category->planned,
+                actual: $category->actual,
+            ), $accounts->budget->categories));
+        }
+
         return $this->settlement(BudgetOwner::fiscalYear($fiscalYearId), $this->sums('fiscal_year_id', $fiscalYearId)[$fiscalYearId] ?? []);
     }
 

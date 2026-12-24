@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
+use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Entities\FiscalYear;
@@ -66,6 +67,7 @@ final readonly class AnnualAccountsCalculator
         private BudgetRepositoryInterface $budgets,
         private TreasuryBalancesInterface $balances,
         private BalanceCheckStandingsInterface $checks,
+        private GrantFiguresInterface $figures,
     ) {}
 
     public function of(FiscalYear $year): AnnualAccounts
@@ -211,27 +213,27 @@ final readonly class AnnualAccountsCalculator
      */
     private function grants(FiscalYear $year, ?AnnualAccounts $before): array
     {
-        $until = $this->sharesOf(static fn (Builder $years): Builder => $years->where('position', '<=', $year->position));
-        $inYear = $this->sharesOf(static fn (Builder $years): Builder => $years->whereKey($year->id));
-        $inAll = $this->sharesOf(static fn (Builder $years): Builder => $years);
+        $until = $this->figures->untilYear($year->id);
+        $inYear = $this->figures->ofYear($year->id);
         $pending = $this->pendingSpentOn($year);
+        $ids = array_values(array_unique([...array_keys($until), ...array_keys($pending)]));
+        $inAll = $this->figures->ofEach($ids);
         $outcomes = [];
 
         $grants = TreasuryGrantModel::query()
             ->with('activity')
-            ->whereKey(array_unique([...array_keys($until), ...array_keys($pending)]))
+            ->whereKey($ids)
             ->orderBy('granter')
             ->orderBy('reference')
             ->orderBy('id')
             ->get();
 
         foreach ($grants as $grant) {
-            $of = static fn (array $shares, GrantShareKind $kind): Money => Money::fromCents($shares[$grant->id][$kind->value] ?? 0);
             $was = $before?->grant($grant->id);
             $status = GrantStatus::from($grant->status);
-            $received = $of($until, GrantShareKind::Received);
-            $repaid = $of($until, GrantShareKind::Repaid);
-            $spent = $of($until, GrantShareKind::Spent)->plus(Money::fromCents($pending[$grant->id] ?? 0));
+            $received = $until[$grant->id]->received ?? Money::zero();
+            $repaid = $until[$grant->id]->repaid ?? Money::zero();
+            $spent = ($until[$grant->id]->spent ?? Money::zero())->plus(Money::fromCents($pending[$grant->id] ?? 0));
             $earnedBefore = $was->earned ?? Money::zero();
             $counts = new GrantRecognition(
                 granted: $grant->granted() ?? Money::zero(),
@@ -240,9 +242,9 @@ final readonly class AnnualAccountsCalculator
                 received: $received,
                 spent: $spent,
                 repaid: $repaid,
-                repaidInYear: $of($inYear, GrantShareKind::Repaid),
-                receivedInAll: $of($inAll, GrantShareKind::Received),
-                repaidInAll: $of($inAll, GrantShareKind::Repaid),
+                repaidInYear: $inYear[$grant->id]->repaid ?? Money::zero(),
+                receivedInAll: $inAll[$grant->id]->received,
+                repaidInAll: $inAll[$grant->id]->repaid,
                 earnedBefore: $earnedBefore,
             );
             $outcomes[] = new GrantOutcome(
@@ -253,9 +255,9 @@ final readonly class AnnualAccountsCalculator
                 status: $status,
                 granted: $grant->granted(),
                 grantedOn: $grant->granted_on === null ? null : new DateTimeImmutable($grant->granted_on->format('Y-m-d')),
-                received: $of($inYear, GrantShareKind::Received),
+                received: $inYear[$grant->id]->received ?? Money::zero(),
                 spent: $spent->minus($was->spentUntil ?? Money::zero()),
-                repaid: $of($inYear, GrantShareKind::Repaid),
+                repaid: $inYear[$grant->id]->repaid ?? Money::zero(),
                 receivedUntil: $received,
                 spentUntil: $spent,
                 repaidUntil: $repaid,
@@ -267,30 +269,6 @@ final readonly class AnnualAccountsCalculator
         }
 
         return $outcomes;
-    }
-
-    /**
-     * What is shared to each grant in some years
-     *
-     * @param  \Closure(Builder<TreasuryFiscalYearModel>): Builder<TreasuryFiscalYearModel>  $which
-     * @return array<string, array<string, int>> cents, by grant and kind
-     */
-    private function sharesOf(\Closure $which): array
-    {
-        $cents = [];
-        $rows = TreasuryGrantShareModel::query()->toBase()->from('treasury_grant_shares as shares')
-            ->join('treasury_entries as entries', 'entries.id', '=', 'shares.entry_id')
-            ->whereIn('entries.fiscal_year_id', $which(TreasuryFiscalYearModel::query())->select('id')->toBase())
-            ->groupBy('shares.grant_id', 'shares.kind')
-            ->select('shares.grant_id', 'shares.kind')
-            ->selectRaw('sum(shares.counted_cents) as cents')
-            ->get();
-
-        foreach ($rows as $row) {
-            $cents[(string) $row->grant_id][(string) $row->kind] = (int) $row->cents;
-        }
-
-        return $cents;
     }
 
     /**
