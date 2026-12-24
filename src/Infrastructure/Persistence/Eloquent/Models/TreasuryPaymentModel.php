@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -32,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryPaymentSourceModel|null $source
+ * @property-read Collection<int, TreasuryVoucherModel> $vouchers
  */
 final class TreasuryPaymentModel extends Model
 {
@@ -74,5 +77,15 @@ final class TreasuryPaymentModel extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(TreasuryPaymentSourceModel::class, 'source_type', 'type');
+    }
+
+    /**
+     * Those that wait with it while no entry says it
+     *
+     * @return HasMany<TreasuryVoucherModel, $this>
+     */
+    public function vouchers(): HasMany
+    {
+        return $this->hasMany(TreasuryVoucherModel::class, 'payment_id')->orderBy('sort');
     }
 }

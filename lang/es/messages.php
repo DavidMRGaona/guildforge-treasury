@@ -1401,6 +1401,7 @@ return [
                 'source_lost' => 'Su origen ya no tiene el cobro',
                 'kept' => 'Cobro revisado y conservado',
                 'annulled_by_hand' => 'Cobro revisado y anulado',
+                'vouchers_deleted' => 'Justificantes borrados mientras el cobro esperaba',
                 'matched' => 'Emparejada con una línea del banco',
                 'matched_alone' => 'Emparejada sola con su línea del banco',
                 'unmatched' => 'Separada de su línea del banco',
@@ -1553,6 +1554,7 @@ return [
             'day' => 'Con fecha futura',
             'account' => 'Sin cuenta elegida en los ajustes',
             'cap' => 'Por encima de 999.999,99 €',
+            'before_start' => 'Anterior al primer ejercicio',
         ],
         'waits_help' => [
             'fiscal_year' => 'Se apunta solo cuando se abra el ejercicio de su fecha.',
@@ -1560,6 +1562,7 @@ return [
             'day' => 'Se apunta solo cuando llegue el día.',
             'account' => 'Elige las cuentas en Configuración → Tesorería.',
             'cap' => 'Revisa el importe en su origen.',
+            'before_start' => 'Ya está en los saldos iniciales y no se apunta. Se ve aquí porque guarda justificantes.',
         ],
         'empty' => [
             'heading' => 'No queda ninguno por apuntar',
@@ -1612,6 +1615,19 @@ return [
                 'done' => 'Cobro anulado',
             ],
         ],
+        'vouchers' => [
+            'kept' => '{1} Guarda 1 justificante|[2,*] Guarda :count justificantes',
+            'label' => 'Ver justificantes',
+            'heading' => 'Justificantes guardados con el cobro',
+            'description' => 'Son de la entrada que tuvo el cobro. Si vuelve al libro, vuelven con él.',
+            'delete' => [
+                'label' => 'Borrar justificantes',
+                'heading' => '¿Borrar los justificantes del cobro?',
+                'description' => '{1} Se borra su justificante, con su fichero si lo tiene. El cobro sigue como está: si vuelve al libro, volverá sin él.|[2,*] Se borran sus :count justificantes, con sus ficheros. El cobro sigue como está: si vuelve al libro, volverá sin ellos.',
+                'confirmation' => 'Entiendo que se borran para siempre',
+                'done' => 'Justificantes borrados',
+            ],
+        ],
         'gone' => 'El cobro ya no está pendiente.',
         'refusals' => [
             'source_unknown' => 'Ningún módulo activo ofrece ya estos cobros.',
@@ -1622,6 +1638,7 @@ return [
             'still_paid' => 'Su origen dice que el cobro existe, así que no se anula. La entrada vuelve a seguirlo.',
             'source_unreadable' => 'Ahora no se puede preguntar a su origen, y no se ha cambiado nada. Vuelve a intentarlo más tarde.',
             'no_open_year' => 'El ejercicio del cobro está aprobado y no hay otro abierto para el contraasiento. Abre uno antes.',
+            'vouchers_changed' => 'Los justificantes del cobro han cambiado mientras lo mirabas y no se ha borrado ninguno. Puede que el cobro haya vuelto al libro con ellos.',
         ],
     ],
 

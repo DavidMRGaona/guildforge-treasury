@@ -72,8 +72,11 @@ final class VoucherMediaSource extends EloquentColumnMediaSource implements Conc
     {
         $entry = $record->getRelationValue('entry');
 
-        return $entry instanceof TreasuryEntryModel && Gate::forUser($user)->allows('view', $entry)
-            ? TreasuryEntryResource::getUrl('view', ['record' => $entry])
-            : null;
+        return match (true) {
+            // It waits with its payment, and is seen beside it
+            ! $entry instanceof TreasuryEntryModel => Gate::forUser($user)->allows('viewAny', TreasuryEntryModel::class) ? TreasuryEntryResource::getUrl('payments') : null,
+            Gate::forUser($user)->allows('view', $entry) => TreasuryEntryResource::getUrl('view', ['record' => $entry]),
+            default => null,
+        };
     }
 }

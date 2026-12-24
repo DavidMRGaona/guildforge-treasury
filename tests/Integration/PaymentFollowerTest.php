@@ -29,6 +29,7 @@ use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
@@ -322,6 +323,25 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertCount(3, $this->entered());
         $this->assertSame($file->path, app(VoucherServiceInterface::class)->of($first)->vouchers[0]->file?->path);
         $this->assertSame([], $this->store()->released);
+    }
+
+    public function test_only_the_vouchers_somebody_saw_are_deleted_while_it_waits(): void
+    {
+        [$entry, $file] = $this->withAFile();
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+        $id = (string) $this->payment()?->id;
+        $follower = app(PaymentFollowerInterface::class);
+
+        $this->assertRefused(PaymentRefusal::VouchersChanged, static fn () => $follower->dropVouchers($id, new VoucherList()->fingerprint(), null));
+        $this->assertSame([], $this->store()->released);
+
+        $follower->dropVouchers($id, app(VoucherRepositoryInterface::class)->keptWith($id)->fingerprint(), null);
+        $this->assertSame([$file->path], $this->store()->released);
+        $this->assertSame('vouchers_deleted', $this->lastChange($entry)[0]);
+
+        // None is left
+        $this->assertRefused(PaymentRefusal::VouchersChanged, static fn () => $follower->dropVouchers($id, new VoucherList()->fingerprint(), null));
     }
 
     public function test_one_annulled_after_the_assembly_leaves_its_vouchers_with_what_was_approved(): void

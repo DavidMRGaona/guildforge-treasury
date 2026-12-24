@@ -63,6 +63,11 @@ final readonly class EloquentVoucherRepository implements VoucherRepositoryInter
         return $this->of($entryId);
     }
 
+    public function keptWith(string $paymentId): VoucherList
+    {
+        return $this->listOf(TreasuryVoucherModel::query()->where('payment_id', $paymentId)->orderBy('sort')->get()->toBase());
+    }
+
     public function dropKept(string $paymentId): array
     {
         $dropped = [];

@@ -21,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\DTOs\PaymentSourceDTO;
 use Modules\Treasury\Application\Services\PayersInterface;
@@ -74,7 +75,11 @@ final class ManagePayments extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(TreasuryPaymentModel::query()->with('source')->where('state', PaymentState::Waiting->value))
+            ->query(TreasuryPaymentModel::query()
+                ->with('source')
+                ->withCount('vouchers')
+                // Also those that wait for nothing and keep vouchers, which nobody would see otherwise
+                ->where(static fn (Builder $query): Builder => $query->where('state', PaymentState::Waiting->value)->orWhereHas('vouchers')))
             ->heading($this->text('table'))
             ->modelLabel($this->text('model.singular'))
             ->pluralModelLabel($this->text('model.plural'))
@@ -92,13 +97,14 @@ final class ManagePayments extends Page implements HasTable
                     ->description(fn (TreasuryPaymentModel $record): HtmlString => new HtmlString(
                         '<span class="sm:hidden">'.$record->paid_on?->format('d/m/Y').'</span>'
                         .'<span class="block">'.e($this->payerOf($record)?->title).'</span>'
-                        .'<span class="block md:hidden">'.e($this->reason($record)).'</span>',
+                        .'<span class="block md:hidden">'.e($this->reason($record)).'</span>'
+                        .'<span class="block">'.e($this->vouchersOf($record)).'</span>',
                     ))
                     ->wrap(),
                 TextColumn::make('waits_for')
                     ->label($this->text('fields.waits_for'))
                     ->state($this->reason(...))
-                    ->description(fn (TreasuryPaymentModel $record): string => $this->text('waits_help.'.$record->waits_for))
+                    ->description(fn (TreasuryPaymentModel $record): string => $this->text('waits_help.'.($record->waits_for ?? $record->state)))
                     ->wrap()
                     ->visibleFrom('md'),
                 TextColumn::make('source')
@@ -114,7 +120,9 @@ final class ManagePayments extends Page implements HasTable
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
+                    PaymentActions::vouchers(),
                     PaymentActions::annul(),
+                    PaymentActions::deleteVouchers(),
                 ]),
             ])
             ->emptyStateHeading($this->text('empty.heading'))
@@ -219,8 +227,16 @@ final class ManagePayments extends Page implements HasTable
 
         return implode(' · ', array_filter([
             $reason instanceof WaitReason ? $this->text('waits.'.$reason->value) : null,
+            $payment->state === PaymentState::BeforeStart->value ? $this->text('waits.before_start') : null,
             $payment->unavailable_since === null ? null : $this->text('review.notice'),
         ]));
+    }
+
+    private function vouchersOf(TreasuryPaymentModel $payment): string
+    {
+        $count = (int) $payment->getAttribute('vouchers_count');
+
+        return $count === 0 ? '' : PaymentActions::choice('vouchers.kept', $count);
     }
 
     private function source(string $type): ?PaymentSourceDTO

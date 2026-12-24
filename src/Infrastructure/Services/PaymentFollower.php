@@ -140,6 +140,21 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         }
     }
 
+    public function dropVouchers(string $paymentId, string $read, ?string $actorId): void
+    {
+        DB::transaction(function () use ($paymentId, $read, $actorId): void {
+            $this->lock->share();
+            $payment = $this->locked($paymentId);
+            $waiting = $this->vouchers->keptWith($payment->id);
+
+            if ($waiting->vouchers === [] || ! hash_equals($waiting->fingerprint(), $read)) {
+                throw PaymentRefusedException::because(PaymentRefusal::VouchersChanged);
+            }
+
+            $this->dropKept($payment, ChangeAction::VouchersDeleted, $actorId);
+        });
+    }
+
     public function takeOutOf(string $fiscalYearId, ?string $actorId): void
     {
         // Each entry first and then its vouchers, as whoever writes them does
@@ -207,10 +222,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         }
 
         // Those of an entry it had before, if it was waiting: it will not come back for them
-        foreach ($this->vouchers->dropKept($payment->id) as $entryId => $vouchers) {
-            $this->changes->add(ChangeSubject::Entry, $entryId, $action, $vouchers->changesTo(new VoucherList), $actorId);
-        }
-
+        $this->dropKept($payment, $action, $actorId);
         $payment->annul();
         $this->payments->save($payment);
 
@@ -496,10 +508,26 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
 
     private function unavailable(string $paymentId): SourcePayment
     {
-        $found = $this->payments->find($paymentId) ?? throw PaymentNotFoundException::withId($paymentId);
-        $payment = $this->payments->lock($found->sourceType, $found->sourceId);
+        $payment = $this->locked($paymentId);
 
         return $payment->isUnavailable() ? $payment : throw PaymentRefusedException::because(PaymentRefusal::NotUnavailable);
+    }
+
+    private function locked(string $paymentId): SourcePayment
+    {
+        $found = $this->payments->find($paymentId) ?? throw PaymentNotFoundException::withId($paymentId);
+
+        return $this->payments->lock($found->sourceType, $found->sourceId);
+    }
+
+    /**
+     * Told in the history of the entry they were of
+     */
+    private function dropKept(SourcePayment $payment, ChangeAction $action, ?string $actorId): void
+    {
+        foreach ($this->vouchers->dropKept($payment->id) as $entryId => $vouchers) {
+            $this->changes->add(ChangeSubject::Entry, $entryId, $action, $vouchers->changesTo(new VoucherList), $actorId);
+        }
     }
 
     private function isApproved(Entry $entry): bool

@@ -140,7 +140,7 @@ final class ChangeHistory
      */
     public static function deletedEntries(): Action
     {
-        return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry, [ChangeAction::Deleted, ChangeAction::Annulled, ChangeAction::AnnulledByHand, ChangeAction::TakenOut]);
+        return self::deleted(self::DELETED_ENTRIES, 'deleted_entries', ChangeSubject::Entry, [ChangeAction::Deleted, ChangeAction::Annulled, ChangeAction::AnnulledByHand, ChangeAction::TakenOut, ChangeAction::VouchersDeleted]);
     }
 
     /**

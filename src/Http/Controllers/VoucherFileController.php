@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Domain\ValueObjects\VoucherFile;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -34,15 +35,16 @@ final class VoucherFileController extends Controller
         abort_unless($user instanceof UserModel && $panel instanceof Panel && $user->canAccessPanel($panel) && Gate::forUser($user)->allows('viewAny', TreasuryEntryModel::class), 404);
 
         // PostgreSQL refuses a malformed uuid instead of finding nothing
-        $row = Str::isUuid($voucher) ? TreasuryVoucherModel::query()->with('entry')->find($voucher) : null;
+        $row = Str::isUuid($voucher) ? TreasuryVoucherModel::query()->with(['entry', 'payment'])->find($voucher) : null;
         $file = $row?->file();
-        $entry = $row?->entry;
-        abort_unless($file instanceof VoucherFile && $entry instanceof TreasuryEntryModel && Gate::forUser($user)->allows('view', $entry), 404);
+        // While it waits with its payment there is no entry, and whoever sees the ledger sees both
+        $of = $row->entry ?? $row?->payment;
+        abort_unless($file instanceof VoucherFile && $of !== null && ($of instanceof TreasuryPaymentModel || Gate::forUser($user)->allows('view', $of)), 404);
 
         try {
             return $responder->respond($file->path, $file->kind, TreasuryTexts::text('vouchers.download', [
-                'day' => $entry->occurred_on->format('Y-m-d'),
-                'concept' => $entry->concept,
+                'day' => (string) ($of instanceof TreasuryPaymentModel ? $of->paid_on : $of->occurred_on)?->format('Y-m-d'),
+                'concept' => (string) $of->concept,
                 'number' => (string) $row->document_number,
             ]));
         } catch (PrivateFileRefusedException|PrivateFileUnavailableException $failure) {

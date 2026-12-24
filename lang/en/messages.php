@@ -1401,6 +1401,7 @@ return [
                 'source_lost' => 'Its source has the payment no more',
                 'kept' => 'Payment reviewed and kept',
                 'annulled_by_hand' => 'Payment reviewed and annulled',
+                'vouchers_deleted' => 'Vouchers deleted while the payment waited',
                 'matched' => 'Matched with a line of the bank',
                 'matched_alone' => 'Matched by itself with its line of the bank',
                 'unmatched' => 'Taken from its line of the bank',
@@ -1553,6 +1554,7 @@ return [
             'day' => 'On a day to come',
             'account' => 'No account chosen in the settings',
             'cap' => 'Above €999,999.99',
+            'before_start' => 'Before the first fiscal year',
         ],
         'waits_help' => [
             'fiscal_year' => 'It is entered by itself once the fiscal year of its day is opened.',
@@ -1560,6 +1562,7 @@ return [
             'day' => 'It is entered by itself when the day comes.',
             'account' => 'Choose the accounts in Settings → Treasury.',
             'cap' => 'Check the amount at its source.',
+            'before_start' => 'It is in the opening balances already and is not entered. It is seen here because it keeps vouchers.',
         ],
         'empty' => [
             'heading' => 'None left to enter',
@@ -1612,6 +1615,19 @@ return [
                 'done' => 'Payment annulled',
             ],
         ],
+        'vouchers' => [
+            'kept' => '{1} Keeps 1 voucher|[2,*] Keeps :count vouchers',
+            'label' => 'See vouchers',
+            'heading' => 'Vouchers kept with the payment',
+            'description' => 'They are of the entry the payment had. If it comes back to the ledger, they come back with it.',
+            'delete' => [
+                'label' => 'Delete vouchers',
+                'heading' => 'Delete the vouchers of the payment?',
+                'description' => '{1} Its voucher is deleted, with its file if it has one. The payment stays as it is: if it comes back to the ledger, it comes back without it.|[2,*] Its :count vouchers are deleted, with their files. The payment stays as it is: if it comes back to the ledger, it comes back without them.',
+                'confirmation' => 'I understand that they are deleted for ever',
+                'done' => 'Vouchers deleted',
+            ],
+        ],
         'gone' => 'The payment is no longer pending.',
         'refusals' => [
             'source_unknown' => 'No active module offers these payments any more.',
@@ -1622,6 +1638,7 @@ return [
             'still_paid' => 'Its source says the payment exists, so it is not annulled. The entry follows it again.',
             'source_unreadable' => 'Its source cannot be asked now, and nothing has been changed. Try again later.',
             'no_open_year' => 'The fiscal year of the payment is approved and no other is open for the reversal. Open one first.',
+            'vouchers_changed' => 'The vouchers of the payment have changed while you were looking at it and none has been deleted. The payment may be in the ledger again, with them.',
         ],
     ],
 

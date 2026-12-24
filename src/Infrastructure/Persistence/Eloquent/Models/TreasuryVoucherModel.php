@@ -30,6 +30,7 @@ use Modules\Treasury\Domain\ValueObjects\VoucherFile;
  * @property string|null $file_kind
  * @property int|null $file_bytes
  * @property-read TreasuryEntryModel|null $entry
+ * @property-read TreasuryPaymentModel|null $payment
  */
 final class TreasuryVoucherModel extends Model
 {
@@ -65,6 +66,14 @@ final class TreasuryVoucherModel extends Model
     public function entry(): BelongsTo
     {
         return $this->belongsTo(TreasuryEntryModel::class, 'entry_id');
+    }
+
+    /**
+     * @return BelongsTo<TreasuryPaymentModel, $this>
+     */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryPaymentModel::class, 'payment_id');
     }
 
     public function voucher(): Voucher

@@ -33,7 +33,12 @@ interface VoucherRepositoryInterface
     public function giveBack(string $paymentId, string $entryId): VoucherList;
 
     /**
-     * Deletes those that waited with a payment, and lets go of their files, since it will not come back
+     * Those that wait with a payment
+     */
+    public function keptWith(string $paymentId): VoucherList;
+
+    /**
+     * Deletes those that waited with a payment, and lets go of their files
      *
      * @return array<string, VoucherList> what was deleted, by the entry it was of
      */

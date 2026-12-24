@@ -9,6 +9,8 @@ use App\Domain\Media\ValueObjects\MediaFileId;
 use App\Domain\PrivateFiles\Exceptions\PrivateFileRefusedException;
 use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Domain\PrivateFiles\PrivateFileRefusal;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\VoucherDraftDTO;
 use Modules\Treasury\Application\Services\VoucherFilesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
@@ -19,11 +21,16 @@ use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherFile;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Filament\Media\VoucherMediaSource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use RuntimeException;
+use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -31,7 +38,9 @@ use Tests\Support\Modules\ModuleTestCase;
  */
 final class VoucherFilesTest extends ModuleTestCase
 {
+    use ActsWithTreasuryPermissions;
     use CreatesTreasury;
+    use InteractsWithModulePanel;
     use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
@@ -170,6 +179,24 @@ final class VoucherFilesTest extends ModuleTestCase
         $this->deleteEntry($entry->id);
         $this->assertFalse($source->usesFile(new MediaFileId($file->path)));
         $this->assertSame(0, TreasuryVoucherModel::query()->count());
+    }
+
+    /**
+     * Its entry is not in the ledger: the library leads to where it is seen meanwhile
+     */
+    public function test_the_media_library_leads_to_one_that_waits_with_its_payment(): void
+    {
+        $file = $this->aFile();
+        $entry = $this->anEntry(vouchers: [new Voucher(null, null, file: $file)]);
+        TreasuryPaymentSourceModel::query()->create(['type' => 'club.cuota', 'label' => 'Cuotas']);
+        $payment = TreasuryPaymentModel::query()->create(['source_type' => 'club.cuota', 'source_id' => '1', 'state' => 'before_start']);
+        TreasuryVoucherModel::query()->update(['entry_id' => null, 'payment_id' => $payment->id, 'left_entry_id' => $entry->id]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class]);
+        $source = app(VoucherMediaSource::class);
+        $urlFor = static fn (UserModel $user): ?string => $source->editUrl(TreasuryVoucherModel::query()->sole()->id, $user);
+
+        $this->assertSame(TreasuryEntryResource::getUrl('payments'), $urlFor($this->userWith(TreasuryPermissions::VIEW_ANY)));
+        $this->assertNull($urlFor($this->userWith()));
     }
 
     /**
