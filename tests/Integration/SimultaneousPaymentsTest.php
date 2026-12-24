@@ -132,7 +132,10 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
             app(FiscalYearServiceInterface::class)->delete($this->year->id, null);
         }, then: function (): void {
             $this->assertSame([], $this->entered());
-            $this->assertDatabaseCount('treasury_vouchers', 0);
+            // Nor lost what somebody attached meanwhile: it waits with its payment
+            $this->assertDatabaseCount('treasury_vouchers', 1);
+            $this->assertDatabaseHas('treasury_vouchers', ['url' => 'https://example.org/recibo', 'entry_id' => null]);
+            $this->assertDatabaseMissing('treasury_vouchers', ['payment_id' => null]);
             $this->assertStringContainsString('example.org/recibo', (string) TreasuryChangeModel::query()->where('action', 'taken_out')->sole()->toJson(JSON_UNESCAPED_SLASHES));
         }, waitsFor: 'treasury_entries');
     }

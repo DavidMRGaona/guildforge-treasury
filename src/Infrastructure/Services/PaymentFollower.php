@@ -205,6 +205,8 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             $this->takeOut($payment, $entry, $action, $actorId);
         }
 
+        // Those of an entry it had before, if it was waiting: it will not come back for them
+        $this->vouchers->dropKept($payment->id);
         $payment->annul();
         $this->payments->save($payment);
 
@@ -288,7 +290,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         );
 
         $this->entries->save($entry);
-        $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Entered, [], null);
+        $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Entered, new VoucherList()->changesTo($this->vouchers->giveBack($payment->id, $entry->id)), null);
         $this->years->outdate($place->year->id);
         $payment->enter($terms, $this->placement->accountFor($terms->method) ?? $place->accountId);
     }
@@ -451,10 +453,14 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         $this->changes->add(ChangeSubject::Entry, $reversal->id, $actorId === null ? ChangeAction::Entered : ChangeAction::Created, [], $actorId);
     }
 
+    /**
+     * Annulled, its vouchers go with it. Only waiting, somebody's papers are not lost because its
+     * source says another day: they wait too, and are of the entry it has when it comes back.
+     */
     private function takeOut(SourcePayment $payment, Entry $entry, ChangeAction $action, ?string $actorId): void
     {
         $changes = [...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($entry->id)->changesTo(new VoucherList)];
-        $this->vouchers->replace($entry->id, new VoucherList);
+        $action === ChangeAction::TakenOut ? $this->vouchers->keepFor($payment->id, $entry->id) : $this->vouchers->replace($entry->id, new VoucherList);
         $this->entries->delete($entry->id);
         $this->changes->add(ChangeSubject::Entry, $entry->id, $action, $changes, $actorId);
         $this->years->outdate($entry->fiscalYearId);

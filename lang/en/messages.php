@@ -100,7 +100,7 @@ return [
             'explained' => 'An automatic payment has changed since it was closed, so what was closed is not what the ledger says any more. To approve it, reopen it and close it again.',
         ],
         'delete' => [
-            'automatic' => '{1} The automatic payment it has will leave the ledger and wait for its fiscal year again. The account, category and activity it was given are lost, and its vouchers.|[2,*] The :count automatic payments it has will leave the ledger and wait for their fiscal year again. The accounts, categories and activities they were given are lost, and their vouchers.',
+            'automatic' => '{1} The automatic payment it has will leave the ledger and wait for its fiscal year again. The account, category and activity it was given are lost. Its vouchers are kept and come back with it.|[2,*] The :count automatic payments it has will leave the ledger and wait for their fiscal year again. The accounts, categories and activities they were given are lost. Their vouchers are kept and come back with them.',
             'heading' => 'Delete the fiscal year :label?',
             'description' => 'Only for a fiscal year opened by mistake.',
             'description_first' => 'Only for a fiscal year opened by mistake. Its opening goes too: the opening balances, what was left of the loans, deposits and money held for others, and what was pending. The categories stay in Catalogues → Treasury categories.',
@@ -889,8 +889,8 @@ return [
                     'text' => 'The justification account asks for the supplier and, of each voucher, its number, its day and the tax number.',
                 ],
                 'only_links' => [
-                    'title' => 'Vouchers with only a link',
-                    'text' => 'They are out of the site, where they may be lost. Keep the file too: you may be asked for it for years.',
+                    'title' => 'Vouchers without their file',
+                    'text' => 'Some voucher is only a link to somewhere else, where it may be lost. Attach the file too: you may be asked for it for years.',
                 ],
                 'big_prize' => [
                     'title' => 'Prizes of more than 300 €',
@@ -1328,6 +1328,7 @@ return [
             'url' => 'Write a full address starting with https://',
             'issuer_tax_id' => 'Only letters and digits, 20 at most.',
         ],
+        'grant_without_file' => 'It is shared to a grant and some voucher is only a link to somewhere else, where it may be lost. Attach the file too: you may be asked for it for years.',
         'losing_files' => 'Some files are going to be deleted: those you remove, those you change for another and those of the vouchers you delete.',
         'losing_confirmation' => 'I understand that those files are deleted for good',
         'download' => ':day :concept :number',

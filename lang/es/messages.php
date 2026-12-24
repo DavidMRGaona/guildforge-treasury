@@ -100,7 +100,7 @@ return [
             'explained' => 'Desde que se cerró ha cambiado algún cobro automático, así que lo cerrado ya no es lo que dice el libro. Para aprobarlo hay que reabrirlo y cerrarlo otra vez.',
         ],
         'delete' => [
-            'automatic' => '{1} El cobro automático que tiene saldrá del libro y volverá a esperar a su ejercicio. Se pierden la cuenta, la partida y la actividad que se le hayan cambiado, y sus justificantes.|[2,*] Los :count cobros automáticos que tiene saldrán del libro y volverán a esperar a su ejercicio. Se pierden las cuentas, partidas y actividades que se les hayan cambiado, y sus justificantes.',
+            'automatic' => '{1} El cobro automático que tiene saldrá del libro y volverá a esperar a su ejercicio. Se pierden la cuenta, la partida y la actividad que se le hayan cambiado. Sus justificantes se guardan y vuelven con él.|[2,*] Los :count cobros automáticos que tiene saldrán del libro y volverán a esperar a su ejercicio. Se pierden las cuentas, partidas y actividades que se les hayan cambiado. Sus justificantes se guardan y vuelven con ellos.',
             'heading' => '¿Eliminar el ejercicio :label?',
             'description' => 'Solo para un ejercicio abierto por error.',
             'description_first' => 'Solo para un ejercicio abierto por error. Se borrará también su apertura: los saldos iniciales, lo que quedaba de los préstamos, fianzas y fondos de terceros, y los pendientes de cobro y pago. Las partidas siguen en Catálogos → Partidas de tesorería.',
@@ -889,8 +889,8 @@ return [
                     'text' => 'La cuenta justificativa pide el proveedor y, de cada justificante, el número, la fecha de emisión y el NIF.',
                 ],
                 'only_links' => [
-                    'title' => 'Justificantes solo con enlace',
-                    'text' => 'Están fuera de la web, donde se pueden perder. Guarda también el fichero: te lo pueden pedir durante años.',
+                    'title' => 'Justificantes sin su fichero',
+                    'text' => 'Algún justificante es solo un enlace a otro sitio, donde se puede perder. Adjunta también el fichero: te lo pueden pedir durante años.',
                 ],
                 'big_prize' => [
                     'title' => 'Premios de más de 300 €',
@@ -1328,6 +1328,7 @@ return [
             'url' => 'Escribe una dirección completa que empiece por https://',
             'issuer_tax_id' => 'Solo letras y cifras, 20 como máximo.',
         ],
+        'grant_without_file' => 'Está imputada a una subvención y algún justificante es solo un enlace a otro sitio, donde se puede perder. Adjunta también el fichero: te lo pueden pedir durante años.',
         'losing_files' => 'Hay ficheros que se van a borrar: los que quitas, los que cambias por otro y los de los justificantes que borras.',
         'losing_confirmation' => 'Entiendo que esos ficheros se borran para siempre',
         'download' => ':day :concept :number',

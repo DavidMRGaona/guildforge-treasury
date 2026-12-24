@@ -30,7 +30,7 @@ enum GrantNotice: string
     case OtherActivity = 'other_activity';
     /** No voucher, or some detail its account has to say is missing */
     case Incomplete = 'incomplete';
-    /** Its vouchers are only links to somewhere else, where they may be lost */
+    /** Some of its vouchers is only a link to somewhere else, where it may be lost */
     case OnlyLinks = 'only_links';
     /** A prize of more than 300 €, subject to withholding */
     case BigPrize = 'big_prize';

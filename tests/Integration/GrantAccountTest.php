@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Domain\PrivateFiles\PrivateFileKind;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\GrantAccountDTO;
@@ -29,6 +30,7 @@ use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherFile;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -210,6 +212,8 @@ final class GrantAccountTest extends ModuleTestCase
 
         return [
             'only that its voucher is out of the site' => [[], [$link]],
+            'nothing when it has its file' => [['vouchers' => [self::voucher(['file' => self::file()])]], []],
+            'one of its vouchers without its file' => [['vouchers' => [self::voucher(['file' => self::file()]), self::voucher()]], [$link]],
             'nothing when it is not of the grant' => [['shared' => 0, 'vouchers' => [], 'creditor' => null], []],
             'paid after the deadline' => [['on' => '2026-06-11'], [GrantNotice::PaidLate, $link]],
             'paid on its last day' => [['on' => '2026-06-10'], [$link]],
@@ -383,6 +387,11 @@ final class GrantAccountTest extends ModuleTestCase
         return new Voucher(...[...[
             'id' => null, 'url' => 'https://example.com/factura.pdf', 'documentNumber' => 'F-1', 'issuedOn' => new DateTimeImmutable('2026-02-20'), 'issuerTaxId' => 'B12345674',
         ], ...$change]);
+    }
+
+    private static function file(): VoucherFile
+    {
+        return new VoucherFile(VoucherFile::FOLDER.'0193f0e8-0000-7000-8000-000000000001', PrivateFileKind::Pdf, 10);
     }
 
     private function spent(Grant $grant, int $cents, int $shared, string $on, string $concept, string $category): Entry

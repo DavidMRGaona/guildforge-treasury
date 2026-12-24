@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -48,8 +50,10 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategory
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 
 /**
  * «Asociación → Tesorería»: the ledger, the module's main entry. Seen with any treasury permission,
@@ -226,6 +230,9 @@ final class TreasuryEntryResource extends BaseResource
 
             Section::make(TreasuryTexts::text('vouchers.title'))
                 ->schema([
+                    Callout::make(TreasuryTexts::text('vouchers.grant_without_file'))
+                        ->warning()
+                        ->visible(self::isGrantWithoutFile(...)),
                     View::make($vouchers)
                         ->viewData(static fn (TreasuryEntryModel $record): array => ['vouchers' => $record->vouchers]),
                 ]),
@@ -369,6 +376,21 @@ final class TreasuryEntryResource extends BaseResource
             ->emptyStateHeading(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year' : 'empty.heading'))
             ->emptyStateDescription(static fn (): string => self::text(self::yearNow() === null ? 'empty.no_year_description' : 'empty.description'))
             ->defaultSort(static fn (Builder $query): Builder => $query->orderByDesc('occurred_on')->orderByDesc('id'));
+    }
+
+    /**
+     * As the page of the grant tells: an expense of it, while something is expected of it, with some
+     * voucher that is only a link
+     */
+    private static function isGrantWithoutFile(TreasuryEntryModel $record): bool
+    {
+        return $record->reverses_entry_id === null
+            && $record->vouchers->contains(static fn (TreasuryVoucherModel $voucher): bool => $voucher->file_path === null)
+            && $record->grantShares->contains(static function (TreasuryGrantShareModel $share): bool {
+                $status = GrantStatus::from($share->grant->status);
+
+                return $share->kind === GrantShareKind::Spent->value && $status->wasGranted() && ! $status->isOver();
+            });
     }
 
     /**

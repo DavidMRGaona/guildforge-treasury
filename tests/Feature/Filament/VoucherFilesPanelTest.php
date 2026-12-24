@@ -14,6 +14,8 @@ use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -30,6 +32,7 @@ use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ReadsNotices;
 use Modules\Treasury\Tests\Support\StoresVoucherFiles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -237,6 +240,27 @@ final class VoucherFilesPanelTest extends ModuleTestCase
             ->callMountedAction();
 
         $this->assertSame([$file->path], $this->store()->released);
+    }
+
+    #[TestWith([GrantStatus::Granted, true])]
+    #[TestWith([GrantStatus::Closed, false])]
+    public function test_an_expense_of_a_grant_with_only_a_link_is_told_about(GrantStatus $status, bool $isTold): void
+    {
+        $grant = $this->aGrant();
+        $link = new Voucher(null, 'https://example.com');
+        $file = new Voucher(null, null, file: $this->aFile());
+        $notice = 'algún justificante es solo un enlace';
+        $spent = [$this->share($grant, GrantShareKind::Spent, 500)];
+        $told = $this->anEntry(vouchers: [$file, $link], activityId: $grant->activityId, grants: $spent)->id;
+        $complete = $this->anEntry(vouchers: [new Voucher(null, 'https://example.com', file: $this->aFile())], activityId: $grant->activityId, grants: $spent)->id;
+        $unshared = $this->anEntry(vouchers: [$link], activityId: $grant->activityId)->id;
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, $status));
+
+        $page = Livewire::test(ViewTreasuryEntry::class, ['record' => $told]);
+        $isTold ? $page->assertSee($notice) : $page->assertDontSee($notice);
+        foreach ([$complete, $unshared] as $id) {
+            Livewire::test(ViewTreasuryEntry::class, ['record' => $id])->assertDontSee($notice);
+        }
     }
 
     public function test_no_file_is_taken_while_impersonating(): void

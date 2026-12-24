@@ -92,8 +92,7 @@ final readonly class GrantAccountDTO
                 && (($grant->runsFrom instanceof DateTimeImmutable && $voucher->issuedOn < $grant->runsFrom) || ($grant->runsUntil instanceof DateTimeImmutable && $voucher->issuedOn > $grant->runsUntil)))),
             $this->about(GrantNotice::OtherActivity, static fn (GrantExpenseDTO $expense): bool => ! $expense->isOfActivity),
             $this->about(GrantNotice::Incomplete, static fn (GrantExpenseDTO $expense): bool => ! $expense->isComplete()),
-            // Every voucher is a link until it may hold its file
-            $this->about(GrantNotice::OnlyLinks, static fn (GrantExpenseDTO $expense): bool => $expense->vouchers->vouchers !== []),
+            $this->about(GrantNotice::OnlyLinks, static fn (GrantExpenseDTO $expense): bool => $expense->vouchers->anyWithoutFile()),
             $this->about(GrantNotice::BigPrize, static fn (GrantExpenseDTO $expense): bool => $expense->isPrize && $expense->amount->cents > self::PRIZE_NOTICE_CENTS),
         ];
 
