@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Support;
 
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
+use Modules\Treasury\Application\Services\StatementStandingsInterface;
 use Modules\Treasury\Domain\Enums\BalanceSection;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
@@ -20,6 +22,8 @@ use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
@@ -60,6 +64,7 @@ final class ClosingNotices
                 static fn (CheckedBalance $check): string => $check->name,
                 array_filter($accounts->checks, static fn (CheckedBalance $check): bool => ! $check->isSquared()),
             )), $accountsPage, ['day' => $year->ends_on->format('d/m/Y')]),
+            self::bankLines($accounts->endsOn),
             $shortfalls === [] ? null : self::told('shortfalls', ['shortfalls' => implode(' ', $shortfalls)], $accountsPage),
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
@@ -107,6 +112,24 @@ final class ClosingNotices
         $told = self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl());
 
         return $told === null ? [] : [$told];
+    }
+
+    /**
+     * What the bank says until its last day and nobody has dealt with: some of it may be missing in
+     * the ledger
+     *
+     * @return Told|null
+     */
+    private static function bankLines(DateTimeImmutable $until): ?array
+    {
+        $pending = app(StatementStandingsInterface::class)->pendingUntil($until);
+        $names = [];
+
+        foreach (TreasuryAccountModel::query()->whereKey(array_keys($pending))->orderBy('sort')->orderBy('id')->pluck('name', 'id') as $id => $name) {
+            $names[] = self::text('bank_lines.account', ['name' => $name, 'count' => (string) $pending[$id]]);
+        }
+
+        return self::counted('bank_lines', array_sum($pending), TreasuryStatementLineResource::getUrl(), ['day' => $until->format('d/m/Y'), 'names' => implode(', ', $names)]);
     }
 
     /**
@@ -164,11 +187,12 @@ final class ClosingNotices
     }
 
     /**
+     * @param  array<string, string>  $replace
      * @return Told|null
      */
-    private static function counted(string $kind, int $count, string $link): ?array
+    private static function counted(string $kind, int $count, string $link, array $replace = []): ?array
     {
-        return $count === 0 ? null : [...self::told($kind, link: $link), 'title' => trans_choice('treasury::messages.closing.notices.'.$kind.'.title', $count, ['count' => $count])];
+        return $count === 0 ? null : [...self::told($kind, $replace, $link), 'title' => trans_choice('treasury::messages.closing.notices.'.$kind.'.title', $count, ['count' => $count])];
     }
 
     /**

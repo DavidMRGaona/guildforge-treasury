@@ -53,7 +53,7 @@ final class TreasuryAccountModel extends Model
     }
 
     /** What holds an account in place, for withExists() */
-    public const array HOLDERS = ['openingBalance', 'entries', 'entriesTo', 'balanceChecks'];
+    public const array HOLDERS = ['openingBalance', 'entries', 'entriesTo', 'balanceChecks', 'statementImports'];
 
     /**
      * What was in it when the first fiscal year started
@@ -102,5 +102,13 @@ final class TreasuryAccountModel extends Model
     public function balanceChecks(): HasMany
     {
         return $this->hasMany(TreasuryBalanceCheckModel::class, 'account_id');
+    }
+
+    /**
+     * @return HasMany<TreasuryStatementImportModel, $this>
+     */
+    public function statementImports(): HasMany
+    {
+        return $this->hasMany(TreasuryStatementImportModel::class, 'account_id');
     }
 }

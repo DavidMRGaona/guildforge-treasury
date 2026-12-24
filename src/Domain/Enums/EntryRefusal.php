@@ -62,6 +62,9 @@ enum EntryRefusal: string
     /** It comes from another module: it is corrected there, and never deleted nor undone by hand */
     case FollowsItsSource = 'follows_its_source';
 
+    /** It goes with a line of the bank: how much, where and what it is stay until that is undone */
+    case Matched = 'matched';
+
     /** What is shared among grants is written by hand: one that follows its source changes by itself */
     case AutomaticInGrants = 'automatic_in_grants';
 

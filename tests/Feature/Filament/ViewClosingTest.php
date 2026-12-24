@@ -8,8 +8,10 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantAccountInterface;
+use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
@@ -31,12 +33,15 @@ use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\ViewTreasur
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\ImportsStatements;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -47,6 +52,7 @@ final class ViewClosingTest extends ModuleTestCase
 {
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
+    use ImportsStatements;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = 'treasury';
@@ -63,12 +69,19 @@ final class ViewClosingTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryBudgetResource::class, TreasuryEntryResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryActivityResource::class]);
+        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryBudgetResource::class, TreasuryEntryResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryStatementLineResource::class, TreasuryActivityResource::class]);
         $this->travelTo('2027-02-01 10:00:00');
         $this->treasurer = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE);
         $this->actingAs($this->treasurer);
         $this->bank = $this->anAccount();
         $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000]));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->forgetStatementFiles();
+
+        parent::tearDown();
     }
 
     public function test_an_open_year_shows_what_its_accounts_would_be(): void
@@ -138,6 +151,24 @@ final class ViewClosingTest extends ModuleTestCase
         $this->anEntry(EntryKind::Expense, 500, '2027-01-12', activityId: $grant->activityId);
         $this->page($second)->assertSee('Un cobro de subvenciones sin imputar')->assertSee('Un gasto de una actividad subvencionada sin imputar');
         $this->assertNotSame($income->id, TreasuryEntryResource::grantUnshared(TreasuryEntryModel::query())->sole()->id);
+    }
+
+    public function test_it_says_what_the_bank_says_until_its_last_day_and_nobody_dealt_with(): void
+    {
+        $this->page()->assertDontSee('del banco sin resolver');
+        $savings = $this->anAccount('Ahorro');
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['261230', -1_000, 'UNO'], ['261231', -500, 'DOS'], ['270102', -300, 'TRES']], from: '261201', to: '270131')), fileAccount: 0);
+        $this->importFile($savings->id, $this->norma43($this->norma43Account([['261215', 200, 'INTERESES']], from: '261201', to: '261231', but: ['account' => '210008131023456789'])), fileAccount: 0);
+
+        $this->page()->assertSee('3 líneas del banco sin resolver')->assertSee('Hasta el 31/12/2026: Banco (2), Ahorro (1).');
+
+        $interest = TreasuryStatementLineModel::query()->where('account_id', $savings->id)->sole();
+        app(StatementMatchServiceInterface::class)->enter($interest->id, new StatementEntryDTO(EntryKind::Income, 'Intereses', $this->usual('Otros ingresos')), null);
+        $this->page()->assertSee('Hasta el 31/12/2026: Banco (2).');
+
+        // It is told, and stops nobody
+        $this->page()->callAction('closeYear')->assertHasNoFormErrors()->assertDontSee('del banco sin resolver');
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'closed']);
     }
 
     public function test_what_goes_below_zero_after_the_year_is_not_told_of_it(): void

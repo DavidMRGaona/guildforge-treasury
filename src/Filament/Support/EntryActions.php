@@ -179,9 +179,13 @@ final class EntryActions
 
             return null;
         }, static fn (string $id): string => app(EntryRepositoryInterface::class)->find($id)?->fingerprint() ?? '')
-            ->modalDescription(static fn (TreasuryEntryModel $record): string => $record->grantShares->isEmpty()
-                ? self::text('delete_description')
-                : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]));
+            ->modalDescription(static fn (TreasuryEntryModel $record): string => implode(' ', array_filter([
+                $record->grantShares->isEmpty()
+                    ? self::text('delete_description')
+                    : self::text('delete_shared_description', ['grants' => implode(', ', GrantShareFields::told($record))]),
+                $record->statementMatches->isEmpty() ? null : self::text('delete_matched_description'),
+                $record->settles_pending_id === null ? null : self::text('delete_settles_description'),
+            ])));
     }
 
     public static function refusal(EntryRefusal $refusal): string
@@ -204,7 +208,7 @@ final class EntryActions
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             // Nor is what it settles
             EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares,
-            EntryRefusal::ChangedMeanwhile, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
+            EntryRefusal::ChangedMeanwhile, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }
 

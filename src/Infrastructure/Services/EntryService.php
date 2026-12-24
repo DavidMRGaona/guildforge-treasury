@@ -35,6 +35,7 @@ use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\StatementMatchRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
@@ -56,6 +57,7 @@ final readonly class EntryService implements EntryServiceInterface
         private GrantRepositoryInterface $grants,
         private PendingRepositoryInterface $pendings,
         private PendingSettling $settling,
+        private StatementMatchRepositoryInterface $matches,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
@@ -92,6 +94,7 @@ final readonly class EntryService implements EntryServiceInterface
             $after = $this->entry($id, $data, $this->openYearOf($data->occurredOn), $before, $undoes, $before->createdBy);
             $this->refuse($undoes instanceof Entry ? $this->reversalFits($after, $undoes, $before->fiscalYearId) : $this->placesRefusal($after, $before));
             $this->refuse($this->sharesRefusal($after, $before));
+            $this->refuse($this->matchRefusal($after, $before));
             $changes = $before->changesTo($after, $this->names());
 
             // Saved as it was: nothing to tell
@@ -293,6 +296,21 @@ final readonly class EntryService implements EntryServiceInterface
 
         return array_all($undone->shares, static fn (GrantShare $share): bool => ($byGrant[$share->grantId] ?? null)?->kind === $share->kind
             && $share->amount->cents <= $byGrant[$share->grantId]->amount->cents);
+    }
+
+    /**
+     * One that goes with a line of the bank keeps what makes them the same: how much, where and what
+     * it is
+     */
+    private function matchRefusal(Entry $after, Entry $before): ?EntryRefusal
+    {
+        $isSame = $after->kind === $before->kind
+            && $after->amount->cents === $before->amount->cents
+            && $after->accountId === $before->accountId
+            && $after->toAccountId === $before->toAccountId
+            && $after->effect()->cents === $before->effect()->cents;
+
+        return $isSame || $this->matches->ofEntry($before->id) === [] ? null : EntryRefusal::Matched;
     }
 
     /**
