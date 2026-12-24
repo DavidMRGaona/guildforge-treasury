@@ -50,6 +50,9 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Se puede cerrar cuando ha pasado su último día y están aprobados los anteriores. Lo que se tiene menos lo que se debe se calcula aparte del resultado, y si no coinciden no se cierra.
   - Lo pendiente de cobro y de pago cuenta en el ejercicio que lo deja. De una subvención cuenta como ingreso lo que se ha gastado de ella, hasta lo concedido: lo cobrado de más es una deuda, y lo gastado que falta por cobrar, un derecho de cobro.
   - Al cerrar se guarda una copia de todo, con los nombres de ese día, y desde entonces solo se enseña esa copia. Hasta que la asamblea la apruebe se puede reabrir: se borra la copia y se conservan los pendientes y la memoria.
+  - **Aprobar las cuentas** pide la fecha de la asamblea, el acta y marcar una casilla. Desde entonces nada del ejercicio cambia: un error se deshace con un contraasiento en el ejercicio abierto. Se siguen pudiendo cambiar los justificantes, el nombre de una partida o los datos de una subvención, sin que se muevan las cuentas aprobadas.
+  - Si una subvención cambia después de cerrar, se avisa antes de aprobar y la diferencia cuenta en el ejercicio siguiente.
+  - Cada ejercicio enseña con qué empieza: el balance que dejó el anterior.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo y el último día en que se comprobó sin diferencia.
 - **Comprobar saldo**, en cada cuenta: se escribe lo que hay de verdad al acabar un día (el efectivo contado o lo que da el banco) y se compara con el libro.
   - Se guarda quién la hizo, la nota y lo que decía el libro. No apunta nada: una diferencia se enseña y lleva a las entradas de esa cuenta.
