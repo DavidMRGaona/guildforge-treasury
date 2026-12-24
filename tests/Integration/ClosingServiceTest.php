@@ -82,11 +82,11 @@ final class ClosingServiceTest extends ModuleTestCase
     {
         // What no service does: the balance of the account and the result say something different
         TreasuryEntryModel::query()->sole()->update(['settled_cents' => -100]);
-        Log::spy();
+        $log = Log::spy();
 
         $this->assertRefused(FiscalYearRefusal::DoesNotBalance, fn () => $this->close());
 
-        Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context === ['fiscal_year_id' => $this->year->id, 'gap_cents' => -100]);
+        $log->shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context === ['fiscal_year_id' => $this->year->id, 'gap_cents' => -100]);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'open']);
     }
 

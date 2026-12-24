@@ -192,6 +192,9 @@ final class ViewClosingTest extends ModuleTestCase
         Livewire::test(ListFiscalYears::class)->assertTableActionHasLabel('closing', 'Ver las cuentas', $year->fresh());
     }
 
+    /**
+     * @return Testable<ViewClosing>
+     */
     private function page(?FiscalYear $year = null): Testable
     {
         return Livewire::test(ViewClosing::class, ['record' => ($year ?? $this->year)->id])->assertOk();
