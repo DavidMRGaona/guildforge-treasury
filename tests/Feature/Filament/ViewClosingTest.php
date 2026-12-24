@@ -9,6 +9,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
@@ -18,17 +19,21 @@ use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\ViewTreasuryBudget;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -107,6 +112,80 @@ final class ViewClosingTest extends ModuleTestCase
 
         $this->aCheck($this->bank, 703_000, '2026-12-31');
         $this->page()->assertDontSee('libro: Banco')->assertSee('no coinciden con el libro: Caja.')->assertSee('Comprobado y sin diferencia');
+    }
+
+    public function test_what_is_settled_already_has_nothing_to_be_shared(): void
+    {
+        $grants = $this->usual('Subvenciones de la actividad');
+        $grant = $this->aGrant();
+        // Of before the first year: in one of its own a grant is told as it is spent
+        $this->correct($this->opening([$this->bank->id => 100_000], [], [$this->pending(PendingDirection::Receivable, 'Subvención de 2025', 60_000)]));
+        $owed = TreasuryPendingModel::query()->sole();
+        $bill = $this->aPending($this->year, cents: 40_000, concept: 'Carpas', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, grantId: $grant->id);
+        $this->approved($this->year);
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        $income = $this->anEntry(EntryKind::Income, 60_000, '2027-01-10', categoryId: $grants, activityId: $grant->activityId, settles: $owed->id);
+        $this->anEntry(EntryKind::Expense, 40_000, '2027-01-11', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, settles: $bill->id);
+
+        $this->page($second)->assertDontSee('sin imputar');
+        $this->assertSame(0, TreasuryEntryResource::grantUnshared(TreasuryEntryModel::query())->count());
+        $account = app(GrantAccountInterface::class)->of($grant->id);
+        $this->assertSame([0, ['Subvenciones de la actividad' => 60_000]], [$account->unshared->cents, array_map(static fn (Money $amount): int => $amount->cents, $account->otherIncome)]);
+
+        // What neither of them settles is still to be shared
+        $this->anEntry(EntryKind::Income, 500, '2027-01-12', categoryId: $grants);
+        $this->anEntry(EntryKind::Expense, 500, '2027-01-12', activityId: $grant->activityId);
+        $this->page($second)->assertSee('Un cobro de subvenciones sin imputar')->assertSee('Un gasto de una actividad subvencionada sin imputar');
+        $this->assertNotSame($income->id, TreasuryEntryResource::grantUnshared(TreasuryEntryModel::query())->sole()->id);
+    }
+
+    public function test_what_goes_below_zero_after_the_year_is_not_told_of_it(): void
+    {
+        $cash = $this->anAccount('Caja', AccountType::Cash);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->anEntry(cents: 1_000, on: '2027-01-10', accountId: $cash->id);
+
+        $this->page()->assertDontSee('Hay algo por debajo de cero');
+    }
+
+    public function test_money_paid_for_others_is_not_told_as_theirs(): void
+    {
+        $this->anEntry(EntryKind::Equity, 5_000, categoryId: $this->anEquityCategory('Pedido conjunto', EquityKind::ThirdParty)->id, movement: EquityMovement::ThirdPartyHandedOver);
+
+        $this->page()
+            ->assertSee('Hay dinero adelantado por cuenta de terceros')
+            ->assertSee('Pedido conjunto (50,00 €)')
+            ->assertSee('Adelantado por cuenta de terceros')
+            ->assertDontSee('Hay dinero de terceros');
+    }
+
+    public function test_a_copy_that_cannot_be_read_is_told_and_the_year_reopened(): void
+    {
+        $this->closed($this->year);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{']);
+
+        Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
+        $this->page()
+            ->assertOk()
+            ->assertSee('No se puede leer la copia de las cuentas')
+            ->assertSee('Reabre el ejercicio y ciérralo otra vez.')
+            ->assertDontSee('Patrimonio neto')
+            ->assertActionHidden('writeReport')
+            ->callAction('reopenYear', ['confirmation' => true])
+            ->assertHasNoFormErrors()
+            ->assertDontSee('No se puede leer la copia de las cuentas')
+            ->assertSee('Patrimonio neto');
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'open']);
+    }
+
+    public function test_a_year_over_one_that_cannot_be_read_says_so(): void
+    {
+        $this->approved($this->year);
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => null]);
+
+        $this->page()->assertSee('no sería lo que aprobó la asamblea');
+        $this->page($second)->assertOk()->assertSee('Este ejercicio parte de las cuentas de uno anterior')->assertActionHidden('closeYear')->assertDontSee('Antes de cerrar');
     }
 
     public function test_what_an_earlier_year_left_is_told_while_it_is_not_settled(): void

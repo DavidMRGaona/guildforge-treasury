@@ -24,6 +24,7 @@ use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -73,6 +74,9 @@ final readonly class AnnualAccountsCalculator
         private GrantFiguresInterface $figures,
     ) {}
 
+    /**
+     * @throws AnnualAccountsUnavailableException when the ones it starts from cannot be read
+     */
     public function of(FiscalYear $year): AnnualAccounts
     {
         $before = $year->isFirst() ? null : $this->before($year);
@@ -118,7 +122,7 @@ final readonly class AnnualAccountsCalculator
             return null;
         }
 
-        return ($previous->isOpen() || $previous->isOutdated ? null : $this->accounts->of($previous->id)) ?? $this->of($previous);
+        return $previous->isOpen() || $previous->isOutdated ? $this->of($previous) : $this->accounts->of($previous->id);
     }
 
     /**

@@ -188,6 +188,7 @@ return [
                 'deposits' => 'Fianza entregada',
                 'receivables' => 'Pendiente de cobro',
                 'grants_receivable' => 'Subvención pendiente de cobro',
+                'third_party_advances' => 'Adelantado por cuenta de terceros',
                 'overdrafts' => 'Cuenta en descubierto',
                 'loans' => 'Préstamo por devolver',
                 'third_parties' => 'Fondos de terceros',
@@ -251,6 +252,13 @@ return [
             'done' => 'Memoria guardada',
             'none' => 'Todavía no se ha escrito.',
         ],
+        'unreadable' => [
+            'title' => 'No se puede leer la copia de las cuentas',
+            'closed' => 'Se guardó al cerrar el ejercicio y ahora falta o está dañada. No se calcula otra en su lugar, porque podría decir otra cosa. Reabre el ejercicio y ciérralo otra vez.',
+            'approved' => 'Se guardó al cerrar el ejercicio y ahora falta o está dañada. No se calcula otra en su lugar, porque no sería lo que aprobó la asamblea. Avisa a quien mantiene el sitio para recuperarla de una copia de seguridad.',
+            'earlier' => 'Este ejercicio parte de las cuentas de uno anterior, y su copia falta o está dañada. Mira la página de cierre de los anteriores para arreglarlo.',
+            'see' => 'Mira la página de cierre del ejercicio: dice cómo arreglarlo.',
+        ],
         'notices' => [
             'heading' => 'Antes de cerrar',
             'description' => 'Conviene mirarlo, pero nada de esto impide cerrar el ejercicio.',
@@ -306,6 +314,11 @@ return [
                 'text' => 'No es de la asociación y sale como deuda: :names.',
                 'link' => 'Ir al libro',
             ],
+            'third_party_advances' => [
+                'title' => 'Hay dinero adelantado por cuenta de terceros',
+                'text' => 'Se ha pagado por otras personas y todavía no lo han dado. Sale como dinero por cobrar: :names.',
+                'link' => 'Ir al libro',
+            ],
             'old_pendings' => [
                 'title' => 'Hay pendientes de ejercicios anteriores',
                 'text' => 'Siguen sin cobrarse o pagarse: :names. Si ya no va a pasar, se pueden dar de baja.',
@@ -327,7 +340,7 @@ return [
             ],
             'public_funding' => [
                 'title' => 'Quizá haya que publicar información de la asociación',
-                'text' => 'Se han cobrado :received en subvenciones, de :income de ingresos. Si son públicas, la Ley 19/2013 de transparencia (artículo 3) obliga a publicar cierta información: cuando pasan de 100.000 € al año, o cuando son al menos el 40 % de los ingresos y llegan a 5.000 €.',
+                'text' => 'Se han cobrado :received en subvenciones, de :collected cobrados en total. En el resultado cuentan :imputed, de :income de ingresos. Si son públicas, la Ley 19/2013 de transparencia (artículo 3) obliga a publicar cierta información: cuando pasan de 100.000 € al año, o cuando son al menos el 40 % de los ingresos y llegan a 5.000 €.',
             ],
         ],
     ],

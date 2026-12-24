@@ -125,7 +125,8 @@ final readonly class GrantAccount implements GrantAccountInterface
 
     /**
      * What came in for the activity and is of none of its grants, by category; and apart, what came in
-     * as money of a grant and nobody has said of which: it is of one of them, told already
+     * as money of a grant and nobody has said of which: it is of one of them, told already. What
+     * settles something pending is of none of them.
      *
      * @param  list<string>  $grantIds  those of the activity
      * @param  list<TreasuryEntryModel>  $entries
@@ -138,8 +139,9 @@ final readonly class GrantAccount implements GrantAccountInterface
             $name = (string) $entry->category?->name;
             $shared = $this->counted($entry, GrantShareKind::Received);
             $isOfAGrant = $entry->category?->reserved === ReservedCategory::Grants->value;
-            $unshared += $isOfAGrant ? $entry->effect_cents - $shared : 0;
-            $rest = $isOfAGrant ? $shared : $entry->effect_cents;
+            $told = $shared + $entry->settled_cents;
+            $unshared += $isOfAGrant ? $entry->effect_cents - $told : 0;
+            $rest = $isOfAGrant ? $told : $entry->effect_cents;
             foreach ($grantIds as $grantId) {
                 $rest -= $this->counted($entry, GrantShareKind::Received, $grantId);
             }

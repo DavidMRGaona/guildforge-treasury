@@ -188,6 +188,7 @@ return [
                 'deposits' => 'Deposit given',
                 'receivables' => 'To be collected',
                 'grants_receivable' => 'Grant to be collected',
+                'third_party_advances' => 'Paid in advance for others',
                 'overdrafts' => 'Overdrawn account',
                 'loans' => 'Loan to be paid back',
                 'third_parties' => 'Money held for others',
@@ -251,6 +252,13 @@ return [
             'done' => 'Report saved',
             'none' => 'Not written yet.',
         ],
+        'unreadable' => [
+            'title' => 'The copy of the accounts cannot be read',
+            'closed' => 'It was kept when the year was closed, and it is missing or damaged now. Nothing is worked out in its place, since it could say something else. Reopen the year and close it again.',
+            'approved' => 'It was kept when the year was closed, and it is missing or damaged now. Nothing is worked out in its place, since it would not be what the assembly approved. Tell whoever maintains the site, to recover it from a backup.',
+            'earlier' => 'This year starts from the accounts of an earlier one, whose copy is missing or damaged. See the closing page of the earlier years to put it right.',
+            'see' => 'See the closing page of the year: it says how to put it right.',
+        ],
         'notices' => [
             'heading' => 'Before closing',
             'description' => 'Worth a look, but none of this stops the year from being closed.',
@@ -306,6 +314,11 @@ return [
                 'text' => 'It is not of the association and shows as a debt: :names.',
                 'link' => 'Go to the ledger',
             ],
+            'third_party_advances' => [
+                'title' => 'There is money paid in advance for others',
+                'text' => 'It was paid for other people and they have not given it yet. It shows as money to be collected: :names.',
+                'link' => 'Go to the ledger',
+            ],
             'old_pendings' => [
                 'title' => 'Something is pending from earlier years',
                 'text' => 'Still not collected or paid: :names. If it never will be, it can be written off.',
@@ -327,7 +340,7 @@ return [
             ],
             'public_funding' => [
                 'title' => 'Information about the association may have to be published',
-                'text' => ':received came in grants, out of :income of income. If they are public, Spanish Law 19/2013 on transparency (article 3) requires certain information to be published: over 100.000 € a year, or at least 40 % of the income when it is 5.000 € or more.',
+                'text' => 'Grants brought in :received, out of :collected collected in all. In the result they count for :imputed, out of :income of income. If they are public, Spanish Law 19/2013 on transparency (article 3) requires certain information to be published: over 100.000 € a year, or at least 40 % of the income when it is 5.000 € or more.',
             ],
         ],
     ],

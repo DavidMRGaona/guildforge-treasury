@@ -48,6 +48,16 @@ final class ClosingTables
     }
 
     /**
+     * In the place of figures that cannot be read
+     *
+     * @return Table
+     */
+    public static function unreadable(): array
+    {
+        return self::table(self::text('unreadable.title'), [], [self::row(self::text('unreadable.see'), [])]);
+    }
+
+    /**
      * Each category, with what the ledger says and what is adjusted when it is closed
      *
      * @return Table

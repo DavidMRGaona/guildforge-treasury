@@ -19,12 +19,14 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 use Throwable;
@@ -123,6 +125,57 @@ final class ClosingServiceTest extends ModuleTestCase
         ], $this->history(ChangeSubject::FiscalYear, $this->year->id));
     }
 
+    public function test_closed_again_with_other_figures_the_following_year_starts_from_them(): void
+    {
+        $this->close();
+        $this->assertSame([-3_000, 7_000], $this->surplusAndNetWorth($this->year));
+        $this->closings()->reopen($this->year->id, null);
+        $this->anEntry(cents: 1_500, on: '2026-06-02');
+        $this->approved($this->year);
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->anEntry(cents: 500, on: '2027-01-10');
+
+        // 100 € less 45 €, and then less 5 €
+        $this->assertSame([-4_500, 5_500], $this->surplusAndNetWorth($this->year));
+        $this->assertSame([-500, 5_000], $this->surplusAndNetWorth($second));
+        $this->assertSame(-4_500, $this->closings()->show($second->id)->accounts->balance->earlierSurplus->cents);
+    }
+
+    /**
+     * @return array<string, array{string|null}> what is there in the place of the copy
+     */
+    public static function damaged(): array
+    {
+        return ['nothing' => [null], 'no JSON' => ['{'], 'of another format' => ['{"format":99}'], 'with something missing' => ['{"format":1,"year":{"label":"2026"}}'], 'with a day that is none' => ['{"format":1,"year":{"label":"2026","starts_on":"x","ends_on":"y"}}']];
+    }
+
+    #[DataProvider('damaged')]
+    public function test_a_copy_that_cannot_be_read_is_never_worked_out_again_and_the_year_may_be_reopened(?string $figures): void
+    {
+        $this->close();
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => $figures]);
+        $log = Log::spy();
+
+        $this->assertUnavailable(fn () => $this->closings()->show($this->year->id));
+        $this->assertUnavailable(fn () => app(SettlementServiceInterface::class)->ofYear($this->year->id));
+        $this->assertUnavailable(fn () => $this->closings()->approve($this->year->id, new DateTimeImmutable('2027-01-20'), 'Acta', 'read', null));
+        $log->shouldHaveReceived('error')->times(3)->withArgs(fn (string $message, array $context): bool => $context['fiscal_year_id'] === $this->year->id);
+
+        $this->closings()->reopen($this->year->id, null);
+        $this->assertSame(['reopened', null, []], array_last($this->history(ChangeSubject::FiscalYear, $this->year->id)));
+        $this->assertSame(FiscalYearStatus::Closed, $this->close()->status);
+        $this->assertSame([-3_000, 7_000], $this->surplusAndNetWorth($this->year));
+    }
+
+    public function test_a_year_is_never_worked_out_over_one_that_cannot_be_read(): void
+    {
+        $this->approved($this->year);
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{']);
+
+        $this->assertUnavailable(fn () => $this->closings()->show($second->id));
+    }
+
     public function test_the_assembly_approves_what_was_read_with_its_day_and_its_minutes(): void
     {
         $this->close();
@@ -167,6 +220,21 @@ final class ClosingServiceTest extends ModuleTestCase
         app(FiscalYearServiceInterface::class)->delete($second->id, null);
 
         $this->assertDatabaseCount('treasury_annual_accounts', 0);
+    }
+
+    /**
+     * @return array{int, int}
+     */
+    private function surplusAndNetWorth(FiscalYear $year): array
+    {
+        $balance = $this->closings()->show($year->id)->accounts->balance;
+
+        return [$balance->surplus->cents, $balance->netWorth()->cents];
+    }
+
+    private function assertUnavailable(\Closure $do): void
+    {
+        $this->assertThrows($do, AnnualAccountsUnavailableException::class);
     }
 
     private function closings(): ClosingServiceInterface

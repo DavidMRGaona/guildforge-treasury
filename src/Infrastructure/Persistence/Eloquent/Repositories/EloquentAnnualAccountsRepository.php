@@ -4,23 +4,33 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
+use DateMalformedStringException;
 use DateTimeImmutable;
+use Illuminate\Support\Facades\Log;
+use JsonException;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
+use UnexpectedValueException;
+use ValueError;
 
 /**
  * Written with the treasury locked, inside a transaction
  */
 final readonly class EloquentAnnualAccountsRepository implements AnnualAccountsRepositoryInterface
 {
-    public function of(string $fiscalYearId): ?AnnualAccounts
+    public function of(string $fiscalYearId): AnnualAccounts
     {
-        $figures = $this->row($fiscalYearId)?->figures;
+        try {
+            return AnnualAccounts::fromJson($this->row($fiscalYearId)->figures ?? '');
+        } catch (JsonException|UnexpectedValueException|DateMalformedStringException|ValueError $exception) {
+            Log::error('What a treasury fiscal year was closed with cannot be read', ['fiscal_year_id' => $fiscalYearId, 'exception' => $exception::class]);
 
-        return $figures === null ? null : AnnualAccounts::fromJson($figures);
+            throw AnnualAccountsUnavailableException::ofYear($fiscalYearId);
+        }
     }
 
     public function reportOf(string $fiscalYearId): AnnualReport

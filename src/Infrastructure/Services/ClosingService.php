@@ -17,6 +17,7 @@ use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
@@ -90,10 +91,10 @@ final readonly class ClosingService implements ClosingServiceInterface
             $this->lock->acquire();
             $year = $this->find($fiscalYearId);
             $year->reopen();
-            $accounts = $this->accounts->of($year->id);
+            $figures = $this->figuresBefore($year);
             $this->years->saveStatus($year);
             $this->accounts->reopen($year->id);
-            $this->tell($year, ChangeAction::Reopened, $accounts instanceof AnnualAccounts ? $this->figures($accounts, isClosing: false) : [], $actorId);
+            $this->tell($year, ChangeAction::Reopened, $figures, $actorId);
             // What changed in an approved year may have been waiting for one that takes it
             PassAllPaymentsJob::dispatch()->afterCommit();
 
@@ -152,7 +153,7 @@ final readonly class ClosingService implements ClosingServiceInterface
     {
         return new YearAccountsDTO(
             $year,
-            ($year->isOpen() ? null : $this->accounts->of($year->id)) ?? $this->calculator->of($year),
+            $year->isOpen() ? $this->calculator->of($year) : $this->accounts->of($year->id),
             $this->accounts->reportOf($year->id),
         );
     }
@@ -166,6 +167,21 @@ final readonly class ClosingService implements ClosingServiceInterface
         $this->refuse($accounts->fingerprint() === $read ? null : FiscalYearRefusal::ChangedMeanwhile);
 
         return $accounts;
+    }
+
+    /**
+     * What it says in its history that is thrown away. Reopening it is how a copy nobody can read is
+     * put right, so it never needs to be read.
+     *
+     * @return list<FieldChange>
+     */
+    private function figuresBefore(FiscalYear $year): array
+    {
+        try {
+            return $this->figures($this->accounts->of($year->id), isClosing: false);
+        } catch (AnnualAccountsUnavailableException) {
+            return [];
+        }
     }
 
     /**

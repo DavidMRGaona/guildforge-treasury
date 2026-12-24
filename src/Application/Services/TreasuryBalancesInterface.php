@@ -43,7 +43,8 @@ interface TreasuryBalancesInterface
      * left. Money held for others is left out: it may be handed over before it is collected. The
      * days of an approved year are not told: nothing can be done about them.
      *
+     * @param  DateTimeImmutable|null  $until  the last day that is looked at; null for every one
      * @return list<ShortfallDTO>
      */
-    public function shortfalls(): array;
+    public function shortfalls(?DateTimeImmutable $until = null): array;
 }

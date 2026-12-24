@@ -49,6 +49,8 @@ final class ClosingNotices
         $items = static fn (BalanceSection $section): array => array_map(self::item(...), $accounts->balance->of($section));
         $accountsPage = TreasuryAccountResource::getUrl();
         $grantsPage = TreasuryGrantResource::getUrl();
+        // What comes after the year is of the next one
+        $shortfalls = Shortfalls::all($accounts->endsOn);
 
         return array_values(array_filter([
             self::counted('unclassified', TreasuryEntryResource::unclassified($entries())->count(), $ledger('unclassified')),
@@ -58,7 +60,7 @@ final class ClosingNotices
                 static fn (CheckedBalance $check): string => $check->name,
                 array_filter($accounts->checks, static fn (CheckedBalance $check): bool => ! $check->isSquared()),
             )), $accountsPage, ['day' => $year->ends_on->format('d/m/Y')]),
-            Shortfalls::all() === [] ? null : self::told('shortfalls', ['shortfalls' => implode(' ', Shortfalls::all())], $accountsPage),
+            $shortfalls === [] ? null : self::told('shortfalls', ['shortfalls' => implode(' ', $shortfalls)], $accountsPage),
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
@@ -67,6 +69,7 @@ final class ClosingNotices
                 array_filter($accounts->grants, static fn (GrantOutcome $grant): bool => $grant->status === GrantStatus::Closed && $grant->position->cents !== 0),
             )), $grantsPage),
             self::named('third_parties', $items(BalanceSection::ThirdParties), TreasuryEntryResource::getUrl()),
+            self::named('third_party_advances', $items(BalanceSection::ThirdPartyAdvances), TreasuryEntryResource::getUrl()),
             self::named('old_pendings', array_values(array_map(self::item(...), array_filter(
                 [...$accounts->balance->of(BalanceSection::Receivables), ...$accounts->balance->of(BalanceSection::Payables)],
                 static fn (BalanceItem $item): bool => $item->detail !== $accounts->year,
@@ -75,6 +78,8 @@ final class ClosingNotices
             $closing->report->text === null ? self::told('no_report') : null,
             $accounts->publicFunding->mayApply() ? self::told('public_funding', [
                 'received' => TreasuryTexts::money($accounts->publicFunding->received),
+                'collected' => TreasuryTexts::money($accounts->publicFunding->collected),
+                'imputed' => TreasuryTexts::money($accounts->publicFunding->imputed),
                 'income' => TreasuryTexts::money($accounts->publicFunding->income),
             ]) : null,
         ]));
@@ -93,7 +98,8 @@ final class ClosingNotices
     }
 
     /**
-     * Expenses of the activity of a grant that still takes them, with some part of no grant
+     * Expenses of the activity of a grant that still takes them, with some part of no grant. One that
+     * settles what a grant pays for is of that grant already.
      *
      * @param  Builder<TreasuryEntryModel>  $entries
      * @return Builder<TreasuryEntryModel>
@@ -107,6 +113,9 @@ final class ClosingNotices
             ->whereNull('payment_id')
             ->whereNull('reverses_entry_id')
             ->whereDoesntHave('reversals')
+            ->whereNot(static fn (Builder $entries): Builder => $entries
+                ->whereRaw('-settled_cents >= amount_cents')
+                ->whereHas('pending', static fn (Builder $pendings): Builder => $pendings->whereNotNull('grant_id')))
             ->whereIn('activity_id', TreasuryGrantModel::query()->select('activity_id')->whereIn('status', $taking))
             ->whereNotIn('category_id', TreasuryCategoryModel::query()->select('id')->where('model_line', ModelLine::RepaidGrants->value)));
     }
