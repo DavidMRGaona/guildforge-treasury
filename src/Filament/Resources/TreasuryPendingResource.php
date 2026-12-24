@@ -207,8 +207,7 @@ final class TreasuryPendingResource extends BaseResource
                     ->state(static fn (TreasuryPendingModel $record): string => TreasuryTexts::money($record->left()))
                     ->alignment(Alignment::End),
             ])
-            /** @param Builder<TreasuryPendingModel> $query */
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->forPanel()->with(['fiscalYear', 'category']))
+            ->modifyQueryUsing(self::shown(...))
             ->filters([
                 SelectFilter::make('situation')
                     // On every filter: the dialog of a row stays open when a change takes it out of them meanwhile
@@ -216,12 +215,7 @@ final class TreasuryPendingResource extends BaseResource
                     ->label(self::text('filters.situation'))
                     ->options([self::LEFT => self::text('filters.left'), 'settled' => self::text('filters.settled')])
                     ->default(self::LEFT)
-                    /** @param Builder<TreasuryPendingModel> $query */
-                    ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
-                        self::LEFT => $query->outstanding(),
-                        'settled' => $query->whereNotIn('treasury_pendings.id', TreasuryPendingModel::query()->outstanding()->select('treasury_pendings.id')),
-                        default => $query,
-                    }),
+                    ->query(static fn (Builder $query, array $data): Builder => self::inSituation($query, $data['value'] ?? null)),
                 SelectFilter::make('direction')
                     ->excludeWhenResolvingRecord()
                     ->label(self::text('fields.direction'))
@@ -259,6 +253,28 @@ final class TreasuryPendingResource extends BaseResource
             'view' => ViewTreasuryPending::route('/{record}'),
             'edit' => EditTreasuryPending::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * @param  Builder<TreasuryPendingModel>  $query
+     * @return Builder<TreasuryPendingModel>
+     */
+    private static function shown(Builder $query): Builder
+    {
+        return $query->forPanel()->with(['fiscalYear', 'category']);
+    }
+
+    /**
+     * @param  Builder<TreasuryPendingModel>  $query
+     * @return Builder<TreasuryPendingModel>
+     */
+    private static function inSituation(Builder $query, mixed $situation): Builder
+    {
+        return match ($situation) {
+            self::LEFT => $query->outstanding(),
+            'settled' => $query->whereNotIn('treasury_pendings.id', TreasuryPendingModel::query()->outstanding()->select('treasury_pendings.id')),
+            default => $query,
+        };
     }
 
     private static function direction(TreasuryPendingModel $record): string
