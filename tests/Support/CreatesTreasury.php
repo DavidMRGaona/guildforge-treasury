@@ -12,7 +12,9 @@ use Modules\Treasury\Application\DTOs\BalanceCheckDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
+use Modules\Treasury\Application\DTOs\PendingDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
+use Modules\Treasury\Application\DTOs\WriteOffDataDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
@@ -22,6 +24,7 @@ use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
+use Modules\Treasury\Application\Services\PendingServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Activity;
@@ -31,6 +34,8 @@ use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
+use Modules\Treasury\Domain\Entities\PendingItem;
+use Modules\Treasury\Domain\Entities\WriteOff;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\BudgetSource;
 use Modules\Treasury\Domain\Enums\CategoryType;
@@ -62,6 +67,7 @@ use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
  * Accounts and fiscal years for the tests, through the module's own services
@@ -121,9 +127,11 @@ trait CreatesTreasury
         ?string $actorId = null,
         ?string $activityId = null,
         array $grants = [],
+        ?string $settles = null,
+        bool $whole = false,
     ): Entry {
         return app(EntryServiceInterface::class)->create(
-            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept, activityId: $activityId, grants: $grants),
+            $this->entryData($kind, $cents, $on, $accountId, $toAccountId, $categoryId, $movement, $concept, activityId: $activityId, grants: $grants, settles: $settles, whole: $whole),
             new VoucherList($vouchers),
             $actorId,
         );
@@ -145,6 +153,8 @@ trait CreatesTreasury
         ?string $notes = null,
         ?string $activityId = null,
         array $grants = [],
+        ?string $settles = null,
+        bool $whole = false,
     ): EntryDataDTO {
         return new EntryDataDTO(
             kind: $kind,
@@ -163,7 +173,51 @@ trait CreatesTreasury
             notes: $notes,
             activityId: $activityId,
             grants: new GrantShareList($grants),
+            settlesPendingId: $settles,
+            settlesWhole: $whole,
         );
+    }
+
+    /**
+     * Something a year leaves to be paid, 90 € of «Suministros», unless told otherwise
+     */
+    protected function aPending(
+        FiscalYear $year,
+        PendingDirection $direction = PendingDirection::Payable,
+        int $cents = 9_000,
+        string $concept = 'Luz de diciembre',
+        ?string $categoryId = null,
+        ?string $activityId = null,
+        ?string $grantId = null,
+    ): PendingItem {
+        return app(PendingServiceInterface::class)->create($year->id, $this->pendingData($direction, $cents, $concept, $categoryId, $activityId, $grantId), null);
+    }
+
+    protected function pendingData(
+        PendingDirection $direction = PendingDirection::Payable,
+        int $cents = 9_000,
+        string $concept = 'Luz de diciembre',
+        ?string $categoryId = null,
+        ?string $activityId = null,
+        ?string $grantId = null,
+    ): PendingDataDTO {
+        return new PendingDataDTO($direction, $concept, Money::fromCents($cents), $categoryId ?? $this->usual($direction === PendingDirection::Payable ? 'Suministros' : 'Donaciones'), $activityId, $grantId);
+    }
+
+    /**
+     * What is left of something pending
+     */
+    protected function leftOf(string $pendingId): int
+    {
+        return TreasuryPendingModel::query()->findOrFail($pendingId)->left()->cents;
+    }
+
+    /**
+     * Gives up all that is left having read it as it is now
+     */
+    protected function writeOff(string $pendingId, FiscalYear $year, string $category = 'Otros gastos', string $reason = 'No contestan', ?string $actorId = null): WriteOff
+    {
+        return app(PendingServiceInterface::class)->writeOff($pendingId, new WriteOffDataDTO($year->id, $this->usual($category), $reason), Money::fromCents($this->leftOf($pendingId)), $actorId);
     }
 
     protected function anActivity(string $name = 'Jornadas 2026'): Activity

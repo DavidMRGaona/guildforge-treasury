@@ -32,7 +32,7 @@ final class TreasuryActivityModel extends Model
     use StoresInstantsInStorageTimezone;
 
     /** What keeps it from being deleted */
-    public const array USES = ['entries', 'budgets', 'grants'];
+    public const array USES = ['entries', 'budgets', 'grants', 'pendings'];
 
     protected $table = 'treasury_activities';
 
@@ -69,6 +69,16 @@ final class TreasuryActivityModel extends Model
     public function grants(): HasMany
     {
         return $this->hasMany(TreasuryGrantModel::class, 'activity_id')->orderBy('granter')->orderBy('reference');
+    }
+
+    /**
+     * What was left pending of it when some year ended
+     *
+     * @return HasMany<TreasuryPendingModel, $this>
+     */
+    public function pendings(): HasMany
+    {
+        return $this->hasMany(TreasuryPendingModel::class, 'activity_id');
     }
 
     public function isArchived(): bool

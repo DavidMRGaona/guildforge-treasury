@@ -24,6 +24,9 @@ enum CategoryRefusal: string
     /** Some budget expects something of it, drafts included: it is not deleted, and its type is fixed */
     case InBudget = 'in_budget';
 
+    /** Something pending counts in it, or something given up: it is not deleted, and its type is fixed */
+    case HasPendings = 'has_pendings';
+
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

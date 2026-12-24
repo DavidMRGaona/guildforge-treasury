@@ -25,6 +25,8 @@ enum ActivityRefusal: string
     case HasGrants = 'has_grants';
     /** Something is still expected of a grant of it: archived, what is left could not be entered */
     case HasOpenGrants = 'has_open_grants';
+    /** Something pending was for it: it is archived instead */
+    case HasPendings = 'has_pendings';
     /** The record chosen is not there, or whoever links it may not see it */
     case LinkUnavailable = 'link_unavailable';
 

@@ -228,7 +228,7 @@ final class TreasuryGrantResource extends BaseResource
                     ->placeholder('—')
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with('activity')->withExists('shares')->withSum(array_combine(
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with('activity')->withExists(TreasuryGrantModel::USES)->withSum(array_combine(
                 array_map(static fn (GrantShareKind $kind): string => 'shares as '.$kind->value.'_cents', GrantShareKind::cases()),
                 array_map(static fn (GrantShareKind $kind): \Closure => static fn (Builder $shares): Builder => $shares->where('kind', $kind->value), GrantShareKind::cases()),
             ), 'counted_cents'))

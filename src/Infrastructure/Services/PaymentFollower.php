@@ -32,6 +32,7 @@ use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\PaymentTerms;
@@ -56,6 +57,8 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
         private ChangeLogInterface $changes,
         private PaymentPlacement $placement,
         private UsualCategories $usualCategories,
+        private PendingRepositoryInterface $pendings,
+        private PendingSettling $settling,
         private PaymentReaderInterface $reader,
         private TreasuryWriteLock $lock,
     ) {}
@@ -271,6 +274,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             notes: $place->isMoved ? $this->movedNote($terms) : null,
             activityId: $like?->activityId,
             paymentId: $payment->id,
+            settles: $like instanceof Entry ? $this->settling->following($like, $terms->amount, $place->year, null) : null,
         );
 
         $this->entries->save($entry);
@@ -306,6 +310,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             notes: $before->isOfDay($terms) ? $entry->notes : $this->notesAfter($before, $entry, $terms, $place->isMoved),
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
+            settles: $this->settling->following($entry, $terms->amount, $place->year, $entry->id),
         );
         $changes = $entry->changesTo($after, $this->names());
 
@@ -430,6 +435,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             createdBy: $actorId,
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
+            settles: $this->settling->undone($entry, $entry->amount),
         );
         $this->entries->save($reversal);
         $this->changes->add(ChangeSubject::Entry, $reversal->id, $actorId === null ? ChangeAction::Entered : ChangeAction::Created, [], $actorId);
@@ -493,7 +499,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
      */
     private function names(): array
     {
-        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names()];
+        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names(), ...$this->pendings->names()];
     }
 
     /**

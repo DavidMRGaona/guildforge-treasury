@@ -36,6 +36,8 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
  * @property string|null $created_by
  * @property string|null $activity_id
  * @property string|null $payment_id
+ * @property string|null $settles_pending_id
+ * @property int $settled_cents
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryFiscalYearModel $fiscalYear
@@ -44,6 +46,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
  * @property-read TreasuryCategoryModel|null $category
  * @property-read TreasuryActivityModel|null $activity
  * @property-read TreasuryPaymentModel|null $payment
+ * @property-read TreasuryPendingModel|null $pending
  * @property-read TreasuryEntryModel|null $reversed
  * @property-read Collection<int, TreasuryEntryModel> $reversals
  * @property-read Collection<int, TreasuryVoucherModel> $vouchers
@@ -66,6 +69,7 @@ final class TreasuryEntryModel extends Model
     protected $fillable = [
         'fiscal_year_id', 'kind', 'occurred_on', 'account_id', 'to_account_id', 'amount_cents', 'effect_cents', 'category_id',
         'movement', 'concept', 'counterparty', 'notes', 'reverses_entry_id', 'created_by', 'activity_id', 'payment_id',
+        'settles_pending_id', 'settled_cents',
     ];
 
     /**
@@ -78,6 +82,7 @@ final class TreasuryEntryModel extends Model
             'occurred_on' => 'date',
             'amount_cents' => 'integer',
             'effect_cents' => 'integer',
+            'settled_cents' => 'integer',
         ];
     }
 
@@ -129,6 +134,16 @@ final class TreasuryEntryModel extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(TreasuryPaymentModel::class, 'payment_id');
+    }
+
+    /**
+     * What it settles of something pending
+     *
+     * @return BelongsTo<TreasuryPendingModel, $this>
+     */
+    public function pending(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryPendingModel::class, 'settles_pending_id');
     }
 
     /**

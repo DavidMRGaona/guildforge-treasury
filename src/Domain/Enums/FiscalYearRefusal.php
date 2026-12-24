@@ -45,6 +45,9 @@ enum FiscalYearRefusal: string
     /** It has a budget, or a draft of one */
     case HasBudget = 'has_budget';
 
+    /** It leaves something pending, or something was given up in it */
+    case HasPendings = 'has_pendings';
+
     /** Payments of other modules changed its figures once closed: it is closed again first */
     case Outdated = 'outdated';
 }

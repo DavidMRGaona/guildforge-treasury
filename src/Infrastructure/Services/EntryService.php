@@ -34,11 +34,13 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
@@ -52,6 +54,8 @@ final readonly class EntryService implements EntryServiceInterface
         private CategoryRepositoryInterface $categories,
         private ActivityRepositoryInterface $activities,
         private GrantRepositoryInterface $grants,
+        private PendingRepositoryInterface $pendings,
+        private PendingSettling $settling,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private TreasuryWriteLock $lock,
@@ -61,7 +65,7 @@ final readonly class EntryService implements EntryServiceInterface
     {
         return DB::transaction(function () use ($data, $vouchers, $actorId): Entry {
             $this->lock->share();
-            $entry = $this->entry(Str::uuid7()->toString(), $data, $this->openYearOf($data->occurredOn), null, $actorId);
+            $entry = $this->entry(Str::uuid7()->toString(), $data, $this->openYearOf($data->occurredOn), null, null, $actorId);
             $this->refuse($this->placesRefusal($entry, null) ?? $this->sharesRefusal($entry, null));
             $this->entries->save($entry);
             $this->vouchers->replace($entry->id, $vouchers);
@@ -84,8 +88,9 @@ final readonly class EntryService implements EntryServiceInterface
                 $before->isAutomatic() => $this->keepingWhatItsSourceSays($before, $data),
                 default => $data,
             };
-            $after = $this->entry($id, $data, $this->openYearOf($data->occurredOn), $before->reversesEntryId, $before->createdBy, $before->paymentId);
-            $this->refuse($before->reversesEntryId === null ? $this->placesRefusal($after, $before) : $this->reversalFits($after, $before->reversesEntryId, $before->fiscalYearId));
+            $undoes = $before->reversesEntryId === null ? null : $this->entries->lock($before->reversesEntryId) ?? throw EntryNotFoundException::withId($before->reversesEntryId);
+            $after = $this->entry($id, $data, $this->openYearOf($data->occurredOn), $before, $undoes, $before->createdBy);
+            $this->refuse($undoes instanceof Entry ? $this->reversalFits($after, $undoes, $before->fiscalYearId) : $this->placesRefusal($after, $before));
             $this->refuse($this->sharesRefusal($after, $before));
             $changes = $before->changesTo($after, $this->names());
 
@@ -108,6 +113,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
             $this->refuse(hash_equals($entry->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $this->refuse($this->sharesRefusal(null, $entry));
+            $this->refuse($entry->isReversal() && ! $this->settling->mayBeSettledAgain($entry) ? EntryRefusal::PendingSettled : null);
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -132,8 +138,8 @@ final readonly class EntryService implements EntryServiceInterface
                 counterparty: $original->counterparty,
                 notes: $data->notes,
                 grants: $data->grants ?? new ReversalOptionsDTO($left, $data->occurredOn, $data->occurredOn, $this->sharesLeftOf($original))->proposal($data->amount),
-            )), $this->openYearOf($data->occurredOn), $id, $actorId);
-            $this->refuse($this->reversalFits($reversal, $id) ?? $this->sharesRefusal($reversal, null));
+            )), $this->openYearOf($data->occurredOn), null, $original, $actorId);
+            $this->refuse($this->reversalFits($reversal, $original) ?? $this->sharesRefusal($reversal, null));
             $this->entries->save($reversal);
             $this->changes->add(ChangeSubject::Entry, $reversal->id, ChangeAction::Created, [], $actorId);
 
@@ -161,6 +167,27 @@ final readonly class EntryService implements EntryServiceInterface
                 $this->refuse($this->sharesRefusal($after, $before));
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
+            }
+        });
+    }
+
+    public function settlePending(string $pendingId, array $reads, ?string $actorId): void
+    {
+        DB::transaction(function () use ($pendingId, $reads, $actorId): void {
+            $this->lock->share();
+            // Every entry first and always in the same order, and then what they settle
+            ksort($reads);
+            $entries = array_map(fn (string $id): Entry => $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id), array_keys($reads));
+            $names = $this->names();
+
+            foreach ($entries as $before) {
+                $year = $this->yearOf($before);
+                $this->refuse($this->stateRefusal($year));
+                $this->refuse(hash_equals($before->fingerprint(), $reads[$before->id]) && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
+                $this->refuse($this->settlesAndShares($before->grants) ? EntryRefusal::SettlesAndShares : null);
+                $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $year, null));
+                $this->entries->save($after);
+                $this->changes->add(ChangeSubject::Entry, $before->id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
             }
         });
     }
@@ -244,11 +271,9 @@ final readonly class EntryService implements EntryServiceInterface
      * @param  string|null  $yearId  the one it is in already: it may stay there though an earlier
      *                               one has been reopened since
      */
-    private function reversalFits(Entry $reversal, string $originalId, ?string $yearId = null): ?EntryRefusal
+    private function reversalFits(Entry $reversal, Entry $original, ?string $yearId = null): ?EntryRefusal
     {
-        $original = $this->entries->lock($originalId) ?? throw EntryNotFoundException::withId($originalId);
-
-        $left = $original->amount->minus($this->entries->reversedOf($originalId, $reversal->id))->minus($reversal->amount);
+        $left = $original->amount->minus($this->entries->reversedOf($original->id, $reversal->id))->minus($reversal->amount);
         $sharesLeft = $this->sharesLeftOf($original, $reversal->id);
 
         return match (true) {
@@ -330,14 +355,26 @@ final readonly class EntryService implements EntryServiceInterface
             categoryId: $data->categoryId,
             notes: $data->notes,
             activityId: $data->activityId,
+            settlesPendingId: $data->settlesPendingId,
+            settlesWhole: $data->settlesWhole,
         );
     }
 
-    private function entry(string $id, EntryDataDTO $data, FiscalYear $year, ?string $reversesEntryId, ?string $createdBy, ?string $paymentId = null): Entry
+    /**
+     * @param  Entry|null  $before  how it was, when it is stored
+     * @param  Entry|null  $undoes  the one it undoes, locked, when it is a reversal
+     */
+    private function entry(string $id, EntryDataDTO $data, FiscalYear $year, ?Entry $before, ?Entry $undoes, ?string $createdBy): Entry
     {
         $grants = GrantShareKind::of($data->kind) === [] ? new GrantShareList : $data->grants;
         // Said as what it is, before it is no entry at all
         $this->refuse($grants->total()->cents > $data->amount->cents ? EntryRefusal::SharedTooMuch : null);
+        $settles = match (true) {
+            $undoes instanceof Entry => $this->settling->undone($undoes, $data->amount, $before?->id),
+            $data->settlesPendingId === null || ! $data->kind->takesActivity() => null,
+            default => $this->settling->settle($data->settlesPendingId, $data->settlesWhole, $data->kind, $data->amount, $year, $before),
+        };
+        $this->refuse($settles instanceof SettledPending && $this->settlesAndShares($grants) ? EntryRefusal::SettlesAndShares : null);
 
         return new Entry(
             id: $id,
@@ -352,12 +389,18 @@ final readonly class EntryService implements EntryServiceInterface
             movement: $data->kind === EntryKind::Equity ? $data->movement : null,
             counterparty: $data->counterparty,
             notes: $data->notes,
-            reversesEntryId: $reversesEntryId,
+            reversesEntryId: $undoes?->id,
             createdBy: $createdBy,
             activityId: $data->kind->takesActivity() ? $data->activityId : null,
             grants: $grants,
-            paymentId: $paymentId,
+            paymentId: $before?->paymentId,
+            settles: $settles,
         );
+    }
+
+    private function settlesAndShares(GrantShareList $grants): bool
+    {
+        return array_any($grants->shares, static fn (GrantShare $share): bool => $share->kind !== GrantShareKind::Spent);
     }
 
     /**
@@ -442,7 +485,7 @@ final readonly class EntryService implements EntryServiceInterface
      */
     private function names(): array
     {
-        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names(), ...$this->grants->names()];
+        return [...$this->accounts->names(), ...$this->categories->names(), ...$this->activities->names(), ...$this->grants->names(), ...$this->pendings->names()];
     }
 
     private function refuse(?EntryRefusal $refusal): void

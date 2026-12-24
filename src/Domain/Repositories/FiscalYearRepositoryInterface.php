@@ -28,6 +28,13 @@ interface FiscalYearRepositoryInterface
     public function oldestOpen(): ?FiscalYear;
 
     /**
+     * Those that take entries, the oldest first
+     *
+     * @return list<FiscalYear>
+     */
+    public function open(): array;
+
+    /**
      * Whether some year before that position is not approved yet
      */
     public function anyEarlierNotApproved(int $position): bool;

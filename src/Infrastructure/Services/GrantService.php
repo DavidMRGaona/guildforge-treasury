@@ -20,6 +20,7 @@ use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 final readonly class GrantService implements GrantServiceInterface
@@ -27,6 +28,7 @@ final readonly class GrantService implements GrantServiceInterface
     public function __construct(
         private GrantRepositoryInterface $grants,
         private ActivityRepositoryInterface $activities,
+        private PendingRepositoryInterface $pendings,
         private ChangeLogInterface $changes,
         private GrantRemindersInterface $reminders,
         private TreasuryWriteLock $lock,
@@ -83,7 +85,7 @@ final readonly class GrantService implements GrantServiceInterface
     {
         $this->find($id);
 
-        return $this->grants->hasShares($id) ? GrantRefusal::HasShares : null;
+        return $this->usesRefusal($id);
     }
 
     /**
@@ -117,7 +119,16 @@ final readonly class GrantService implements GrantServiceInterface
 
     private function statusRefusal(Grant $after): ?GrantRefusal
     {
-        return ! $after->status->wasGranted() && $this->grants->hasShares($after->id) ? GrantRefusal::HasShares : null;
+        return $after->status->wasGranted() ? null : $this->usesRefusal($after->id);
+    }
+
+    private function usesRefusal(string $id): ?GrantRefusal
+    {
+        return match (true) {
+            $this->grants->hasShares($id) => GrantRefusal::HasShares,
+            $this->pendings->anyOfGrant($id) => GrantRefusal::HasPendings,
+            default => null,
+        };
     }
 
     private function takesNewThings(string $activityId): bool

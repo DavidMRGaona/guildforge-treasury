@@ -14,7 +14,14 @@ use Modules\Treasury\Application\DTOs\SettlementDTO;
  */
 interface SettlementServiceInterface
 {
+    /**
+     * What counts in its result so far: what settles something pending counted in another year. What
+     * the year itself leaves pending is told apart, when it is closed.
+     */
     public function ofYear(string $fiscalYearId): SettlementDTO;
 
+    /**
+     * All that has been collected and paid for it, whatever year it counts in
+     */
     public function ofActivity(string $activityId): ActivitySettlementDTO;
 }

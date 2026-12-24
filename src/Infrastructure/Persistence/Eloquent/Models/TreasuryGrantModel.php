@@ -40,6 +40,9 @@ final class TreasuryGrantModel extends Model
     use HasUuids;
     use StoresInstantsInStorageTimezone;
 
+    /** What keeps it from being deleted, for withExists() */
+    public const array USES = ['shares', 'pendings'];
+
     protected $table = 'treasury_grants';
 
     protected $keyType = 'string';
@@ -70,6 +73,16 @@ final class TreasuryGrantModel extends Model
         return $this->hasMany(TreasuryGrantShareModel::class, 'grant_id');
     }
 
+    /**
+     * What it pays for and is still pending
+     *
+     * @return HasMany<TreasuryPendingModel, $this>
+     */
+    public function pendings(): HasMany
+    {
+        return $this->hasMany(TreasuryPendingModel::class, 'grant_id');
+    }
+
     public function label(): string
     {
         return Grant::labelOf($this->granter, $this->reference);
@@ -85,11 +98,11 @@ final class TreasuryGrantModel extends Model
 
     /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
-     * a row read withExists('shares').
+     * a row read withExists(self::USES).
      */
     public function mayBeDeleted(): bool
     {
-        return ! ($this->hasAttribute('shares_exists') ? $this->getAttribute('shares_exists') : $this->shares()->exists());
+        return array_all(self::USES, fn (string $use): bool => ! ($this->hasAttribute($use.'_exists') ? $this->getAttribute($use.'_exists') : $this->{$use}()->exists()));
     }
 
     /**

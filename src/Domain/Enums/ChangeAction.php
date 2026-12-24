@@ -23,6 +23,11 @@ enum ChangeAction: string
 
     case Fixed = 'fixed';
 
+    /** Something pending was given up */
+    case WrittenOff = 'written_off';
+
+    case WriteOffUndone = 'write_off_undone';
+
     /** Written by a payment of another module, by nobody */
     case Entered = 'entered';
 

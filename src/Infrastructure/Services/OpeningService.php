@@ -25,9 +25,11 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
+use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Jobs\PassAllPaymentsJob;
 
@@ -39,6 +41,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         private AccountRepositoryInterface $accounts,
         private CategoryRepositoryInterface $categories,
         private EntryRepositoryInterface $entries,
+        private PendingRepositoryInterface $pendings,
         private TreasurySettingsInterface $settings,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
@@ -139,6 +142,7 @@ final readonly class OpeningService implements OpeningServiceInterface
     {
         $refusal = $this->balancesRefusal($opening)
             ?? ($this->changesAKindInUse($opening, $fiscalYearId) ? OpeningRefusal::KindFixed : null)
+            ?? ($this->changesAPendingInUse($opening, $fiscalYearId) ? OpeningRefusal::PendingInUse : null)
             ?? $this->namesRefusal($opening, $fiscalYearId);
 
         if ($refusal instanceof OpeningRefusal) {
@@ -195,6 +199,27 @@ final readonly class OpeningService implements OpeningServiceInterface
         }
 
         return false;
+    }
+
+    /**
+     * What has been settled or given up was pending: it stays there, the way round it was, and for no
+     * less than that
+     */
+    private function changesAPendingInUse(Opening $opening, ?string $fiscalYearId): bool
+    {
+        $after = [];
+
+        foreach ($opening->pendings as $pending) {
+            $after[(string) $pending->id] = $pending;
+        }
+
+        return array_any($fiscalYearId === null ? [] : $this->openings->of($fiscalYearId)->pendings, function (Pending $before) use ($after): bool {
+            $id = (string) $before->id;
+            $now = $after[$id] ?? null;
+
+            return $this->pendings->isUsed($id)
+                && ($now?->direction !== $before->direction || $now->amount->cents < $this->pendings->settledOf($id)->cents);
+        });
     }
 
     /**

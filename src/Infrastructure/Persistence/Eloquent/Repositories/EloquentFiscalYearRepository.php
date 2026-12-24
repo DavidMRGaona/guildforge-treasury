@@ -46,6 +46,16 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
         return $this->toEntity(TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Open->value)->orderBy('position')->first());
     }
 
+    public function open(): array
+    {
+        return array_values(array_filter(TreasuryFiscalYearModel::query()
+            ->where('status', FiscalYearStatus::Open->value)
+            ->orderBy('position')
+            ->get()
+            ->map($this->toEntity(...))
+            ->all()));
+    }
+
     public function anyEarlierNotApproved(int $position): bool
     {
         return TreasuryFiscalYearModel::query()

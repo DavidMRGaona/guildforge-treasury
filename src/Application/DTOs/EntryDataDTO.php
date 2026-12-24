@@ -21,6 +21,8 @@ final readonly class EntryDataDTO
      * @param  EquityMovement|null  $movement  only for one of equity; left out otherwise
      * @param  string|null  $activityId  only for income and expenses; left out otherwise
      * @param  GrantShareList  $grants  only for income and expenses; left out otherwise
+     * @param  string|null  $settlesPendingId  what it settles, only for income and expenses; left out otherwise
+     * @param  bool  $settlesWhole  nothing is left of it, though the entry is for less
      */
     public function __construct(
         public EntryKind $kind,
@@ -35,5 +37,7 @@ final readonly class EntryDataDTO
         public ?string $notes = null,
         public ?string $activityId = null,
         public GrantShareList $grants = new GrantShareList,
+        public ?string $settlesPendingId = null,
+        public bool $settlesWhole = false,
     ) {}
 }
