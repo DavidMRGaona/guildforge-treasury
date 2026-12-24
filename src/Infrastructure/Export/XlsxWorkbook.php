@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Export;
 
 use DateTimeInterface;
+use Illuminate\Filesystem\Filesystem;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\DateTimeCell;
@@ -34,6 +35,13 @@ final readonly class XlsxWorkbook
 
     private const float WIDTH = 22.0;
 
+    private const string FILE = 'export.xlsx';
+
+    /**
+     * @param  string|null  $temporaryRoot  the temporary folder of the system by default
+     */
+    public function __construct(private ?string $temporaryRoot = null) {}
+
     /**
      * @param  non-empty-list<ExportSheet>  $sheets
      *
@@ -41,21 +49,21 @@ final readonly class XlsxWorkbook
      */
     public function bytes(array $sheets): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'treasury-export-');
+        // All of it in a folder of its own: what is written has names in it, and openspout leaves its
+        // parts behind when it cannot put them together
+        $folder = ($this->temporaryRoot ?? sys_get_temp_dir()).DIRECTORY_SEPARATOR.'treasury-export-'.bin2hex(random_bytes(12));
 
-        if ($path === false) {
-            throw new RuntimeException('No temporary file for the export');
+        if (! mkdir($folder, 0700)) {
+            throw new RuntimeException('No temporary folder for the export');
         }
 
         try {
-            $this->write($path, $sheets);
-            $bytes = file_get_contents($path);
+            $this->write($folder, $sheets);
+            $bytes = file_get_contents($folder.DIRECTORY_SEPARATOR.self::FILE);
         } catch (OpenSpoutException $exception) {
             throw new RuntimeException('The export could not be written', $exception->getCode(), previous: $exception);
         } finally {
-            if (is_file($path)) {
-                unlink($path);
-            }
+            (new Filesystem)->deleteDirectory($folder);
         }
 
         return $bytes === false || $bytes === '' ? throw new RuntimeException('The export was not written') : $bytes;
@@ -64,10 +72,12 @@ final readonly class XlsxWorkbook
     /**
      * @param  non-empty-list<ExportSheet>  $sheets
      */
-    private function write(string $path, array $sheets): void
+    private function write(string $folder, array $sheets): void
     {
-        $writer = new Writer(new Options);
-        $writer->openToFile($path);
+        $options = new Options;
+        $options->setTempFolder($folder);
+        $writer = new Writer($options);
+        $writer->openToFile($folder.DIRECTORY_SEPARATOR.self::FILE);
 
         try {
             foreach ($sheets as $index => $sheet) {
@@ -75,7 +85,7 @@ final readonly class XlsxWorkbook
                 $this->writeSheet($writer, $sheet);
             }
         } finally {
-            // Also after a failure: closing removes the temporary parts
+            // Also after a failure, or its files stay open
             $writer->close();
         }
     }
