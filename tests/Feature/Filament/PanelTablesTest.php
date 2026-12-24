@@ -27,12 +27,17 @@ use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasuryGrants;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\ListTreasuryPendings;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ListStatementLines;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ManageStatementImports;
 use Modules\Treasury\Filament\Support\ActivityActions;
 use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\PendingActions;
+use Modules\Treasury\Filament\Support\StatementLineActions;
+use Modules\Treasury\Filament\Support\StatementMatchActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -56,7 +61,7 @@ final class PanelTablesTest extends ModuleTestCase
     {
         parent::setUp();
 
-        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryStatementLineResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class]);
         $this->actingAsPanelAdmin();
     }
 
@@ -90,6 +95,16 @@ final class PanelTablesTest extends ModuleTestCase
                 ListTreasuryPendings::class,
                 ['concept' => null, 'direction' => 'sm', 'year' => 'md', 'category' => 'xl', 'amount' => 'xl', 'left' => null],
                 ['view', 'edit', PendingActions::SETTLE, PendingActions::WRITE_OFF, PendingActions::UNDO_WRITE_OFF, ChangeHistory::PENDING, 'delete'],
+            ],
+            'statement lines' => [
+                ListStatementLines::class,
+                ['occurred_on' => 'sm', 'text' => null, 'account' => 'xl', 'value_on' => '2xl', 'balance' => '2xl', 'amount' => null],
+                [StatementMatchActions::MATCH, StatementMatchActions::ENTER, StatementMatchActions::UNDO, StatementLineActions::DISCARD, StatementLineActions::RECOVER],
+            ],
+            'statements imported' => [
+                ManageStatementImports::class,
+                ['period' => null, 'account' => 'md', 'lines_count' => null, 'closing' => 'sm', 'created_at' => 'xl', 'imported_by' => '2xl', 'format' => '2xl'],
+                ['delete'],
             ],
             'budgets' => [
                 ListTreasuryBudgets::class,

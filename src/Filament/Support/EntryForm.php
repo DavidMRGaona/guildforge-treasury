@@ -58,6 +58,10 @@ final class EntryForm
                 ->info()
                 ->visible($automatic),
 
+            Callout::make(self::text('matched'))
+                ->info()
+                ->visible(static fn (?TreasuryEntryModel $record): bool => $record?->statementMatches->isNotEmpty() === true),
+
             Section::make()
                 ->columns(['default' => 1, 'md' => 2])
                 ->schema([
@@ -287,7 +291,7 @@ final class EntryForm
      *
      * @return array<string, string>
      */
-    private static function categories(mixed $kind, mixed $movement, ?string $current, bool $isAutomatic): array
+    public static function categories(mixed $kind, mixed $movement, ?string $current, bool $isAutomatic): array
     {
         $type = EntryKind::tryFrom(is_string($kind) ? $kind : '')?->categoryType();
         $equity = EquityMovement::tryFrom(is_string($movement) ? $movement : '')?->kind();
