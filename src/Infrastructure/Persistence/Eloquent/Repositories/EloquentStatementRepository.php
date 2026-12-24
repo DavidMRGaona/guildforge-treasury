@@ -79,13 +79,30 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
         }
 
         foreach (array_chunk($rows, self::CHUNK) as $chunk) {
-            try {
-                TreasuryStatementLineModel::query()->insert($chunk);
-            } catch (QueryException $fault) {
-                // Its message holds every value, what the bank wrote included, and goes to the log
-                throw new RuntimeException('The lines of a bank statement cannot be stored: SQLSTATE '.$fault->getCode(), $fault->getCode(), $fault);
+            $state = $this->insert($chunk);
+
+            // Never with the fault of the database as the previous one: its message holds every value, what
+            // the bank wrote included, and the log writes the previous ones too. Thrown out of the catch, so
+            // no tool chains it by itself.
+            if ($state !== null) {
+                throw new RuntimeException('The lines of a bank statement cannot be stored: SQLSTATE '.$state);
             }
         }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return string|null the SQLSTATE of what went wrong
+     */
+    private function insert(array $rows): ?string
+    {
+        try {
+            TreasuryStatementLineModel::query()->insert($rows);
+        } catch (QueryException $fault) {
+            return (string) $fault->getCode();
+        }
+
+        return null;
     }
 
     public function lockImport(string $id): ?StatementImport
