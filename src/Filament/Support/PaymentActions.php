@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Support;
 
+use App\Filament\Impersonation\ReadOnlyActions;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -13,6 +14,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Modules\Treasury\Application\DTOs\PaymentPreviewDTO;
 use Modules\Treasury\Application\DTOs\PaymentSourceDTO;
@@ -23,6 +25,7 @@ use Modules\Treasury\Domain\Exceptions\PaymentNotFoundException;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
@@ -38,6 +41,10 @@ final class PaymentActions
     public const string ANNUL = 'annulPayment';
 
     public const string REFRESH = 'refreshPayments';
+
+    public const string VOUCHERS = 'paymentVouchers';
+
+    public const string DELETE_VOUCHERS = 'deletePaymentVouchers';
 
     /**
      * «Traer los cobros de "Cuotas de socios"», told first what will come in
@@ -116,6 +123,59 @@ final class PaymentActions
         return self::review(self::ANNUL, 'annul', 'heroicon-o-x-mark', static fn (PaymentFollowerInterface $payments, string $id) => $payments->annul($id, EntryActions::actor()))
             ->color('danger')
             ->successRedirectUrl(static fn (object $livewire): ?string => $livewire instanceof ViewRecord ? TreasuryEntryResource::getUrl() : null);
+    }
+
+    /**
+     * «Ver justificantes»: those that wait with a payment while no entry says it
+     */
+    public static function vouchers(): Action
+    {
+        return ReadOnlyActions::allow(Action::make(self::VOUCHERS)
+            ->label(self::text('vouchers.label'))
+            ->icon('heroicon-o-paper-clip')
+            ->color('gray')
+            ->visible(static fn (TreasuryPaymentModel $record): bool => $record->vouchers()->exists())
+            ->slideOver()
+            ->modalHeading(self::text('vouchers.heading'))
+            ->modalDescription(self::text('vouchers.description'))
+            ->modalContent(static function (TreasuryPaymentModel $record): View {
+                /** @var view-string $view */
+                $view = 'treasury::filament.vouchers';
+
+                return view($view, ['vouchers' => $record->vouchers()->get()]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel(TreasuryTexts::text('history.close')));
+    }
+
+    /**
+     * «Borrar justificantes»: all those that wait with a payment, which stays as it is
+     */
+    public static function deleteVouchers(): Action
+    {
+        return Action::make(self::DELETE_VOUCHERS)
+            ->label(self::text('vouchers.delete.label'))
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->authorize(self::manages(...))
+            // Not closed without a word when they go back to the ledger meanwhile: the service says it
+            ->visible(static fn (TreasuryPaymentModel $record, object $livewire): bool => $record->vouchers()->exists() || OpenDialog::isOf($livewire, self::DELETE_VOUCHERS, $record))
+            ->modalHeading(self::text('vouchers.delete.heading'))
+            ->modalDescription(static fn (TreasuryPaymentModel $record): string => self::choice('vouchers.delete.description', $record->vouchers()->count()))
+            ->fillForm(static fn (TreasuryPaymentModel $record): array => ['read' => app(VoucherRepositoryInterface::class)->keptWith($record->id)->fingerprint()])
+            ->schema([
+                // Those the dialog was opened with: the service refuses to delete others
+                Hidden::make('read'),
+                self::confirmation('vouchers.delete.confirmation'),
+            ])
+            ->modalSubmitActionLabel(self::text('vouchers.delete.label'))
+            ->successNotificationTitle(self::text('vouchers.delete.done'))
+            ->action(static function (Action $action, TreasuryPaymentModel $record, array $data): void {
+                self::attempt($action, static function () use ($record, $data): void {
+                    app(PaymentFollowerInterface::class)->dropVouchers($record->id, is_string($data['read'] ?? null) ? $data['read'] : '', EntryActions::actor());
+                });
+                $action->success();
+            });
     }
 
     public static function refusal(PaymentRefusal $refusal): string

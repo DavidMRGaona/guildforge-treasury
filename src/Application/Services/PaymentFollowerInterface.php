@@ -45,6 +45,17 @@ interface PaymentFollowerInterface
     public function annul(string $paymentId, ?string $actorId): void;
 
     /**
+     * Deletes the vouchers that wait with a payment, files included. The payment goes on as it was,
+     * and comes back to the ledger, if it does, without them.
+     *
+     * @param  string  $read  the fingerprint of those somebody saw
+     *
+     * @throws PaymentNotFoundException
+     * @throws PaymentRefusedException when they are not the ones that wait now
+     */
+    public function dropVouchers(string $paymentId, string $read, ?string $actorId): void;
+
+    /**
      * Takes the entries that follow a payment out of a year about to be deleted: they wait for
      * another. Inside the transaction of whoever deletes it, which holds the treasury for itself.
      */

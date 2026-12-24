@@ -66,4 +66,7 @@ enum ChangeAction: string
 
     /** Somebody looked at one its source lost: there was no such payment */
     case AnnulledByHand = 'annulled_by_hand';
+
+    /** Somebody deleted the vouchers that waited with the payment it said */
+    case VouchersDeleted = 'vouchers_deleted';
 }

@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Domain\ValueObjects\VoucherFile;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -35,13 +36,16 @@ final class VoucherFileController extends Controller
         abort_unless($user instanceof UserModel && $panel instanceof Panel && $user->canAccessPanel($panel) && Gate::forUser($user)->allows('viewAny', TreasuryEntryModel::class), 404);
 
         // PostgreSQL refuses a malformed uuid instead of finding nothing
-        $row = Str::isUuid($voucher) ? TreasuryVoucherModel::query()->with('entry')->find($voucher) : null;
+        $row = Str::isUuid($voucher) ? TreasuryVoucherModel::query()->with(['entry', 'payment'])->find($voucher) : null;
         $file = $row?->file();
-        $entry = $row?->entry;
-        abort_unless($file instanceof VoucherFile && $entry instanceof TreasuryEntryModel && Gate::forUser($user)->allows('view', $entry), 404);
+        // While it waits with its payment there is no entry, and whoever sees the ledger sees both
+        $of = $row->entry ?? $row?->payment;
+        abort_unless($file instanceof VoucherFile && $of !== null && ($of instanceof TreasuryPaymentModel || Gate::forUser($user)->allows('view', $of)), 404);
 
         try {
-            return $responder->respond($file->path, $file->kind, $this->name($entry->occurred_on->format('Y-m-d'), $entry->concept, (string) $row->document_number));
+            $day = $of instanceof TreasuryPaymentModel ? $of->paid_on : $of->occurred_on;
+
+            return $responder->respond($file->path, $file->kind, $this->name((string) $day?->format('Y-m-d'), (string) $of->concept, (string) $row->document_number));
         } catch (PrivateFileRefusedException|PrivateFileUnavailableException $failure) {
             // Never its message, only what it was about
             Log::warning('The file of a treasury voucher could not be read from the private store', ['voucher_id' => $row->id, 'exception' => $failure::class]);

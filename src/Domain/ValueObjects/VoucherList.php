@@ -61,6 +61,14 @@ final readonly class VoucherList
     }
 
     /**
+     * Whether any is only a link, which may stop leading anywhere
+     */
+    public function anyWithoutFile(): bool
+    {
+        return array_any($this->vouchers, static fn (Voucher $voucher): bool => ! $voucher->file instanceof VoucherFile);
+    }
+
+    /**
      * The files of these that others do not have: what goes when others take their place
      *
      * @return list<VoucherFile>

@@ -12,6 +12,8 @@ use Illuminate\Testing\TestResponse;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentSourceModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
@@ -110,6 +112,21 @@ final class VoucherFileTest extends ModuleTestCase
         foreach ([$link, Str::uuid7()->toString(), 'nada', '1'] as $id) {
             $this->opened($id)->assertNotFound();
         }
+    }
+
+    public function test_one_that_waits_with_its_payment_is_opened_with_what_the_payment_says(): void
+    {
+        $id = $this->withFile('F-9');
+        TreasuryPaymentSourceModel::query()->create(['type' => 'club.cuota', 'label' => 'Cuotas']);
+        $payment = TreasuryPaymentModel::query()->create(['source_type' => 'club.cuota', 'source_id' => '1', 'state' => 'before_start', 'paid_on' => '2025-12-31', 'concept' => 'Cuota 2025', 'amount_cents' => 3_000]);
+        TreasuryVoucherModel::query()->whereKey($id)->update(['entry_id' => null, 'payment_id' => $payment->id]);
+
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+        $response = $this->opened($id)->assertOk();
+        $this->assertStringContainsString('"2025-12-31 Cuota 2025 F-9.pdf"', (string) $response->headers->get('Content-Disposition'));
+
+        $this->actingAs($this->userWith());
+        $this->opened($id)->assertNotFound();
     }
 
     public function test_the_permission_is_asked_every_time(): void

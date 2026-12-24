@@ -100,7 +100,7 @@ return [
             'explained' => 'An automatic payment has changed since it was closed, so what was closed is not what the ledger says any more. To approve it, reopen it and close it again.',
         ],
         'delete' => [
-            'automatic' => '{1} The automatic payment it has will leave the ledger and wait for its fiscal year again. The account, category and activity it was given are lost, and its vouchers.|[2,*] The :count automatic payments it has will leave the ledger and wait for their fiscal year again. The accounts, categories and activities they were given are lost, and their vouchers.',
+            'automatic' => '{1} The automatic payment it has will leave the ledger and wait for its fiscal year again. The account, category and activity it was given are lost. Its vouchers are kept and come back with it.|[2,*] The :count automatic payments it has will leave the ledger and wait for their fiscal year again. The accounts, categories and activities they were given are lost. Their vouchers are kept and come back with them.',
             'heading' => 'Delete the fiscal year :label?',
             'description' => 'Only for a fiscal year opened by mistake.',
             'description_first' => 'Only for a fiscal year opened by mistake. Its opening goes too: the opening balances, what was left of the loans, deposits and money held for others, and what was pending. The categories stay in Catalogues → Treasury categories.',
@@ -889,8 +889,8 @@ return [
                     'text' => 'The justification account asks for the supplier and, of each voucher, its number, its day and the tax number.',
                 ],
                 'only_links' => [
-                    'title' => 'Vouchers with only a link',
-                    'text' => 'They are out of the site, where they may be lost. Keep the file too: you may be asked for it for years.',
+                    'title' => 'Vouchers without their file',
+                    'text' => 'Some voucher is only a link to somewhere else, where it may be lost. Attach the file too: you may be asked for it for years.',
                 ],
                 'big_prize' => [
                     'title' => 'Prizes of more than 300 €',
@@ -1329,6 +1329,7 @@ return [
             'url' => 'Write a full address starting with https://',
             'issuer_tax_id' => 'Only letters and digits, 20 at most.',
         ],
+        'grant_without_file' => 'It is shared to a grant and some voucher is only a link to somewhere else, where it may be lost. Attach the file too: you may be asked for it for years.',
         'losing_files' => 'Some files are going to be deleted: those you remove, those you change for another and those of the vouchers you delete.',
         'losing_confirmation' => 'I understand that those files are deleted for good',
         'download' => ':day :concept :number',
@@ -1613,6 +1614,7 @@ return [
                 'source_lost' => 'Its source has the payment no more',
                 'kept' => 'Payment reviewed and kept',
                 'annulled_by_hand' => 'Payment reviewed and annulled',
+                'vouchers_deleted' => 'Vouchers deleted while the payment waited',
                 'matched' => 'Matched with a line of the bank',
                 'matched_alone' => 'Matched by itself with its line of the bank',
                 'unmatched' => 'Taken from its line of the bank',
@@ -1711,6 +1713,7 @@ return [
             'grant_received' => 'Income of ":name"',
             'grant_spent' => 'Expense of ":name"',
             'grant_repaid' => 'Repayment of ":name"',
+            'vouchers_waiting' => 'Vouchers kept with the payment',
             'voucher_file' => 'File of voucher :name',
             'voucher_url' => 'Link of voucher :name',
             'voucher_document_number' => 'Number of voucher :name',
@@ -1764,6 +1767,7 @@ return [
             'day' => 'On a day to come',
             'account' => 'No account chosen in the settings',
             'cap' => 'Above €999,999.99',
+            'before_start' => 'Before the first fiscal year',
         ],
         'waits_help' => [
             'fiscal_year' => 'It is entered by itself once the fiscal year of its day is opened.',
@@ -1771,6 +1775,7 @@ return [
             'day' => 'It is entered by itself when the day comes.',
             'account' => 'Choose the accounts in Settings → Treasury.',
             'cap' => 'Check the amount at its source.',
+            'before_start' => 'It is in the opening balances already and is not entered. It is seen here because it keeps vouchers.',
         ],
         'empty' => [
             'heading' => 'None left to enter',
@@ -1823,6 +1828,19 @@ return [
                 'done' => 'Payment annulled',
             ],
         ],
+        'vouchers' => [
+            'kept' => '{1} Keeps 1 voucher|[2,*] Keeps :count vouchers',
+            'label' => 'See vouchers',
+            'heading' => 'Vouchers kept with the payment',
+            'description' => 'They are of the entry the payment had. If it comes back to the ledger, they come back with it.',
+            'delete' => [
+                'label' => 'Delete vouchers',
+                'heading' => 'Delete the vouchers of the payment?',
+                'description' => '{1} Its voucher is deleted, with its file if it has one. The payment stays as it is: if it comes back to the ledger, it comes back without it.|[2,*] Its :count vouchers are deleted, with their files. The payment stays as it is: if it comes back to the ledger, it comes back without them.',
+                'confirmation' => 'I understand that they are deleted for ever',
+                'done' => 'Vouchers deleted',
+            ],
+        ],
         'gone' => 'The payment is no longer pending.',
         'refusals' => [
             'source_unknown' => 'No active module offers these payments any more.',
@@ -1833,6 +1851,7 @@ return [
             'still_paid' => 'Its source says the payment exists, so it is not annulled. The entry follows it again.',
             'source_unreadable' => 'Its source cannot be asked now, and nothing has been changed. Try again later.',
             'no_open_year' => 'The fiscal year of the payment is approved and no other is open for the reversal. Open one first.',
+            'vouchers_changed' => 'The vouchers of the payment have changed while you were looking at it and none has been deleted. The payment may be in the ledger again, with them.',
         ],
     ],
 

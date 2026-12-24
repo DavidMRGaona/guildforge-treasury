@@ -79,7 +79,7 @@ final class PanelTablesTest extends ModuleTestCase
             'payments not entered' => [
                 ManagePayments::class,
                 ['paid_on' => 'sm', 'concept' => null, 'waits_for' => 'md', 'source' => '2xl', 'amount' => null],
-                [PaymentActions::ANNUL],
+                [PaymentActions::VOUCHERS, PaymentActions::ANNUL, PaymentActions::DELETE_VOUCHERS],
             ],
             'activities' => [
                 ListTreasuryActivities::class,

@@ -15,13 +15,18 @@ use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
+use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeAction;
+use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherFile;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
@@ -39,6 +44,7 @@ use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\ReadsNotices;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -53,6 +59,7 @@ final class PaymentsPanelTest extends ModuleTestCase
     use FollowsPayments;
     use InteractsWithModulePanel;
     use ReadsNotices;
+    use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
 
@@ -87,7 +94,7 @@ final class PaymentsPanelTest extends ModuleTestCase
             }
         }
 
-        foreach ([ChangeAction::Entered, ChangeAction::Followed, ChangeAction::ChangeWaits, ChangeAction::Annulled, ChangeAction::TakenOut, ChangeAction::SourceLost, ChangeAction::Kept, ChangeAction::AnnulledByHand] as $action) {
+        foreach ([ChangeAction::Entered, ChangeAction::Followed, ChangeAction::ChangeWaits, ChangeAction::Annulled, ChangeAction::TakenOut, ChangeAction::SourceLost, ChangeAction::Kept, ChangeAction::AnnulledByHand, ChangeAction::VouchersDeleted] as $action) {
             $this->assertTrue(trans()->has('treasury::messages.history.actions.entry.'.$action->value));
         }
 
@@ -285,6 +292,110 @@ final class PaymentsPanelTest extends ModuleTestCase
             ->assertCountTableRecords(0);
 
         $this->assertSame('annulled', $payment->refresh()->state);
+    }
+
+    /**
+     * Those nobody would see otherwise: the ledger has no entry of it, and it waits for nothing
+     */
+    public function test_one_that_keeps_vouchers_is_there_until_they_are_deleted(): void
+    {
+        [$entry, $file, $payment] = $this->keepingVouchers();
+
+        $page = Livewire::test(ManagePayments::class)
+            ->assertCanSeeTableRecords([$payment])
+            ->assertSee(['Guarda 2 justificantes', 'Anterior al primer ejercicio'])
+            ->mountAction(TestAction::make(PaymentActions::VOUCHERS)->table($payment))
+            ->assertMountedActionModalSee(['Abrir el fichero', 'https://example.org/recibo'])
+            ->unmountAction()
+            ->mountAction(TestAction::make(PaymentActions::DELETE_VOUCHERS)->table($payment))
+            ->callMountedAction()
+            ->assertHasActionErrors(['confirmation']);
+        $this->assertDatabaseCount('treasury_vouchers', 2);
+
+        $page->setActionData(['confirmation' => true])->callMountedAction()->assertHasNoActionErrors()->assertCountTableRecords(0);
+
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+        $this->assertSame([$file->path], $this->store()->released);
+        $this->assertSame('before_start', $payment->refresh()->state);
+        $this->assertSame(['Justificantes borrados'], $this->notices());
+        $this->assertSame(
+            ['vouchers_deleted', auth()->id(), ['voucher_file 1: pdf '.$file->bytes.' → -', 'voucher_url 2: https://example.org/recibo → -']],
+            array_last($this->history(ChangeSubject::Entry, $entry)),
+        );
+        Livewire::test(ListTreasuryEntries::class)->mountAction(ChangeHistory::DELETED_ENTRIES)->assertMountedActionModalSee('Justificantes borrados mientras el cobro esperaba');
+    }
+
+    public function test_the_vouchers_of_one_kept_by_hand_that_waits_since_have_a_way_out_too(): void
+    {
+        $this->followPayments();
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $this->attach();
+        InMemoryPaymentSource::remove(self::FEE);
+        $this->announce(PaymentNotice::Changed);
+        app(PaymentFollowerInterface::class)->keep((string) $this->payment()?->id, null);
+        app(FiscalYearServiceInterface::class)->delete($this->year->id, null);
+        $payment = TreasuryPaymentModel::query()->sole();
+
+        Livewire::test(ManagePayments::class)
+            ->assertSee(['Pendiente de ejercicio', 'Guarda 2 justificantes'])
+            ->callAction(TestAction::make(PaymentActions::DELETE_VOUCHERS)->table($payment), ['confirmation' => true])
+            // It still waits, without them
+            ->assertCanSeeTableRecords([$payment])
+            ->assertDontSee('Guarda 2 justificantes')
+            ->assertTableActionHidden(PaymentActions::VOUCHERS, $payment)
+            ->assertTableActionHidden(PaymentActions::DELETE_VOUCHERS, $payment);
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
+    public function test_who_only_looks_opens_them_and_deletes_none(): void
+    {
+        [, , $payment] = $this->keepingVouchers();
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+
+        Livewire::test(ManagePayments::class)
+            ->assertTableActionVisible(PaymentActions::VOUCHERS, $payment)
+            ->assertTableActionHidden(PaymentActions::DELETE_VOUCHERS, $payment);
+    }
+
+    public function test_those_that_came_back_with_the_dialog_open_are_not_deleted(): void
+    {
+        [, , $payment] = $this->keepingVouchers();
+        $page = Livewire::test(ManagePayments::class)->mountAction(TestAction::make(PaymentActions::DELETE_VOUCHERS)->table($payment));
+        $this->paid();
+        $this->announce(PaymentNotice::Changed);
+
+        $page->setActionData(['confirmation' => true])->callMountedAction();
+
+        $this->assertDatabaseCount('treasury_vouchers', 2);
+        $this->assertSame([], $this->store()->released);
+        $this->assertCount(1, $this->notices());
+    }
+
+    /**
+     * One said to be before the first year once it had vouchers
+     *
+     * @return array{string, VoucherFile, TreasuryPaymentModel} the entry it had, its file and the payment
+     */
+    private function keepingVouchers(): array
+    {
+        $this->followPayments();
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $entry = $this->theEntry()->id;
+        $file = $this->attach();
+        $this->paid(on: '2025-12-31');
+        $this->announce(PaymentNotice::Changed);
+
+        return [$entry, $file, TreasuryPaymentModel::query()->sole()];
+    }
+
+    private function attach(): VoucherFile
+    {
+        $file = $this->aFile();
+        app(VoucherServiceInterface::class)->save($this->theEntry()->id, new VoucherList([new Voucher(null, null, file: $file), new Voucher(null, 'https://example.org/recibo')]), new VoucherList()->fingerprint(), null);
+
+        return $file;
     }
 
     public function test_one_its_source_lost_is_told_and_looked_at(): void

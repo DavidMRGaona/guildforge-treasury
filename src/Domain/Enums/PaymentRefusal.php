@@ -32,4 +32,7 @@ enum PaymentRefusal: string
 
     /** Its year is approved and no other takes the reversal */
     case NoOpenYear = 'no_open_year';
+
+    /** The vouchers that wait with it are not the ones somebody saw: it may be in the ledger again, with them */
+    case VouchersChanged = 'vouchers_changed';
 }

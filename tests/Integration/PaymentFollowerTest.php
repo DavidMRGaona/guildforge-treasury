@@ -29,10 +29,12 @@ use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherFile;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
@@ -41,6 +43,7 @@ use Modules\Treasury\Jobs\PassPaymentsJob;
 use Modules\Treasury\Jobs\SettlePaymentJob;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -54,6 +57,7 @@ final class PaymentFollowerTest extends ModuleTestCase
 {
     use CreatesTreasury;
     use FollowsPayments;
+    use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
 
@@ -224,6 +228,131 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->assertSame(['annulled', null], [$action, $actor]);
         $this->assertContains('amount: 3000 → -', $fields);
         $this->assertContains('voucher_url 1: https://example.org/recibo → -', $fields);
+    }
+
+    public function test_its_vouchers_wait_with_it_and_come_back_to_the_entry_it_has_then(): void
+    {
+        [$first, $file] = $this->withAFile();
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSame([], $this->entered());
+        $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => null, 'payment_id' => $this->payment()?->id]);
+        $this->assertSame([], $this->store()->released);
+        // Told as what they do, never as if they were deleted
+        [$action, , $fields] = $this->lastChange($first);
+        $this->assertSame(['taken_out', ['vouchers_waiting: - → 2']], [$action, array_values(array_filter($fields, static fn (string $field): bool => str_starts_with($field, 'voucher')))]);
+
+        // Announced again while it waits
+        $this->announce(PaymentNotice::Changed);
+        $this->assertDatabaseCount('treasury_vouchers', 2);
+
+        $this->paid(3_500);
+        $this->announce(PaymentNotice::Changed);
+
+        $entry = $this->theEntry();
+        $vouchers = app(VoucherServiceInterface::class)->of($entry->id)->vouchers;
+        $this->assertNotSame($first, $entry->id);
+        $this->assertSame([$file->path, 'https://example.org/recibo'], [$vouchers[0]->file?->path, $vouchers[1]->url]);
+        $this->assertDatabaseMissing('treasury_vouchers', ['payment_id' => $this->payment()?->id]);
+        $this->assertSame(['entered', null, ['voucher_file 1: - → pdf '.$file->bytes, 'voucher_url 2: - → https://example.org/recibo']], $this->lastChange($entry->id));
+        $this->assertSame([], $this->store()->released);
+    }
+
+    public function test_the_vouchers_of_one_that_waits_go_when_it_is_annulled(): void
+    {
+        [$entry, $file] = $this->withAFile();
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+
+        $this->annulAtItsSource();
+
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+        $this->assertSame([$file->path], $this->store()->released);
+        // In the history of the entry they were of, which is not there any more
+        $this->assertSame(['annulled', null, ['voucher_file 1: pdf '.$file->bytes.' → -', 'voucher_url 2: https://example.org/recibo → -']], $this->lastChange($entry));
+    }
+
+    public function test_one_that_waits_without_vouchers_is_annulled_without_a_word(): void
+    {
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $entry = $this->theEntry()->id;
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+        $this->assertStringNotContainsString('voucher', implode(' ', $this->lastChange($entry)[2]));
+
+        $this->annulAtItsSource();
+
+        $this->assertSame('taken_out', $this->lastChange($entry)[0]);
+    }
+
+    public function test_the_vouchers_of_one_said_to_be_before_the_first_year_wait_with_it_too(): void
+    {
+        [, $file] = $this->withAFile();
+        $this->paid(on: '2024-12-31');
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSame('before_start', $this->payment()?->state);
+        $this->assertDatabaseCount('treasury_vouchers', 2);
+        $this->assertSame([], $this->store()->released);
+
+        $this->paid();
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame($file->path, app(VoucherServiceInterface::class)->of($this->theEntry()->id)->vouchers[0]->file?->path);
+    }
+
+    public function test_the_file_of_one_annulled_goes_with_its_entry(): void
+    {
+        [, $file] = $this->withAFile();
+
+        $this->annulAtItsSource();
+
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+        $this->assertSame([$file->path], $this->store()->released);
+    }
+
+    public function test_one_said_again_after_the_assembly_leaves_its_vouchers_where_they_were(): void
+    {
+        [$first, $file] = $this->withAFile(on: '2025-05-01');
+        $this->approved($this->year);
+        $this->secondYear();
+        $this->paid(4_000, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertCount(3, $this->entered());
+        $this->assertSame($file->path, app(VoucherServiceInterface::class)->of($first)->vouchers[0]->file?->path);
+        $this->assertSame([], $this->store()->released);
+    }
+
+    public function test_only_the_vouchers_somebody_saw_are_deleted_while_it_waits(): void
+    {
+        [$entry, $file] = $this->withAFile();
+        $this->paid(100_000_000);
+        $this->announce(PaymentNotice::Changed);
+        $id = (string) $this->payment()?->id;
+        $follower = app(PaymentFollowerInterface::class);
+
+        $this->assertRefused(PaymentRefusal::VouchersChanged, static fn () => $follower->dropVouchers($id, new VoucherList()->fingerprint(), null));
+        $this->assertSame([], $this->store()->released);
+
+        $follower->dropVouchers($id, app(VoucherRepositoryInterface::class)->keptWith($id)->fingerprint(), null);
+        $this->assertSame([$file->path], $this->store()->released);
+        $this->assertSame('vouchers_deleted', $this->lastChange($entry)[0]);
+
+        // None is left
+        $this->assertRefused(PaymentRefusal::VouchersChanged, static fn () => $follower->dropVouchers($id, new VoucherList()->fingerprint(), null));
+    }
+
+    public function test_one_annulled_after_the_assembly_leaves_its_vouchers_with_what_was_approved(): void
+    {
+        [$first, $file] = $this->withAFile(on: '2025-05-01');
+        $this->approved($this->year);
+        $this->annulAtItsSource();
+
+        $this->assertCount(2, $this->entered());
+        $this->assertSame($file->path, app(VoucherServiceInterface::class)->of($first)->vouchers[0]->file?->path);
+        $this->assertSame([], $this->store()->released);
     }
 
     public function test_a_withdrawal_of_one_its_source_still_has_annuls_nothing(): void
@@ -660,6 +789,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         $years = app(FiscalYearServiceInterface::class);
         $second = $this->secondYear();
         $this->assertNull($years->deletionRefusal($second->id));
+        app(VoucherServiceInterface::class)->save($this->theEntry()->id, new VoucherList([new Voucher(null, 'https://example.org/recibo')]), (new VoucherList)->fingerprint(), null);
 
         $years->delete($second->id, null);
         $this->assertSame([], $this->entered());
@@ -667,6 +797,7 @@ final class PaymentFollowerTest extends ModuleTestCase
 
         $years->openNext(null);
         $this->assertCount(1, $this->entered());
+        $this->assertCount(1, app(VoucherServiceInterface::class)->of($this->theEntry()->id)->vouchers);
         $this->anEntry(on: '2026-02-01', accountId: $this->accounts['bank']);
         $this->assertSame(FiscalYearRefusal::HasEntries, $years->deletionRefusal($this->secondYear()->id));
     }
@@ -722,5 +853,21 @@ final class PaymentFollowerTest extends ModuleTestCase
     private function assertRefused(PaymentRefusal $reason, \Closure $ask): void
     {
         $this->assertThrows($ask, static fn (Throwable $e): bool => $e instanceof PaymentRefusedException && $e->reason === $reason);
+    }
+
+    /**
+     * One in the ledger, with a file and a link
+     *
+     * @return array{string, VoucherFile} its entry and its file
+     */
+    private function withAFile(string $on = '2026-03-10'): array
+    {
+        $this->paid(on: $on);
+        $this->announce(PaymentNotice::Recorded);
+        $id = $this->theEntry()->id;
+        $file = $this->aFile();
+        app(VoucherServiceInterface::class)->save($id, new VoucherList([new Voucher(null, null, file: $file), new Voucher(null, 'https://example.org/recibo')]), (new VoucherList)->fingerprint(), null);
+
+        return [$id, $file];
     }
 }

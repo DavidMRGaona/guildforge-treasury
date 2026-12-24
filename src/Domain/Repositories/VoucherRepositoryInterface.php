@@ -16,4 +16,31 @@ interface VoucherRepositoryInterface
      * of, and is deleted once the change is committed.
      */
     public function replace(string $entryId, VoucherList $vouchers): void;
+
+    /**
+     * Those of an entry that leaves the ledger while its payment waits: they wait with it, and no
+     * entry has them meanwhile
+     *
+     * @return int how many
+     */
+    public function keepFor(string $paymentId, string $entryId): int;
+
+    /**
+     * Those that waited with a payment, to the entry it has now
+     *
+     * @return VoucherList what the entry was given
+     */
+    public function giveBack(string $paymentId, string $entryId): VoucherList;
+
+    /**
+     * Those that wait with a payment
+     */
+    public function keptWith(string $paymentId): VoucherList;
+
+    /**
+     * Deletes those that waited with a payment, and lets go of their files
+     *
+     * @return array<string, VoucherList> what was deleted, by the entry it was of
+     */
+    public function dropKept(string $paymentId): array;
 }

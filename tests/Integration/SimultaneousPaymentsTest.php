@@ -18,6 +18,7 @@ use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\PassPhase;
+use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -53,6 +54,9 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
     private array $accounts;
 
     private FiscalYear $year;
+
+    /** Whether what the second one asked for was not there any more */
+    private bool $isGone = false;
 
     public function test_the_same_notice_twice_enters_it_once(): void
     {
@@ -132,8 +136,47 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
             app(FiscalYearServiceInterface::class)->delete($this->year->id, null);
         }, then: function (): void {
             $this->assertSame([], $this->entered());
+            // Nor lost what somebody attached meanwhile: it waits with its payment
+            $this->assertDatabaseCount('treasury_vouchers', 1);
+            $this->assertDatabaseHas('treasury_vouchers', ['url' => 'https://example.org/recibo', 'entry_id' => null]);
+            $this->assertDatabaseMissing('treasury_vouchers', ['payment_id' => null]);
+            $this->assertContains(['field' => 'vouchers_waiting', 'name' => null, 'from' => null, 'to' => '1'], TreasuryChangeModel::query()->where('action', 'taken_out')->sole()->changes);
+        }, waitsFor: 'treasury_entries');
+    }
+
+    /**
+     * Its source changes it while somebody attaches something to it: what they attached waits with it
+     */
+    public function test_what_somebody_attaches_while_it_leaves_the_ledger_waits_with_it(): void
+    {
+        $this->atOnce(function (): void {
+            $this->paid();
+            $this->settle();
+            $this->paid(100_000_000);
+        }, first: $this->attach(...), second: $this->settle(...), then: function (): void {
+            $this->assertSame([], $this->entered());
+            $this->assertDatabaseHas('treasury_vouchers', ['url' => 'https://example.org/recibo', 'entry_id' => null, 'payment_id' => TreasuryPaymentModel::query()->sole()->id]);
+        }, waitsFor: 'treasury_entries');
+    }
+
+    public function test_nothing_is_attached_to_one_that_has_just_left_the_ledger(): void
+    {
+        $id = '';
+
+        $this->atOnce(function () use (&$id): void {
+            $this->paid();
+            $this->settle();
+            $id = $this->theEntry()->id;
+            $this->paid(100_000_000);
+        }, first: $this->settle(...), second: function () use (&$id): void {
+            try {
+                $this->attach($id);
+            } catch (EntryNotFoundException) {
+                $this->isGone = true;
+            }
+        }, then: function (): void {
+            $this->assertTrue($this->isGone);
             $this->assertDatabaseCount('treasury_vouchers', 0);
-            $this->assertStringContainsString('example.org/recibo', (string) TreasuryChangeModel::query()->where('action', 'taken_out')->sole()->toJson(JSON_UNESCAPED_SLASHES));
         }, waitsFor: 'treasury_entries');
     }
 
@@ -200,6 +243,11 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
 
             $then();
         });
+    }
+
+    private function attach(?string $entryId = null): void
+    {
+        app(VoucherServiceInterface::class)->save($entryId ?? $this->theEntry()->id, new VoucherList([new Voucher(null, 'https://example.org/recibo')]), (new VoucherList)->fingerprint(), null);
     }
 
     private function settle(): void
