@@ -9,6 +9,7 @@ use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
+use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
@@ -41,6 +42,40 @@ trait FollowsPayments
             'unclassified' => $this->anAccount('Por clasificar')->id,
         ];
         $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $accounts['bank'], 'cash' => $accounts['cash']], $accounts['unclassified']));
+
+        return $accounts;
+    }
+
+    /**
+     * The same where two write at once (WritesOnTwoConnections): the row of the module, which the core
+     * writes the settings through, is undone with the test's own transaction
+     *
+     * @return array{bank: string, cash: string, unclassified: string}
+     */
+    protected function accountsOnTwoConnections(): array
+    {
+        $accounts = [
+            'bank' => $this->anAccount()->id,
+            'cash' => $this->anAccount('Caja', AccountType::Cash)->id,
+            'unclassified' => $this->anAccount('Por clasificar')->id,
+        ];
+        $settings = new TreasurySettings(StartMonth::of(1), ['transfer' => $accounts['bank'], 'cash' => $accounts['cash']], $accounts['unclassified']);
+        $this->app->instance(TreasurySettingsInterface::class, new readonly class($settings) implements TreasurySettingsInterface
+        {
+            public function __construct(private TreasurySettings $settings) {}
+
+            public function current(): TreasurySettings
+            {
+                return $this->settings;
+            }
+
+            public function canChangeStartMonth(): bool
+            {
+                return false;
+            }
+
+            public function save(TreasurySettings $settings, TreasurySettings $read): void {}
+        });
 
         return $accounts;
     }

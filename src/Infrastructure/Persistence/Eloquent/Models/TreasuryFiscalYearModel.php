@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 
@@ -31,6 +32,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
  * @property Carbon|null $updated_at
  * @property-read UserModel|null $opener
  * @property-read Collection<int, TreasuryBudgetModel> $budgets
+ * @property-read TreasuryAnnualAccountsModel|null $annualAccounts
  */
 final class TreasuryFiscalYearModel extends Model
 {
@@ -89,6 +91,16 @@ final class TreasuryFiscalYearModel extends Model
     public function budgets(): HasMany
     {
         return $this->hasMany(TreasuryBudgetModel::class, 'fiscal_year_id')->orderByDesc('version');
+    }
+
+    /**
+     * What it was closed with, and its report; none while nobody wrote either
+     *
+     * @return HasOne<TreasuryAnnualAccountsModel, $this>
+     */
+    public function annualAccounts(): HasOne
+    {
+        return $this->hasOne(TreasuryAnnualAccountsModel::class, 'fiscal_year_id');
     }
 
     /**

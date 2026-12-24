@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\Log;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -95,7 +97,7 @@ final class ClosingServiceTest extends ModuleTestCase
         $this->close();
 
         $this->editCategory($category, new CategoryDataDTO('Local social', CategoryType::Expense, ModelLine::Supplies));
-        $this->editAccount($this->bank->id, new \Modules\Treasury\Application\DTOs\AccountDataDTO('Otro banco', $this->bank->type));
+        $this->editAccount($this->bank->id, new AccountDataDTO('Otro banco', $this->bank->type));
 
         $this->assertSame($before, $this->closings()->show($this->year->id)->accounts->toJson());
         $settled = app(SettlementServiceInterface::class)->ofYear($this->year->id)->lines;
@@ -104,7 +106,7 @@ final class ClosingServiceTest extends ModuleTestCase
 
     public function test_reopening_throws_the_copy_away_and_keeps_the_report(): void
     {
-        $actor = \App\Infrastructure\Persistence\Eloquent\Models\UserModel::factory()->create()->id;
+        $actor = UserModel::factory()->create()->id;
         $this->closings()->saveReport($this->year->id, new AnnualReport('Un buen año', Money::fromCents(90_000), 'Inventario del 31/12'), (new AnnualReport)->fingerprint(), $actor);
         $this->close($actor);
         $row = TreasuryAnnualAccountsModel::query()->sole();

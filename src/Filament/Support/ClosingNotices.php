@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Filament\Support;
+
+use Illuminate\Database\Eloquent\Builder;
+use Modules\Treasury\Application\DTOs\YearAccountsDTO;
+use Modules\Treasury\Domain\Enums\BalanceSection;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\PaymentState;
+use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
+use Modules\Treasury\Domain\ValueObjects\Accounts\CheckedBalance;
+use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+
+/**
+ * What to look at before a year is closed, each with where to put it right. None of them stops it:
+ * what does is a refusal of the service.
+ *
+ * @phpstan-type Told array{title: string, text: string, entries: list<array{url: string, text: string}>, more: string|null}
+ */
+final class ClosingNotices
+{
+    /** Names told with a notice; how many more there are is said */
+    private const int SHOWN = 5;
+
+    /**
+     * @return list<Told>
+     */
+    public static function of(TreasuryFiscalYearModel $year, YearAccountsDTO $closing): array
+    {
+        $accounts = $closing->accounts;
+        $ledger = static fn (string $notice): string => TreasuryEntryResource::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => $year->id], 'notice' => ['value' => $notice]]]);
+        $entries = static fn (): Builder => TreasuryEntryModel::query()->where('fiscal_year_id', $year->id);
+        $items = static fn (BalanceSection $section): array => array_map(self::item(...), $accounts->balance->of($section));
+        $accountsPage = TreasuryAccountResource::getUrl();
+        $grantsPage = TreasuryGrantResource::getUrl();
+
+        return array_values(array_filter([
+            self::counted('unclassified', TreasuryEntryResource::unclassified($entries())->count(), $ledger('unclassified')),
+            self::counted('source_unavailable', TreasuryEntryResource::sourceUnavailable($entries())->count(), $ledger('source_unavailable')),
+            self::counted('payments_waiting', self::waitingIn($year), TreasuryEntryResource::getUrl('payments')),
+            self::named('unchecked', array_values(array_map(
+                static fn (CheckedBalance $check): string => $check->name,
+                array_filter($accounts->checks, static fn (CheckedBalance $check): bool => ! $check->isSquared()),
+            )), $accountsPage, ['day' => $year->ends_on->format('d/m/Y')]),
+            self::named('shortfalls', Shortfalls::all(), $accountsPage),
+            self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
+            self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
+            self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
+            self::named('grants_closed', array_values(array_map(
+                static fn (GrantOutcome $grant): string => $grant->label(),
+                array_filter($accounts->grants, static fn (GrantOutcome $grant): bool => $grant->status === GrantStatus::Closed && $grant->position->cents !== 0),
+            )), $grantsPage),
+            self::named('third_parties', $items(BalanceSection::ThirdParties), TreasuryEntryResource::getUrl()),
+            self::named('old_pendings', array_values(array_map(self::item(...), array_filter(
+                [...$accounts->balance->of(BalanceSection::Receivables), ...$accounts->balance->of(BalanceSection::Payables)],
+                static fn (BalanceItem $item): bool => $item->detail !== $accounts->year,
+            ))), TreasuryPendingResource::getUrl()),
+            self::budget($year),
+            $closing->report->text === null ? self::told('no_report') : null,
+            $accounts->publicFunding->mayApply() ? self::told('public_funding', [
+                'received' => TreasuryTexts::money($accounts->publicFunding->received),
+                'income' => TreasuryTexts::money($accounts->publicFunding->income),
+            ]) : null,
+        ]));
+    }
+
+    /**
+     * Payments of its days the ledger does not say yet
+     */
+    private static function waitingIn(TreasuryFiscalYearModel $year): int
+    {
+        return TreasuryPaymentModel::query()
+            ->where('state', PaymentState::Waiting->value)
+            ->whereDate('paid_on', '>=', $year->starts_on->format('Y-m-d'))
+            ->whereDate('paid_on', '<=', $year->ends_on->format('Y-m-d'))
+            ->count();
+    }
+
+    /**
+     * Expenses of the activity of a grant that still takes them, with some part of no grant
+     *
+     * @param  Builder<TreasuryEntryModel>  $entries
+     * @return Builder<TreasuryEntryModel>
+     */
+    private static function expensesToShare(Builder $entries): Builder
+    {
+        $taking = array_map(static fn (GrantStatus $status): string => $status->value, GrantStatus::taking(GrantShareKind::Spent));
+
+        return GrantActions::notWhollyShared($entries
+            ->where('kind', EntryKind::Expense->value)
+            ->whereNull('payment_id')
+            ->whereNull('reverses_entry_id')
+            ->whereDoesntHave('reversals')
+            ->whereIn('activity_id', TreasuryGrantModel::query()->select('activity_id')->whereIn('status', $taking))
+            ->whereNotIn('category_id', TreasuryCategoryModel::query()->select('id')->where('model_line', ModelLine::RepaidGrants->value)));
+    }
+
+    /**
+     * @return Told|null
+     */
+    private static function budget(TreasuryFiscalYearModel $year): ?array
+    {
+        $kind = match (true) {
+            BudgetActions::draftOf($year) instanceof TreasuryBudgetModel => 'budget_draft',
+            ! BudgetActions::currentOf($year) instanceof TreasuryBudgetModel => 'no_budget',
+            default => null,
+        };
+
+        return $kind === null ? null : self::told($kind, link: TreasuryBudgetResource::getUrl('view', ['record' => $year->id]));
+    }
+
+    private static function item(BalanceItem $item): string
+    {
+        return self::text('item', ['name' => $item->name, 'amount' => TreasuryTexts::money($item->amount)]);
+    }
+
+    /**
+     * @return Told|null
+     */
+    private static function counted(string $kind, int $count, string $link): ?array
+    {
+        return $count === 0 ? null : [...self::told($kind, link: $link), 'title' => trans_choice('treasury::messages.closing.notices.'.$kind.'.title', $count, ['count' => $count])];
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @param  array<string, string>  $replace
+     * @return Told|null
+     */
+    private static function named(string $kind, array $names, string $link, array $replace = []): ?array
+    {
+        $more = count($names) - self::SHOWN;
+        $told = implode(', ', array_slice($names, 0, self::SHOWN));
+
+        return $names === [] ? null : self::told($kind, [...$replace, 'names' => $more > 0 ? self::text('more', ['names' => $told, 'count' => (string) $more]) : $told], $link);
+    }
+
+    /**
+     * @param  array<string, string>  $replace
+     * @return Told
+     */
+    private static function told(string $kind, array $replace = [], ?string $link = null): array
+    {
+        return [
+            'title' => self::text($kind.'.title', $replace),
+            'text' => self::text($kind.'.text', $replace),
+            'entries' => $link === null ? [] : [['url' => $link, 'text' => self::text($kind.'.link')]],
+            'more' => null,
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function text(string $key, array $replace = []): string
+    {
+        return TreasuryTexts::text('closing.notices.'.$key, $replace);
+    }
+}

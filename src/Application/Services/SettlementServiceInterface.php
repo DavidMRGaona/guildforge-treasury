@@ -16,7 +16,7 @@ interface SettlementServiceInterface
 {
     /**
      * What counts in its result so far: what settles something pending counted in another year. What
-     * the year itself leaves pending is told apart, when it is closed.
+     * the year itself leaves pending is told in its accounts. Once closed, all it was closed with.
      */
     public function ofYear(string $fiscalYearId): SettlementDTO;
 

@@ -99,7 +99,7 @@ final class PanelTablesTest extends ModuleTestCase
             'fiscal years' => [
                 ListFiscalYears::class,
                 ['label' => null, 'status' => null, 'period' => 'sm', 'opened_by' => 'xl'],
-                ['view', 'edit', 'delete'],
+                ['view', 'closing', 'edit', 'delete'],
             ],
             'accounts' => [
                 ListTreasuryAccounts::class,

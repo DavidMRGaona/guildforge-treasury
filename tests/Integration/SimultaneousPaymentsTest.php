@@ -14,16 +14,12 @@ use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
-use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
-use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\PassPhase;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
-use Modules\Treasury\Domain\ValueObjects\StartMonth;
-use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
@@ -172,8 +168,7 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
             $this->travelTo('2026-06-15 10:00:00');
             Queue::fake();
             InMemoryPaymentSource::install($this->app);
-            $this->accounts = ['bank' => $this->anAccount()->id, 'cash' => $this->anAccount('Caja', AccountType::Cash)->id, 'unclassified' => $this->anAccount('Por clasificar')->id];
-            $this->settingsWith(new TreasurySettings(StartMonth::of(1), ['transfer' => $this->accounts['bank'], 'cash' => $this->accounts['cash']], $this->accounts['unclassified']));
+            $this->accounts = $this->accountsOnTwoConnections();
             $this->year = $this->firstYear('2026-01-01', $this->opening(array_fill_keys($this->accounts, 0)));
             $this->followPayments();
             // Undone with the test's own transaction: created again, it would hold the whole treasury meanwhile
@@ -204,29 +199,6 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
             }
 
             $then();
-        });
-    }
-
-    /**
-     * The row of the module, which the core writes them through, is undone with the test's own transaction
-     */
-    private function settingsWith(TreasurySettings $settings): void
-    {
-        $this->app->instance(TreasurySettingsInterface::class, new readonly class($settings) implements TreasurySettingsInterface
-        {
-            public function __construct(private TreasurySettings $settings) {}
-
-            public function current(): TreasurySettings
-            {
-                return $this->settings;
-            }
-
-            public function canChangeStartMonth(): bool
-            {
-                return false;
-            }
-
-            public function save(TreasurySettings $settings, TreasurySettings $read): void {}
         });
     }
 

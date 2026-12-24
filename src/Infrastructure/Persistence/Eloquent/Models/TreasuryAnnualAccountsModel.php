@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $report
  * @property int|null $inventory_cents
  * @property string|null $inventory_reference
- * @property string|null $figures  JSON, read by AnnualAccounts::fromJson()
+ * @property string|null $figures JSON, read by AnnualAccounts::fromJson()
  * @property string|null $closed_by
  * @property Carbon|null $closed_at
  * @property Carbon|null $assembly_on

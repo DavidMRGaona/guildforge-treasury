@@ -292,7 +292,7 @@ final class PaymentFollowerTest extends ModuleTestCase
     public function test_in_a_closed_year_it_is_entered_and_the_year_is_out_of_date_until_closed_again(): void
     {
         $this->closed($this->year);
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
         $this->paid(on: '2025-12-30');
         $this->announce(PaymentNotice::Recorded);
 
@@ -499,7 +499,7 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->paid(on: '2025-05-01');
         $this->announce(PaymentNotice::Recorded);
         $this->approved($this->year);
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
         $second = $this->secondYear();
         $this->closeYear($second->id);
 

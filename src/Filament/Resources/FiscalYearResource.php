@@ -30,6 +30,7 @@ use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\EditOpening;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\OpenFirstFiscalYear;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Filament\Support\OpeningForm;
@@ -40,7 +41,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
  * «Asociación → Tesorería → Ejercicios»: the fiscal years, and the opening of the first one. Seen with any
  * treasury permission, opened, corrected and deleted with `treasury.manage`
  * (TreasuryFiscalYearPolicy), always through FiscalYearServiceInterface and
- * OpeningServiceInterface.
+ * OpeningServiceInterface. The accounts of each and its closing have a page of their own (ViewClosing).
  */
 final class FiscalYearResource extends BaseResource
 {
@@ -171,6 +172,7 @@ final class FiscalYearResource extends BaseResource
                 ActionGroup::make([
                     RowDetailsAction::make(),
                     ViewAction::make(),
+                    FiscalYearActions::closing(),
                     EditAction::make()
                         ->label(TreasuryTexts::text('opening.edit')),
                     FiscalYearActions::delete(),
@@ -188,6 +190,7 @@ final class FiscalYearResource extends BaseResource
             'create' => OpenFirstFiscalYear::route('/abrir'),
             'view' => ViewFiscalYear::route('/{record}'),
             'edit' => EditOpening::route('/{record}/apertura'),
+            'closing' => ViewClosing::route('/{record}/cierre'),
         ];
     }
 

@@ -187,7 +187,7 @@ final class EntryServiceTest extends ModuleTestCase
         [$first] = $this->twoYears();
         $inFirst = $this->anEntry();
         $inSecond = $this->anEntry(on: '2027-02-01');
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
 
         foreach ([EntryRefusal::YearClosed, EntryRefusal::YearApproved] as $reason) {
             $reason === EntryRefusal::YearClosed ? $this->closeYear($first) : $this->approveYear($first);

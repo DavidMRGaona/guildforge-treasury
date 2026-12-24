@@ -11,8 +11,9 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
 
 /**
  * Fiscal years are seen with any treasury permission, and opened, corrected (the opening of the
- * first one, while it is open) and deleted with `treasury.manage`. The services check the state
- * of the year again on every write.
+ * first one, while it is open) and deleted with `treasury.manage`, as their report is written. They
+ * are closed, reopened and approved with `treasury.close`. The services check the state of the year
+ * again on every write.
  */
 final class TreasuryFiscalYearPolicy
 {
@@ -44,6 +45,22 @@ final class TreasuryFiscalYearPolicy
     public function delete(UserModel $user, TreasuryFiscalYearModel $year): bool
     {
         return $year->isOpen() && $this->authorize($user, TreasuryPermissions::MANAGE);
+    }
+
+    /**
+     * To close it, to reopen it and to write down that the general assembly approved it
+     */
+    public function close(UserModel $user, TreasuryFiscalYearModel $year): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::CLOSE);
+    }
+
+    /**
+     * To write its report
+     */
+    public function report(UserModel $user, TreasuryFiscalYearModel $year): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::MANAGE);
     }
 
     public function deleteAny(UserModel $user): bool

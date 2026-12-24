@@ -30,6 +30,7 @@ final class ViewFiscalYear extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            FiscalYearActions::closing(),
             EditAction::make()->label(TreasuryTexts::text('opening.edit')),
             ChangeHistory::opening()
                 ->hidden(static fn (TreasuryFiscalYearModel $record): bool => ! $record->isFirst()),

@@ -244,7 +244,7 @@ final class BudgetServiceTest extends ModuleTestCase
     public function test_nothing_is_written_once_the_year_is_closed_but_a_draft_left_behind_is_deleted(): void
     {
         $this->aDraft($this->owner);
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
 
         foreach ([[$this->closeYear(...), BudgetRefusal::YearClosed], [$this->approveYear(...), BudgetRefusal::YearApproved]] as [$move, $reason]) {
             $move($this->year->id);

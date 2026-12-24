@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Feature\Filament;
+
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EquityKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
+use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
+use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Tests\Support\Modules\InteractsWithModulePanel;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * The page of the accounts of a year, open and closed
+ */
+final class ViewClosingTest extends ModuleTestCase
+{
+    use ActsWithTreasuryPermissions;
+    use CreatesTreasury;
+    use InteractsWithModulePanel;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    private Account $bank;
+
+    private FiscalYear $year;
+
+    private UserModel $treasurer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryBudgetResource::class, TreasuryEntryResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryActivityResource::class]);
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->treasurer = $this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE);
+        $this->actingAs($this->treasurer);
+        $this->bank = $this->anAccount();
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000]));
+    }
+
+    public function test_an_open_year_shows_what_its_accounts_would_be(): void
+    {
+        $this->anEntry(EntryKind::Income, 30_000);
+        $this->aPending($this->year, activityId: $this->anActivity('Jornadas')->id);
+
+        $this->page()
+            ->assertSee('Cierre del ejercicio 2026')
+            // Ledger, adjustments and year
+            ->assertSeeInOrder(['Resultado', 'Donaciones', '300,00 €', 'Suministros', 'Libro: 0,00 € · Ajustes: +90,00 €', 'Excedente del ejercicio', '210,00 €'])
+            ->assertSeeInOrder(['En caja o en el banco', 'Total de lo que se tiene', '1.300,00 €', 'Luz de diciembre', 'Pendiente de pago, de 2026', 'Total de lo que se debe', '90,00 €', 'Fondo social inicial', '1.000,00 €', 'Patrimonio neto', '1.210,00 €'])
+            ->assertSee('Jornadas')
+            ->assertSee('Ninguna subvención tiene cobros ni gastos')
+            ->assertSee('Todavía no se ha escrito.');
+    }
+
+    public function test_it_says_what_to_look_at_before_closing(): void
+    {
+        $grant = $this->aGrant();
+        $grants = $this->usual('Subvenciones de la actividad');
+        $this->anEntry(EntryKind::Income, 600_000, categoryId: $grants, grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
+        $this->anEntry(cents: 2_000, activityId: $grant->activityId);
+        $this->anEntry(EntryKind::Equity, 5_000, categoryId: $this->anEquityCategory('Entradas de otros', EquityKind::ThirdParty)->id, movement: EquityMovement::ThirdPartyCollected);
+        $this->aDraft(BudgetOwner::fiscalYear($this->year->id));
+
+        $this->page()
+            ->assertSee('Hay saldos sin comprobar el 31/12/2026')
+            ->assertSee('no coinciden con el libro: Banco.')
+            ->assertSee('Un cobro de subvenciones sin imputar')
+            ->assertSee('Un gasto de una actividad subvencionada sin imputar')
+            ->assertSee('Ayuntamiento · 2026/14 (1.000,00 €)')
+            ->assertSee('Entradas de otros (50,00 €)')
+            ->assertSee('Hay un borrador del presupuesto sin aprobar')
+            ->assertSee('La memoria está sin escribir')
+            ->assertSee('Ley 19/2013')
+            ->assertDontSee('No hay presupuesto aprobado')
+            ->assertDontSee('pendientes de ejercicios anteriores');
+
+        $this->aCheck($this->bank, 703_000, '2026-12-31');
+        $this->page()->assertDontSee('Hay saldos sin comprobar')->assertSee('Comprobado y sin diferencia');
+    }
+
+    public function test_what_an_earlier_year_left_is_told_while_it_is_not_settled(): void
+    {
+        $this->aPending($this->year, PendingDirection::Receivable, 12_000, 'Rifa');
+        $this->approved($this->year);
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+
+        $this->page($second)
+            ->assertSee('El ejercicio no ha terminado')
+            ->assertActionDisabled('closeYear')
+            ->assertSee('Rifa (120,00 €)');
+    }
+
+    public function test_it_is_closed_from_its_page_and_reopened_with_a_box(): void
+    {
+        $this->anEntry(cents: 3_000);
+        $page = $this->page()
+            ->mountAction('closeYear')
+            ->assertMountedActionModalSee(['Se guarda una copia', 'Patrimonio neto', '970,00 €'])
+            ->callMountedAction()
+            ->assertNotified('Ejercicio cerrado')
+            ->assertSee('Cuentas del ejercicio 2026')
+            ->assertDontSee('Antes de cerrar')
+            ->assertActionHidden('closeYear');
+
+        $this->assertSame($this->treasurer->id, TreasuryAnnualAccountsModel::query()->sole()->closed_by);
+
+        $page->callAction('reopenYear')->assertHasActionErrors(['confirmation']);
+        $this->assertSame('closed', TreasuryFiscalYearModel::query()->sole()->status);
+        $page->unmountAction()->callAction('reopenYear', ['confirmation' => true])->assertHasNoActionErrors()->assertNotified('Ejercicio reabierto')->assertSee('Antes de cerrar');
+        $this->assertNull(TreasuryAnnualAccountsModel::query()->sole()->figures);
+    }
+
+    public function test_what_changes_while_the_dialog_is_open_is_not_closed_unseen(): void
+    {
+        $page = $this->page()->mountAction('closeYear');
+        $this->anEntry(cents: 3_000);
+
+        $page->callMountedAction()->assertNotified('Algo ha cambiado desde que abriste la página, y no se ha guardado nada. Revisa las cifras y vuelve a intentarlo.');
+        $this->assertSame('open', TreasuryFiscalYearModel::query()->sole()->status);
+    }
+
+    public function test_the_report_is_written_until_it_is_approved(): void
+    {
+        $page = $this->page()
+            ->callAction('writeReport', ['text' => "Un buen año.\nCon torneo.", 'inventory' => '', 'reference' => 'Inventario'])
+            ->assertHasActionErrors(['reference']);
+        $page->unmountAction()
+            ->callAction('writeReport', ['text' => "Un buen año.\nCon torneo.", 'inventory' => '1.250,50', 'reference' => 'Inventario a 31/12/2026'])
+            ->assertHasNoActionErrors()
+            ->assertSee('Un buen año.')
+            ->assertSee('1.250,50 €')
+            ->assertSee('Inventario a 31/12/2026');
+
+        $this->closed($this->year);
+        $this->page()->callAction('writeReport', ['text' => 'Otro'])->assertHasNoActionErrors();
+        $this->approveYear($this->year->id);
+        $this->page()->assertActionHidden('writeReport')->assertActionHidden('reopenYear')->assertSee('Acta 2/2027');
+    }
+
+    public function test_each_permission_does_its_part(): void
+    {
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE));
+        $this->page()->assertActionHidden('closeYear')->assertActionVisible('writeReport');
+
+        $this->actingAs($this->userWith(TreasuryPermissions::CLOSE));
+        $this->page()->assertActionVisible('closeYear')->assertActionHidden('writeReport');
+
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+        $this->page()->assertActionHidden('closeYear')->assertActionHidden('writeReport');
+
+        $this->actingAs($this->userWith());
+        $this->get(FiscalYearResource::getUrl('closing', ['record' => $this->year->id]))->assertForbidden();
+    }
+
+    public function test_the_list_leads_to_it(): void
+    {
+        $year = TreasuryFiscalYearModel::query()->sole();
+
+        Livewire::test(ListFiscalYears::class)->assertTableActionHasLabel('closing', 'Preparar el cierre', $year);
+        $this->closed($this->year);
+        Livewire::test(ListFiscalYears::class)->assertTableActionHasLabel('closing', 'Ver las cuentas', $year->fresh());
+    }
+
+    private function page(?FiscalYear $year = null): Testable
+    {
+        return Livewire::test(ViewClosing::class, ['record' => ($year ?? $this->year)->id])->assertOk();
+    }
+}
