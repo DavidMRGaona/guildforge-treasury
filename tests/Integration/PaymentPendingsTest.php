@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Integration;
 
 use App\Domain\Payments\PaymentNotice;
+use Closure;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
 
@@ -112,8 +116,95 @@ final class PaymentPendingsTest extends ModuleTestCase
         $this->link();
 
         app(FiscalYearServiceInterface::class)->delete($this->now->id, null);
+        $this->assertSame([10_000, []], [$this->leftOf($this->pending), $this->entered()]);
 
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->assertSettles(3_000);
+        // It is said by its entry again: taken off by hand, it does not come back
+        $this->assertDatabaseHas('treasury_payments', ['settled_pending_id' => null]);
+    }
+
+    /**
+     * @return array<string, array{Closure(self): void}> out of the ledger, and back as it was
+     */
+    public static function absences(): array
+    {
+        return [
+            'annulled by mistake' => [static function (self $test): void {
+                $test->annulAtItsSource();
+            }],
+            'of a day to come' => [static function (self $test): void {
+                $test->paid(3_000, '2026-12-01', concept: 'Cuota 2025');
+                $test->announce(PaymentNotice::Changed);
+            }],
+            'past the cap' => [static function (self $test): void {
+                $test->paid(Entry::MAX_CENTS + 1, '2026-01-10', concept: 'Cuota 2025');
+                $test->announce(PaymentNotice::Changed);
+            }],
+        ];
+    }
+
+    /**
+     * @param  Closure(self): void  $leave
+     */
+    #[DataProvider('absences')]
+    public function test_out_of_the_ledger_and_back_it_settles_what_it_did(Closure $leave): void
+    {
+        $this->link();
+        $leave($this);
+        $this->assertSame([10_000, []], [$this->leftOf($this->pending), $this->entered()]);
+
+        $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
+        $this->announce(PaymentNotice::Changed);
+
+        $this->assertSettles(3_000);
+    }
+
+    public function test_back_it_settles_no_more_than_there_is_by_then(): void
+    {
+        $this->link();
+        $this->annulAtItsSource();
+        $this->anEntry(EntryKind::Income, 8_000, '2026-02-01', settles: $this->pending);
+
+        $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
+        $this->announce(PaymentNotice::Recorded);
+        $this->assertSettles(2_000);
+    }
+
+    public function test_back_it_settles_nothing_that_says_the_opposite_by_then(): void
+    {
+        $this->link();
+        $this->annulAtItsSource();
+        TreasuryPendingModel::query()->whereKey($this->pending)->update(['direction' => PendingDirection::Payable->value]);
+
+        $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
+        $this->announce(PaymentNotice::Recorded);
+
+        $this->assertSame([3_000, null], [$this->theEntry()->amount_cents, $this->theEntry()->settles_pending_id]);
         $this->assertSame(10_000, $this->leftOf($this->pending));
+    }
+
+    public function test_back_once_its_year_is_approved_the_new_one_settles_it_too(): void
+    {
+        $this->link();
+        $this->travelTo('2027-06-15 10:00:00');
+        $this->approved($this->before);
+        $this->approved($this->now);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->annulAtItsSource();
+        $this->assertSame(10_000, $this->leftOf($this->pending));
+
+        $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
+        $this->announce(PaymentNotice::Recorded);
+
+        $this->assertSame(7_000, $this->leftOf($this->pending));
+        $this->assertSame(0, TreasuryEntryModel::query()->get()->sum(static fn (TreasuryEntryModel $entry): int => $entry->effect_cents - $entry->settled_cents));
+    }
+
+    private function assertSettles(int $cents): void
+    {
+        $entry = $this->theEntry();
+        $this->assertSame([$this->pending, $cents], [$entry->settles_pending_id, $entry->settled_cents]);
     }
 
     private function link(): void

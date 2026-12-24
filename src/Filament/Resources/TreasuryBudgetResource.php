@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\EditTreasuryBudgetDraft;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\ListTreasuryBudgets;
@@ -24,6 +25,7 @@ use Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages\ViewTreasur
 use Modules\Treasury\Filament\Support\BudgetActions;
 use Modules\Treasury\Filament\Support\BudgetSections;
 use Modules\Treasury\Filament\Support\BudgetTables;
+use Modules\Treasury\Filament\Support\ClosingTables;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
@@ -105,9 +107,23 @@ final class TreasuryBudgetResource extends BaseResource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
-            BudgetSections::settlement(static fn (Model $record): array => ['table' => BudgetTables::settlement(app(SettlementServiceInterface::class)->ofYear((string) $record->getKey()))]),
+            BudgetSections::settlement(static fn (Model $record): array => ['table' => self::settlement((string) $record->getKey())]),
             BudgetSections::draft(),
         ]);
+    }
+
+    /**
+     * With what the year was closed with; when that cannot be read, it says so in its place
+     *
+     * @return array<string, mixed>
+     */
+    private static function settlement(string $yearId): array
+    {
+        try {
+            return BudgetTables::settlement(app(SettlementServiceInterface::class)->ofYear($yearId));
+        } catch (AnnualAccountsUnavailableException) {
+            return ClosingTables::unreadable();
+        }
     }
 
     public static function table(Table $table): Table

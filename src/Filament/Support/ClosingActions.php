@@ -21,6 +21,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
@@ -52,7 +53,7 @@ final class ClosingActions
             ->label(self::text('close.label'))
             ->icon('heroicon-o-lock-closed')
             ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('close', $record))
-            ->hidden(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => ! $record->isOpen() && ! OpenDialog::isOf($livewire, self::CLOSE, $record))
+            ->hidden(static fn (TreasuryFiscalYearModel $record, ViewClosing $livewire): bool => ! $livewire->isReadable() || (! $record->isOpen() && ! OpenDialog::isOf($livewire, self::CLOSE, $record)))
             ->disabled(static fn (TreasuryFiscalYearModel $record): bool => $record->isOpen() && self::refusalOf($record) !== null)
             ->tooltip(static fn (TreasuryFiscalYearModel $record): ?string => self::refusalOf($record))
             ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('close.heading', ['year' => $record->label]))
@@ -82,7 +83,7 @@ final class ClosingActions
             ->icon('heroicon-o-check-badge')
             ->color('success')
             ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('close', $record))
-            ->hidden(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->status !== FiscalYearStatus::Closed->value && ! OpenDialog::isOf($livewire, self::APPROVE, $record))
+            ->hidden(static fn (TreasuryFiscalYearModel $record, ViewClosing $livewire): bool => ! $livewire->isReadable() || ($record->status !== FiscalYearStatus::Closed->value && ! OpenDialog::isOf($livewire, self::APPROVE, $record)))
             ->disabled(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->outdated_since !== null && ! OpenDialog::isOf($livewire, self::APPROVE, $record))
             ->tooltip(static fn (TreasuryFiscalYearModel $record): ?string => $record->outdated_since === null ? null : FiscalYearActions::refusal(FiscalYearRefusal::Outdated))
             ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('approve.heading', ['year' => $record->label]))
@@ -158,7 +159,7 @@ final class ClosingActions
             ->icon('heroicon-o-document-text')
             ->color('gray')
             ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('report', $record))
-            ->hidden(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->status === FiscalYearStatus::Approved->value && ! OpenDialog::isOf($livewire, self::REPORT, $record))
+            ->hidden(static fn (TreasuryFiscalYearModel $record, ViewClosing $livewire): bool => ! $livewire->isReadable() || ($record->status === FiscalYearStatus::Approved->value && ! OpenDialog::isOf($livewire, self::REPORT, $record)))
             ->slideOver()
             ->modalHeading(self::text('report.heading'))
             ->modalDescription(self::text('report.description'))
@@ -247,6 +248,8 @@ final class ClosingActions
             $refused = FiscalYearActions::refusal($exception->reason);
         } catch (FiscalYearNotFoundException) {
             $refused = TreasuryTexts::text('budgets.year_gone');
+        } catch (AnnualAccountsUnavailableException) {
+            $refused = self::text('unreadable.title');
         } catch (InvalidArgumentException) {
             // The fields refuse it first; what slips past them is still no error page
             $refused = TreasuryTexts::text('validation.not_saved');

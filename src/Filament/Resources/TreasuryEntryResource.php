@@ -381,7 +381,8 @@ final class TreasuryEntryResource extends BaseResource
     }
 
     /**
-     * What came in in the category of the grants with some part of none
+     * What came in in the category of the grants with some part of none. What settles something
+     * pending whole counted already, and cannot be shared.
      *
      * @param  Builder<TreasuryEntryModel>  $query
      * @return Builder<TreasuryEntryModel>
@@ -390,6 +391,7 @@ final class TreasuryEntryResource extends BaseResource
     {
         return GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
             ->whereNull('reverses_entry_id')
+            ->whereRaw('settled_cents < amount_cents')
             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value)));
     }
 

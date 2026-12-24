@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
@@ -25,6 +26,8 @@ interface ClosingServiceInterface
 {
     /**
      * @throws FiscalYearNotFoundException
+     * @throws AnnualAccountsUnavailableException when what it was closed with, or the year it starts
+     *                                            from, cannot be read; it may still be reopened
      */
     public function show(string $fiscalYearId): YearAccountsDTO;
 

@@ -32,7 +32,8 @@ final readonly class PendingSettling
 
     /**
      * What somebody writes: all that is left when it is settled whole or paid with as much, and what
-     * the entry is worth otherwise
+     * the entry is worth otherwise. Asked again whenever the entry is saved, so what the form says
+     * beforehand is what is stored
      *
      * @param  bool  $isWhole  «con esto queda saldado»
      * @param  Entry|null  $before  how the entry was, which does not count against itself
@@ -51,18 +52,13 @@ final readonly class PendingSettling
             throw EntryRefusedException::because(EntryRefusal::PendingNotYet);
         }
 
-        // Nothing about it was changed: neither does what it settles, whatever became of the rest since
-        if ($before?->settles?->pendingId === $pendingId && $before->amount->cents === $amount->cents && $isWhole === $before->settlesForLess()) {
-            return $before->settles;
-        }
-
         $left = $this->leftOf($pending, $before?->id);
 
         if (! $left->isPositive()) {
             throw EntryRefusedException::because(EntryRefusal::PendingSettled);
         }
 
-        return new SettledPending($pendingId, $isWhole || $amount->cents > $left->cents ? $left : $amount);
+        return new SettledPending($pendingId, SettledPending::amountOf($amount, $left, $isWhole));
     }
 
     /**
@@ -74,37 +70,56 @@ final readonly class PendingSettling
      */
     public function following(Entry $like, Money $amount, FiscalYear $year, ?string $exceptId): ?SettledPending
     {
-        $pending = $like->settles instanceof SettledPending ? $this->pendings->lock($like->settles->pendingId) : null;
-
-        if (! $pending instanceof PendingItem || ! $this->isAfter($year, $pending)) {
+        if (! $like->settles instanceof SettledPending) {
             return null;
         }
 
         // As much as it was: it settles what it did, whatever became of the rest since
-        if ($like->id === $exceptId && $like->amount->cents === $amount->cents) {
-            return $like->settles;
+        $isAsItWas = $like->id === $exceptId && $like->amount->cents === $amount->cents;
+        $settles = $this->again($like->settles->pendingId, $like->settlesForLess(), $like->kind, $amount, $year, $exceptId);
+
+        return $isAsItWas && $settles instanceof SettledPending ? $like->settles : $settles;
+    }
+
+    /**
+     * What a payment settles once it is entered again, as its entry did before it left the ledger.
+     * Nothing used the pending meanwhile, so it may say the opposite by now
+     *
+     * @param  string|null  $exceptId  the entry that does not count against itself, when it is stored
+     */
+    public function again(string $pendingId, bool $isWhole, EntryKind $kind, Money $amount, FiscalYear $year, ?string $exceptId = null): ?SettledPending
+    {
+        $pending = $this->pendings->lock($pendingId);
+
+        if (! $pending instanceof PendingItem || $pending->direction->settledBy() !== $kind || ! $this->isAfter($year, $pending)) {
+            return null;
         }
 
         $left = $this->leftOf($pending, $exceptId);
 
-        return $left->isPositive()
-            ? new SettledPending($pending->id, $like->settlesForLess() || $amount->cents > $left->cents ? $left : $amount)
-            : null;
+        return $left->isPositive() ? new SettledPending($pendingId, SettledPending::amountOf($amount, $left, $isWhole)) : null;
     }
 
     /**
      * What undoing a part of an entry leaves pending again: what it settled comes first, and the
      * reversal that undoes the last of it takes all that is left
      *
-     * @param  string|null  $reversalId  the reversal, when it is stored already
+     * @param  Entry|null  $stored  the reversal as it is, when it is stored already
      *
      * @throws EntryRefusedException when what it settles again by undoing less was settled otherwise since
      */
-    public function undone(Entry $original, Money $amount, ?string $reversalId = null): ?SettledPending
+    public function undone(Entry $original, Money $amount, ?Entry $stored = null): ?SettledPending
     {
         if (! $original->settles instanceof SettledPending) {
             return null;
         }
+
+        // Told otherwise and nothing else: it undoes what it did, whatever other reversals did since
+        if ($stored?->amount->cents === $amount->cents) {
+            return $stored->settles;
+        }
+
+        $reversalId = $stored?->id;
 
         $pending = $this->pendings->lock($original->settles->pendingId);
         $settledLeft = $original->settles->amount->minus($this->entries->undoneSettledOf($original->id, $reversalId));

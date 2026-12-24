@@ -31,7 +31,7 @@ final class CreateTreasuryEntry extends CreateRecord
      */
     protected function handleRecordCreation(array $data): Model
     {
-        $entry = $this->saveEntry(static fn (?string $actorId): Entry => app(EntryServiceInterface::class)->create(EntryForm::read($data), VoucherFields::read($data), $actorId));
+        $entry = $this->saveEntry(static fn (?string $actorId): Entry => app(EntryServiceInterface::class)->create(EntryForm::read($data), VoucherFields::read($data), $actorId), $data);
 
         return TreasuryEntryModel::query()->findOrFail($entry->id);
     }

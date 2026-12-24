@@ -101,7 +101,7 @@ final readonly class GrantService implements GrantServiceInterface
         }
 
         return match (true) {
-            $this->grants->hasSharesInApprovedYear($before->id) => GrantRefusal::ActivityFixed,
+            $this->grants->countsInApprovedYear($before->id) => GrantRefusal::ActivityFixed,
             ! $this->takesNewThings($after->activityId) => GrantRefusal::ActivityUnavailable,
             default => null,
         };

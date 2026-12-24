@@ -27,6 +27,9 @@ final class SourcePayment
         public private(set) ?string $accountId = null,
         public private(set) ?DateTimeImmutable $unavailableSince = null,
         public private(set) ?DateTimeImmutable $keptAt = null,
+        /** What its entry settled when it left the ledger, for when it is entered again */
+        public private(set) ?string $settledPendingId = null,
+        public private(set) bool $settledWhole = false,
     ) {}
 
     public function isUnavailable(): bool
@@ -43,7 +46,19 @@ final class SourcePayment
     {
         $this->terms = $terms;
         $this->accountId = $accountId;
+        // Its entry says it from now on
+        $this->settledPendingId = null;
+        $this->settledWhole = false;
         $this->become(PaymentState::Entered);
+    }
+
+    /**
+     * Its entry leaves the ledger, or is undone: what somebody said it settles is not lost with it
+     */
+    public function remember(Entry $entry): void
+    {
+        $this->settledPendingId = $entry->settles?->pendingId;
+        $this->settledWhole = $entry->settlesForLess();
     }
 
     /**

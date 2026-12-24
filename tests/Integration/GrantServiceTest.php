@@ -174,6 +174,18 @@ final class GrantServiceTest extends ModuleTestCase
         $this->assertSame([80_000, '2026-09-30', GrantStatus::Justified], [$changed->granted?->cents, $changed->justifyBy?->format('Y-m-d'), $changed->status]);
     }
 
+    public function test_what_it_pays_for_and_is_still_to_be_paid_fixes_its_activity_too(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 0]));
+        $grant = $this->aGrant();
+        $this->aPending($year, categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, grantId: $grant->id);
+        $other = $this->anActivity('Torneo')->id;
+        $this->approved($year);
+
+        $this->assertRefused(GrantRefusal::ActivityFixed, fn () => $this->editGrant($grant->id, $this->grantData($other)));
+    }
+
     /**
      * @param  callable(): mixed  $write
      */

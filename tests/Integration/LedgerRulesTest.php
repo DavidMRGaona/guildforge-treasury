@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
@@ -70,7 +71,7 @@ final class LedgerRulesTest extends ModuleTestCase
 
         $cents = static fn (array $balances): array => array_map(static fn (Money $balance): int => $balance->cents, $balances);
         $this->assertEquals([$this->bank->id => 7_000, $this->cash->id => 2_800, $unused->id => 0], $cents($this->balances()->accounts()));
-        $this->assertEquals([$this->bank->id => 9_000, $this->cash->id => 800, $unused->id => 0], $cents($this->balances()->accounts(new \DateTimeImmutable('2026-02-02'))));
+        $this->assertEquals([$this->bank->id => 9_000, $this->cash->id => 800, $unused->id => 0], $cents($this->balances()->accounts(new DateTimeImmutable('2026-02-02'))));
     }
 
     public function test_what_is_left_of_a_loan_a_deposit_and_money_of_others(): void
@@ -89,7 +90,7 @@ final class LedgerRulesTest extends ModuleTestCase
 
         $left = $this->balances()->equity();
         $this->assertSame([3_100, 400, 0], [$left[$loan]->cents, $left[$deposit]->cents, $left[$order]->cents]);
-        $this->assertSame(5_000, $this->balances()->equity(new \DateTimeImmutable('2026-02-28'))[$loan]->cents);
+        $this->assertSame(5_000, $this->balances()->equity(new DateTimeImmutable('2026-02-28'))[$loan]->cents);
     }
 
     public function test_a_cash_box_below_zero_some_day_is_told_and_never_refused(): void
@@ -151,10 +152,10 @@ final class LedgerRulesTest extends ModuleTestCase
         $held = fn (): array => array_map(static fn (Money $balance): int => $balance->cents, array_values($this->balances()->accounts()));
         $this->assertEqualsCanonicalizing([7_000, 3_000], $held());
 
-        $this->reverse($transfer->id, new ReversalDataDTO(new \DateTimeImmutable('2026-02-01'), Money::fromCents(3_000), 'Contraasiento', 'No se hizo'));
+        $this->reverse($transfer->id, new ReversalDataDTO(new DateTimeImmutable('2026-02-01'), Money::fromCents(3_000), 'Contraasiento', 'No se hizo'));
 
         $this->assertSame([10_000, 0], [$this->balances()->accounts()[$this->bank->id]->cents, $this->balances()->accounts()[$this->cash->id]->cents]);
-        $this->assertSame(3_000, $this->balances()->accounts(new \DateTimeImmutable('2025-12-31'))[$this->cash->id]->cents);
+        $this->assertSame(3_000, $this->balances()->accounts(new DateTimeImmutable('2025-12-31'))[$this->cash->id]->cents);
     }
 
     public function test_an_account_with_entries_is_not_deleted(): void
@@ -220,7 +221,7 @@ final class LedgerRulesTest extends ModuleTestCase
         $before = $this->vouchers()->of($entry->id);
 
         $this->vouchers()->save($entry->id, new VoucherList([
-            new Voucher($before->vouchers[0]->id, 'https://example.com/a', 'F-1', new \DateTimeImmutable('2025-02-28'), 'B12345678'),
+            new Voucher($before->vouchers[0]->id, 'https://example.com/a', 'F-1', new DateTimeImmutable('2025-02-28'), 'B12345678'),
             new Voucher(null, 'https://example.com/b'),
         ]), $before->fingerprint(), null);
 
@@ -239,6 +240,17 @@ final class LedgerRulesTest extends ModuleTestCase
         }
         $this->vouchers()->save($entry->id, $after, $after->fingerprint(), null);
         $this->assertCount(2, $this->history(ChangeSubject::Entry, $entry->id));
+    }
+
+    public function test_what_comes_after_a_day_is_not_told_of_it(): void
+    {
+        $loan = $this->anEquityCategory();
+        $this->firstYear(opening: $this->opening([$this->bank->id => 0, $this->cash->id => 0]));
+        $this->anEntry(cents: 1_000, on: '2026-03-02', accountId: $this->cash->id);
+        $this->anEntry(EntryKind::Equity, 500, '2026-03-03', categoryId: $loan->id, movement: EquityMovement::LoanRepaid);
+        $until = fn (string $day): array => array_map(static fn (ShortfallDTO $shortfall): string => $shortfall->name, $this->balances()->shortfalls(new DateTimeImmutable($day)));
+
+        $this->assertSame([[], [$this->cash->name->value], [$this->cash->name->value, 'Préstamo']], array_map($until, ['2026-03-01', '2026-03-02', '2026-03-03']));
     }
 
     public function test_a_voucher_of_another_entry_is_never_touched(): void

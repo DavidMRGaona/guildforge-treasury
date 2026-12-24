@@ -58,6 +58,8 @@ final readonly class EloquentSourcePaymentRepository implements SourcePaymentRep
             'account_id' => $payment->accountId,
             'unavailable_since' => $payment->unavailableSince,
             'kept_at' => $payment->keptAt,
+            'settled_pending_id' => $payment->settledPendingId,
+            'settled_whole' => $payment->settledWhole,
         ])->save();
     }
 
@@ -105,6 +107,8 @@ final readonly class EloquentSourcePaymentRepository implements SourcePaymentRep
             accountId: $model->account_id,
             unavailableSince: $model->unavailable_since?->toDateTimeImmutable(),
             keptAt: $model->kept_at?->toDateTimeImmutable(),
+            settledPendingId: $model->settled_pending_id,
+            settledWhole: $model->settled_whole,
         );
     }
 }

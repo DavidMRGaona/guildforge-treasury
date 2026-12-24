@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -49,6 +50,8 @@ final class ViewClosing extends Page
     /** Worked out once per request, and again when something was done in it */
     private ?YearAccountsDTO $closing = null;
 
+    private ?bool $isReadable = null;
+
     public function mount(int|string $record): void
     {
         abort_unless(is_string($record) && Str::isUuid($record), 404);
@@ -71,17 +74,42 @@ final class ViewClosing extends Page
         return $this->closing ??= app(ClosingServiceInterface::class)->show($this->year()->id);
     }
 
+    /**
+     * Whether there is anything to show: the copy of a closed year, or the one an open year starts
+     * from, may not be there. Nothing is worked out in its place.
+     */
+    public function isReadable(): bool
+    {
+        if ($this->isReadable === null) {
+            try {
+                $this->closing();
+                $this->isReadable = true;
+            } catch (AnnualAccountsUnavailableException) {
+                $this->isReadable = false;
+            }
+        }
+
+        return $this->isReadable;
+    }
+
     public function readAgain(): void
     {
         $this->closing = null;
+        $this->isReadable = null;
         $this->year()->refresh();
     }
 
     public function content(Schema $schema): Schema
     {
-        $isOpen = fn (): bool => $this->year()->isOpen();
-
         return $schema->components([
+            Callout::make($this->text('unreadable.title'))
+                ->description(fn (): string => $this->text(match ($this->year()->status) {
+                    FiscalYearStatus::Open->value => 'unreadable.earlier',
+                    FiscalYearStatus::Closed->value => 'unreadable.closed',
+                    default => 'unreadable.approved',
+                }))
+                ->danger()
+                ->hidden($this->isReadable(...)),
             Callout::make(TreasuryTexts::text('years.outdated.explained'))
                 ->warning()
                 ->visible(fn (): bool => $this->year()->outdated_since !== null),
@@ -89,9 +117,10 @@ final class ViewClosing extends Page
                 ->description($this->text('preview'))
                 ->info()
                 ->visible(fn (): bool => $this->year()->isOpen() && ClosingActions::refusalOf($this->year()) !== null),
-            $this->notices('notices.heading', 'notices.description', fn (): array => ClosingNotices::of($this->year(), $this->closing()))->visible($isOpen),
+            $this->notices('notices.heading', 'notices.description', fn (): array => ClosingNotices::of($this->year(), $this->closing()))
+                ->visible(fn (): bool => $this->year()->isOpen() && $this->isReadable()),
             $this->notices('notices.waiting_heading', 'notices.waiting_description', fn (): array => ClosingNotices::whileItWaits($this->closing()))
-                ->visible(fn (): bool => $this->year()->status === FiscalYearStatus::Closed->value && ClosingNotices::whileItWaits($this->closing()) !== []),
+                ->visible(fn (): bool => $this->year()->status === FiscalYearStatus::Closed->value && $this->isReadable() && ClosingNotices::whileItWaits($this->closing()) !== []),
             Section::make($this->text('pendings.title'))
                 ->description($this->text('pendings.description'))
                 ->headerActions([
@@ -104,9 +133,10 @@ final class ViewClosing extends Page
                         ->visible(static fn (): bool => TreasuryPendingResource::canCreate())
                         ->url(TreasuryPendingResource::getUrl('create')),
                 ])
-                ->visible($isOpen),
+                ->visible(fn (): bool => $this->year()->isOpen()),
             Tabs::make('accounts')
                 ->contained(false)
+                ->visible($this->isReadable(...))
                 ->tabs([
                     $this->tab('summary', [
                         ...$this->standing(),

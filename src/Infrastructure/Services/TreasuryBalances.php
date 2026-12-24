@@ -90,10 +90,10 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         return $left;
     }
 
-    public function shortfalls(): array
+    public function shortfalls(?DateTimeImmutable $until = null): array
     {
-        $shortfalls = $this->cashShortfalls();
-        $left = $this->equity();
+        $shortfalls = $this->cashShortfalls($until);
+        $left = $this->equity($until);
 
         foreach (TreasuryCategoryModel::query()->whereIn('equity_kind', [EquityKind::Loan->value, EquityKind::Deposit->value])->orderBy('name')->get() as $category) {
             if ($left[$category->id]->isNegative()) {
@@ -107,7 +107,7 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
     /**
      * @return list<ShortfallDTO>
      */
-    private function cashShortfalls(): array
+    private function cashShortfalls(?DateTimeImmutable $until): array
     {
         // Years are approved in order, so what comes after this day may still be put right
         $year = TreasuryFiscalYearModel::query()->where('status', '!=', FiscalYearStatus::Approved->value)->orderBy('position')->first();
@@ -119,19 +119,23 @@ final readonly class TreasuryBalances implements TreasuryBalancesInterface
         $from = new DateTimeImmutable($year->starts_on->format('Y-m-d'));
         $boxes = TreasuryAccountModel::query()->where('type', AccountType::Cash->value)->orderBy('sort')->get();
 
-        return array_values(array_filter($boxes->map(fn (TreasuryAccountModel $cash): ?ShortfallDTO => $this->shortfallOf($cash, $from))->all()));
+        return array_values(array_filter($boxes->map(fn (TreasuryAccountModel $cash): ?ShortfallDTO => $this->shortfallOf($cash, $from, $until))->all()));
     }
 
     /**
      * Day by day from the opening, as it was at the end of each: the entries of one day have no
-     * order. Only the days from the one given count. What was already short by then does too, until
+     * order. Only the days given count. What was already short by then does too, until
      * an entry moves it: it may be put right with one.
      */
-    private function shortfallOf(TreasuryAccountModel $cash, DateTimeImmutable $from): ?ShortfallDTO
+    private function shortfallOf(TreasuryAccountModel $cash, DateTimeImmutable $from, ?DateTimeImmutable $until): ?ShortfallDTO
     {
         $balance = (int) TreasuryOpeningBalanceModel::query()->where('account_id', $cash->id)->sum('amount_cents');
 
         foreach ($this->movesOf([$cash->id])[$cash->id] ?? [] as $day => $cents) {
+            if ($until instanceof DateTimeImmutable && $day > $until->format('Y-m-d')) {
+                break;
+            }
+
             $balance += $cents;
 
             if ($balance < 0 && $day >= $from->format('Y-m-d')) {

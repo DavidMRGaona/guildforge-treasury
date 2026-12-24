@@ -7,6 +7,9 @@ namespace Modules\Treasury\Infrastructure\Services;
 use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\Services\BalanceCheckStandingsInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
@@ -21,6 +24,7 @@ use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -70,6 +74,9 @@ final readonly class AnnualAccountsCalculator
         private GrantFiguresInterface $figures,
     ) {}
 
+    /**
+     * @throws AnnualAccountsUnavailableException when the ones it starts from cannot be read
+     */
     public function of(FiscalYear $year): AnnualAccounts
     {
         $before = $year->isFirst() ? null : $this->before($year);
@@ -99,7 +106,7 @@ final readonly class AnnualAccountsCalculator
             activities: $this->activities($figures, $before, $categories),
             grants: $grants,
             checks: $this->checkedBalances($year->endsOn),
-            publicFunding: new PublicFunding($this->receivedInGrants($year), $result->total(CategoryType::Income)),
+            publicFunding: $this->publicFunding($year, $result),
         );
     }
 
@@ -115,7 +122,7 @@ final readonly class AnnualAccountsCalculator
             return null;
         }
 
-        return ($previous->isOpen() || $previous->isOutdated ? null : $this->accounts->of($previous->id)) ?? $this->of($previous);
+        return $previous->isOpen() || $previous->isOutdated ? $this->of($previous) : $this->accounts->of($previous->id);
     }
 
     /**
@@ -242,6 +249,7 @@ final readonly class AnnualAccountsCalculator
                 received: $received,
                 spent: $spent,
                 repaid: $repaid,
+                receivedInYear: $inYear[$grant->id]->received ?? Money::zero(),
                 repaidInYear: $inYear[$grant->id]->repaid ?? Money::zero(),
                 receivedInAll: $inAll[$grant->id]->received,
                 repaidInAll: $inAll[$grant->id]->repaid,
@@ -272,32 +280,50 @@ final readonly class AnnualAccountsCalculator
     }
 
     /**
-     * What each grant pays for of what is pending: it is spent already while it waits, and stays so
-     * once paid, whether whoever paid it shared the payment to the grant or not. What was shared of
-     * it is with the rest of the shares.
+     * What each grant pays for of what is pending: it is spent already while it waits, and once paid
+     * what was paid of it stays so, though nobody shared the payment to the grant. What was shared,
+     * to it or to another, is with the rest of the shares and never counts twice.
      *
      * @return array<string, int> cents, by grant
      */
     private function pendingSpentOn(FiscalYear $year): array
     {
-        $byThen = $this->yearsUntil($year);
-        $shared = TreasuryGrantShareModel::query()->toBase()->from('treasury_grant_shares as shares')
-            ->join('treasury_entries as entries', 'entries.id', '=', 'shares.entry_id')
-            ->join('treasury_pendings as pendings', 'pendings.id', '=', 'entries.settles_pending_id')
-            ->whereColumn('pendings.grant_id', 'shares.grant_id')
-            ->where('shares.kind', GrantShareKind::Spent->value)
-            ->whereIn('entries.fiscal_year_id', $byThen)
-            ->groupBy('pendings.id')
-            ->select('pendings.id')
-            ->selectRaw('sum(shares.counted_cents) as cents')
-            ->pluck('cents', 'id');
         $cents = [];
 
         foreach ($this->pendingsUntil($year) as $pending) {
             if ($pending->grant_id !== null) {
-                $settled = $this->settledOf($pending);
-                $cents[$pending->grant_id] = ($cents[$pending->grant_id] ?? 0) + $this->leftOf($pending) + max(0, $settled - $this->cents($shared->get($pending->id)));
+                $cents[$pending->grant_id] = ($cents[$pending->grant_id] ?? 0) + $this->leftOf($pending);
             }
+        }
+
+        // What a year already ended says of an entry and what undid it is of that year or an earlier one
+        $entries = fn (): QueryBuilder => TreasuryEntryModel::query()->toBase()->from('treasury_entries as entries')
+            ->join('treasury_entries as originals', static fn (JoinClause $join): JoinClause => $join->on('originals.id', '=', DB::raw('coalesce(entries.reverses_entry_id, entries.id)')))
+            ->join('treasury_pendings as pendings', 'pendings.id', '=', 'originals.settles_pending_id')
+            ->whereNotNull('pendings.grant_id')
+            ->whereIn('entries.fiscal_year_id', $this->yearsUntil($year));
+        $shared = $entries()
+            ->join('treasury_grant_shares as shares', 'shares.entry_id', '=', 'entries.id')
+            ->where('shares.kind', GrantShareKind::Spent->value)
+            ->groupBy('originals.id')
+            ->select('originals.id')
+            ->selectRaw('sum(shares.counted_cents) as in_all')
+            ->selectRaw('sum(case when shares.grant_id = pendings.grant_id then shares.counted_cents else 0 end) as of_its_own')
+            ->get()
+            ->keyBy('id');
+        $paid = $entries()
+            ->groupBy('originals.id', 'pendings.grant_id')
+            ->select('originals.id', 'pendings.grant_id')
+            ->selectRaw('sum(entries.effect_cents) as paid')
+            ->selectRaw('sum(entries.settled_cents) as settled')
+            ->get();
+
+        foreach ($paid as $entry) {
+            [$amount, $settled] = [abs($this->cents($entry->paid)), abs($this->cents($entry->settled))];
+            $shares = $shared->get($entry->id);
+            // Paid with less it was worth less, and paid with more the rest is an expense like any other
+            $unshared = min(min($amount, $settled) - $this->cents($shares?->of_its_own), $amount - $this->cents($shares?->in_all));
+            $cents[(string) $entry->grant_id] = ($cents[(string) $entry->grant_id] ?? 0) + max(0, $unshared);
         }
 
         return $cents;
@@ -363,11 +389,13 @@ final readonly class AnnualAccountsCalculator
 
         foreach (TreasuryCategoryModel::query()->whereKey(array_keys($equity))->orderBy('name')->orderBy('id')->get() as $category) {
             if ($equity[$category->id]->cents !== 0) {
-                $items[] = new BalanceItem(match (EquityKind::from((string) $category->equity_kind)) {
+                $kind = EquityKind::from((string) $category->equity_kind);
+                $isAdvance = $kind === EquityKind::ThirdParty && $equity[$category->id]->isNegative();
+                $items[] = new BalanceItem(match ($kind) {
                     EquityKind::Deposit => BalanceSection::Deposits,
                     EquityKind::Loan => BalanceSection::Loans,
-                    EquityKind::ThirdParty => BalanceSection::ThirdParties,
-                }, $category->name, $equity[$category->id], id: $category->id);
+                    EquityKind::ThirdParty => $isAdvance ? BalanceSection::ThirdPartyAdvances : BalanceSection::ThirdParties,
+                }, $category->name, $isAdvance ? Money::zero()->minus($equity[$category->id]) : $equity[$category->id], id: $category->id);
             }
         }
 
@@ -520,14 +548,20 @@ final readonly class AnnualAccountsCalculator
     }
 
     /**
-     * What came in in the category of the grants, shared to any or not
+     * What came in in the category of the grants, shared to any or not, and what that one counts for
      */
-    private function receivedInGrants(FiscalYear $year): Money
+    private function publicFunding(FiscalYear $year, IncomeStatement $result): PublicFunding
     {
-        return Money::fromCents((int) TreasuryEntryModel::query()
-            ->where('fiscal_year_id', $year->id)
-            ->whereHas('category', static fn (Builder $categories): Builder => $categories->where('reserved', ReservedCategory::Grants->value))
-            ->sum('effect_cents'));
+        $grants = TreasuryCategoryModel::query()->where('reserved', ReservedCategory::Grants->value)->value('id');
+        $income = static fn (): Builder => TreasuryEntryModel::query()->where('fiscal_year_id', $year->id)->where('kind', EntryKind::Income->value);
+        $ofGrants = array_filter($result->categories, static fn (CategoryResult $category): bool => $category->categoryId === $grants);
+
+        return new PublicFunding(
+            received: Money::fromCents((int) $income()->where('category_id', $grants)->sum('effect_cents')),
+            collected: Money::fromCents((int) $income()->sum('effect_cents')),
+            imputed: Money::sum(array_values(array_map(static fn (CategoryResult $category): Money => $category->total(), $ofGrants))),
+            income: $result->total(CategoryType::Income),
+        );
     }
 
     /**

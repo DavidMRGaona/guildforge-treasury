@@ -14,7 +14,7 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
-use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
@@ -26,15 +26,14 @@ final readonly class SettlementService implements SettlementServiceInterface
     public function __construct(
         private BudgetRepositoryInterface $budgets,
         private AnnualAccountsRepositoryInterface $accounts,
+        private FiscalYearRepositoryInterface $years,
     ) {}
 
     public function ofYear(string $fiscalYearId): SettlementDTO
     {
-        $accounts = $this->accounts->of($fiscalYearId);
-
         // Once closed, what it was closed with: the catalogues may have changed since
-        if ($accounts instanceof AnnualAccounts) {
-            return new SettlementDTO($this->budgets->currentOf(BudgetOwner::fiscalYear($fiscalYearId)), array_map(SettlementLineDTO::ofAccounts(...), $accounts->budget->categories));
+        if ($this->years->find($fiscalYearId)?->isOpen() === false) {
+            return new SettlementDTO($this->budgets->currentOf(BudgetOwner::fiscalYear($fiscalYearId)), array_map(SettlementLineDTO::ofAccounts(...), $this->accounts->of($fiscalYearId)->budget->categories));
         }
 
         return $this->settlement(BudgetOwner::fiscalYear($fiscalYearId), $this->sums('fiscal_year_id', $fiscalYearId)[$fiscalYearId] ?? []);

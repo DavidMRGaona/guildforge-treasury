@@ -17,6 +17,9 @@ enum BalanceSection: string
 
     case GrantsReceivable = 'grants_receivable';
 
+    /** Paid for others before they gave it: they owe it */
+    case ThirdPartyAdvances = 'third_party_advances';
+
     /** A bank account below zero is money the bank lends */
     case Overdrafts = 'overdrafts';
 
@@ -33,7 +36,7 @@ enum BalanceSection: string
      */
     public function isAsset(): bool
     {
-        return in_array($this, [self::Treasury, self::Deposits, self::Receivables, self::GrantsReceivable], true);
+        return in_array($this, [self::Treasury, self::Deposits, self::Receivables, self::GrantsReceivable, self::ThirdPartyAdvances], true);
     }
 
     /**
