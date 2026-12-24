@@ -78,6 +78,8 @@ return [
             'later_description' => 'Este ejercicio empieza con lo que dejó el anterior, tal como lo aprobó la asamblea.',
             'later_closed' => 'Este ejercicio empieza con lo que dejó el anterior, que está cerrado y a la espera de la asamblea. Hasta que se apruebe puede cambiar.',
             'later_open' => 'Este ejercicio empieza con lo que deje el anterior, que sigue abierto. Estas cifras son las de hoy.',
+            'later_outdated' => 'El ejercicio anterior se cerró con estas cifras, pero después ha cambiado algún cobro automático. Hay que reabrirlo y cerrarlo otra vez, y este empezará con las que salgan entonces.',
+            'opening_kept' => 'Lo que había al empezar, como se guardó al cerrar el ejercicio.',
         ],
         'open_first' => [
             'label' => 'Abrir el primer ejercicio',

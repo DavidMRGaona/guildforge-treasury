@@ -105,6 +105,34 @@ final class ClosingTables
      */
     public static function balance(BalanceSheet $balance): array
     {
+        return self::table(self::text('balance.name'), [self::column('amount')], [
+            ...self::bothSides($balance),
+            self::row(self::text('balance.social_fund'), [$balance->socialFund]),
+            self::row(self::text('balance.earlier_surplus'), [$balance->earlierSurplus]),
+            self::row(self::text('balance.surplus'), [$balance->surplus]),
+            self::row(self::text('totals.net_worth'), [$balance->netWorth()], isTotal: true),
+        ]);
+    }
+
+    /**
+     * What the first year started with, as it was called when its accounts were kept
+     *
+     * @return Table
+     */
+    public static function opening(AnnualAccounts $accounts): array
+    {
+        $opening = $accounts->openingBalance();
+
+        return self::table(self::text('balance.name'), [self::column('amount')], [...self::bothSides($opening), self::row(self::text('balance.social_fund'), [$opening->socialFund], isTotal: true)]);
+    }
+
+    /**
+     * What there is and what is owed, each with its total
+     *
+     * @return list<Row>
+     */
+    private static function bothSides(BalanceSheet $balance): array
+    {
         $rows = [];
 
         foreach ([true, false] as $isAsset) {
@@ -117,13 +145,7 @@ final class ClosingTables
             $rows[] = self::row(self::text($isAsset ? 'totals.assets' : 'totals.debts'), [$isAsset ? $balance->assets() : $balance->debts()], isTotal: true);
         }
 
-        return self::table(self::text('balance.name'), [self::column('amount')], [
-            ...$rows,
-            self::row(self::text('balance.social_fund'), [$balance->socialFund]),
-            self::row(self::text('balance.earlier_surplus'), [$balance->earlierSurplus]),
-            self::row(self::text('balance.surplus'), [$balance->surplus]),
-            self::row(self::text('totals.net_worth'), [$balance->netWorth()], isTotal: true),
-        ]);
+        return $rows;
     }
 
     /**

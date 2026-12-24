@@ -78,6 +78,8 @@ return [
             'later_description' => 'This year starts with what the one before left, as the assembly approved it.',
             'later_closed' => 'This year starts with what the one before left, which is closed and waits for the assembly. It may change until it is approved.',
             'later_open' => 'This year starts with what the one before leaves, which is still open. These figures are those of today.',
+            'later_outdated' => 'The year before was closed with these figures, but some automatic payment has changed since. It has to be reopened and closed again, and this one will start with the figures it has then.',
+            'opening_kept' => 'What there was at the start, as it was kept when the year was closed.',
         ],
         'open_first' => [
             'label' => 'Open the first fiscal year',

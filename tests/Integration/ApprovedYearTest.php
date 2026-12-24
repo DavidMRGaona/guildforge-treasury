@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use App\Domain\Payments\PaymentNotice;
 use Closure;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
+use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\BalanceCheck;
 use Modules\Treasury\Domain\Entities\Entry;
@@ -38,10 +40,14 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\FollowsPayments;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Payments\InMemoryPaymentSource;
 use Throwable;
 
 /**
@@ -51,6 +57,7 @@ use Throwable;
 final class ApprovedYearTest extends ModuleTestCase
 {
     use CreatesTreasury;
+    use FollowsPayments;
 
     /** Everything a year is made of */
     private const array TABLES = [
@@ -169,6 +176,44 @@ final class ApprovedYearTest extends ModuleTestCase
         $this->assertSame(4_000 - 3_000, $next->balance->surplus->cents);
     }
 
+    public function test_an_automatic_payment_undone_at_its_source_is_undone_in_the_next_one(): void
+    {
+        $this->editAccount($this->bank->id, new AccountDataDTO('Banco de siempre', AccountType::Bank));
+        $this->accountsForPayments();
+        InMemoryPaymentSource::install($this->app);
+        $this->followPayments();
+        $this->paid(3_000, '2027-01-10');
+        $this->announce(PaymentNotice::Recorded);
+        $this->assertCount(1, $this->entered());
+        $this->travelTo('2028-02-01 10:00:00');
+        $this->approved($this->next);
+        $third = app(FiscalYearServiceInterface::class)->openNext(null);
+        $accounts = $this->shown($this->next);
+        $entries = $this->entriesOf($this->next);
+
+        // Of another amount, and then annulled
+        $this->paid(2_000, '2027-01-10');
+        $this->announce(PaymentNotice::Changed);
+        $this->annulAtItsSource();
+
+        $this->assertSame([$accounts, $entries], [$this->shown($this->next), $this->entriesOf($this->next)]);
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->next->id, 'status' => 'approved', 'outdated_since' => null]);
+        // Less what it had been: the 30 € it counted for in the approved one
+        $balance = app(ClosingServiceInterface::class)->show($third->id)->accounts->balance;
+        $this->assertSame([-3_000, 0], [$balance->surplus->cents, $balance->gap()->cents]);
+    }
+
+    public function test_its_vouchers_may_change_and_its_accounts_do_not(): void
+    {
+        $before = $this->stored();
+        $vouchers = app(VoucherServiceInterface::class);
+
+        $vouchers->save($this->entry->id, new VoucherList([new Voucher(null, 'https://example.com/factura')]), (new VoucherList)->fingerprint(), null);
+
+        $this->assertCount(1, $vouchers->of($this->entry->id)->vouchers);
+        $this->assertSame($before, $this->stored());
+    }
+
     /**
      * @template T of object
      *
@@ -180,9 +225,14 @@ final class ApprovedYearTest extends ModuleTestCase
         return app($service);
     }
 
-    private function shown(): string
+    private function shown(?FiscalYear $year = null): string
     {
-        return app(ClosingServiceInterface::class)->show($this->year->id)->accounts->toJson();
+        return app(ClosingServiceInterface::class)->show(($year ?? $this->year)->id)->accounts->toJson();
+    }
+
+    private function entriesOf(FiscalYear $year): string
+    {
+        return DB::table('treasury_entries')->where('fiscal_year_id', $year->id)->orderBy('id')->get()->toJson();
     }
 
     private function stored(): string
