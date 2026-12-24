@@ -30,10 +30,12 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\CreateTreasuryGrant;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\EditTreasuryGrant;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasuryGrants;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\PrintGrantAccount;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasuryGrant;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\GrantActions;
 use Modules\Treasury\Filament\Support\GrantForm;
+use Modules\Treasury\Filament\Support\GrantNotices;
 use Modules\Treasury\Filament\Support\GrantTables;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -118,6 +120,8 @@ final class TreasuryGrantResource extends BaseResource
                 ->description(self::text('publicity.text'))
                 ->info()
                 ->visible(static fn (TreasuryGrantModel $record): bool => $record->status === GrantStatus::Granted->value),
+
+            GrantNotices::section(),
 
             Section::make()
                 ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
@@ -268,6 +272,7 @@ final class TreasuryGrantResource extends BaseResource
             'create' => CreateTreasuryGrant::route('/create'),
             'view' => ViewTreasuryGrant::route('/{record}'),
             'edit' => EditTreasuryGrant::route('/{record}/edit'),
+            'account' => PrintGrantAccount::route('/{record}/cuenta-justificativa'),
         ];
     }
 

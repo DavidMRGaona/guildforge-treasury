@@ -104,6 +104,7 @@ final class GrantActions
 
                 Notification::make()->success()->title(trans_choice('treasury::messages.grants.spend.done', count($amounts), ['count' => count($amounts)]))->send();
                 $record->refresh();
+                GrantNotices::forget($record);
             });
     }
 

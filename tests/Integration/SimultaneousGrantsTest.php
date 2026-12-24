@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
+use Modules\Treasury\Application\Services\GrantRemindersInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
@@ -15,6 +20,8 @@ use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Notifications\GrantDeadlineNotification;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\WritesOnTwoConnections;
 use Tests\Support\Modules\ModuleTestCase;
@@ -26,6 +33,7 @@ use Throwable;
  */
 final class SimultaneousGrantsTest extends ModuleTestCase
 {
+    use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use WritesOnTwoConnections;
 
@@ -55,6 +63,31 @@ final class SimultaneousGrantsTest extends ModuleTestCase
 
             $this->assertThrows($share, static fn (Throwable $e): bool => $e instanceof EntryRefusedException && $e->reason === EntryRefusal::ChangedMeanwhile);
             $this->assertDatabaseCount('treasury_grant_shares', 1);
+        });
+    }
+
+    public function test_a_deadline_is_told_once_though_the_task_runs_twice_at_once(): void
+    {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            Notification::fake();
+            $manager = $this->userWith(TreasuryPermissions::MANAGE);
+            $activity = $this->anActivity();
+            app(GrantServiceInterface::class)->create($this->grantData($activity->id, data: ['justifyBy' => new DateTimeImmutable('2026-06-20')]), null);
+            $reminders = app(GrantRemindersInterface::class);
+
+            $first = DB::getDefaultConnection();
+            DB::beginTransaction();
+            $this->assertSame(0, $reminders->send());
+            DB::setDefaultConnection($other);
+            DB::statement("SET lock_timeout = '200ms'");
+            // It waits for the other to know whether it was told, and tells nothing meanwhile
+            $this->assertSame(1, $reminders->send());
+            DB::connection($first)->commit();
+            $this->assertSame(0, $reminders->send());
+
+            $this->assertDatabaseCount('treasury_grant_reminders', 1);
+            Notification::assertSentToTimes($manager, GrantDeadlineNotification::class, 1);
         });
     }
 

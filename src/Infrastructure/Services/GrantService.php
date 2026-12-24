@@ -7,12 +7,14 @@ namespace Modules\Treasury\Infrastructure\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
+use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Domain\Entities\Activity;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\GrantRefusal;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
@@ -26,6 +28,7 @@ final readonly class GrantService implements GrantServiceInterface
         private GrantRepositoryInterface $grants,
         private ActivityRepositoryInterface $activities,
         private ChangeLogInterface $changes,
+        private GrantRemindersInterface $reminders,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -57,6 +60,7 @@ final readonly class GrantService implements GrantServiceInterface
             if ($changes !== []) {
                 $this->grants->save($after);
                 $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Updated, $changes, $actorId);
+                $this->settleReminders($before, $after);
             }
 
             return $after;
@@ -71,6 +75,7 @@ final readonly class GrantService implements GrantServiceInterface
             $this->refuse($this->deletionRefusal($id));
             $this->grants->delete($id);
             $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Deleted, $grant->changesTo(null, $this->activities->names()), $actorId);
+            $this->reminders->forget($id);
         });
     }
 
@@ -98,6 +103,16 @@ final readonly class GrantService implements GrantServiceInterface
             ! $this->takesNewThings($after->activityId) => GrantRefusal::ActivityUnavailable,
             default => null,
         };
+    }
+
+    /**
+     * Whoever was reminded of a deadline that does not wait for them any more is not asked again
+     */
+    private function settleReminders(Grant $before, Grant $after): void
+    {
+        if ($before->status === GrantStatus::Granted && ($after->status !== GrantStatus::Granted || $after->justifyBy?->format('Y-m-d') !== $before->justifyBy?->format('Y-m-d'))) {
+            $this->reminders->settle($after->id);
+        }
     }
 
     private function statusRefusal(Grant $after): ?GrantRefusal

@@ -17,6 +17,14 @@ interface GrantFiguresInterface
     public function of(string $grantId): GrantFiguresDTO;
 
     /**
+     * The same of several at once
+     *
+     * @param  list<string>  $grantIds
+     * @return array<string, GrantFiguresDTO> by grant, all of them
+     */
+    public function ofEach(array $grantIds): array;
+
+    /**
      * What there has been in one fiscal year, for the grants with anything in it
      *
      * @return array<string, GrantFiguresDTO> by grant
