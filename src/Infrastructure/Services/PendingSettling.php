@@ -76,21 +76,22 @@ final readonly class PendingSettling
 
         // As much as it was: it settles what it did, whatever became of the rest since
         $isAsItWas = $like->id === $exceptId && $like->amount->cents === $amount->cents;
-        $settles = $this->again($like->settles->pendingId, $like->settlesForLess(), $amount, $year, $exceptId);
+        $settles = $this->again($like->settles->pendingId, $like->settlesForLess(), $like->kind, $amount, $year, $exceptId);
 
         return $isAsItWas && $settles instanceof SettledPending ? $like->settles : $settles;
     }
 
     /**
-     * What a payment settles once it is entered again, as its entry did before it left the ledger
+     * What a payment settles once it is entered again, as its entry did before it left the ledger.
+     * Nothing used the pending meanwhile, so it may say the opposite by now
      *
      * @param  string|null  $exceptId  the entry that does not count against itself, when it is stored
      */
-    public function again(string $pendingId, bool $isWhole, Money $amount, FiscalYear $year, ?string $exceptId = null): ?SettledPending
+    public function again(string $pendingId, bool $isWhole, EntryKind $kind, Money $amount, FiscalYear $year, ?string $exceptId = null): ?SettledPending
     {
         $pending = $this->pendings->lock($pendingId);
 
-        if (! $pending instanceof PendingItem || ! $this->isAfter($year, $pending)) {
+        if (! $pending instanceof PendingItem || $pending->direction->settledBy() !== $kind || ! $this->isAfter($year, $pending)) {
             return null;
         }
 

@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -168,6 +169,19 @@ final class PaymentPendingsTest extends ModuleTestCase
         $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
         $this->announce(PaymentNotice::Recorded);
         $this->assertSettles(2_000);
+    }
+
+    public function test_back_it_settles_nothing_that_says_the_opposite_by_then(): void
+    {
+        $this->link();
+        $this->annulAtItsSource();
+        TreasuryPendingModel::query()->whereKey($this->pending)->update(['direction' => PendingDirection::Payable->value]);
+
+        $this->paid(3_000, '2026-01-10', concept: 'Cuota 2025');
+        $this->announce(PaymentNotice::Recorded);
+
+        $this->assertSame([3_000, null], [$this->theEntry()->amount_cents, $this->theEntry()->settles_pending_id]);
+        $this->assertSame(10_000, $this->leftOf($this->pending));
     }
 
     public function test_back_once_its_year_is_approved_the_new_one_settles_it_too(): void
