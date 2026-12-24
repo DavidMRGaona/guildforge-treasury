@@ -123,7 +123,7 @@ final class SimultaneousWritesTest extends ModuleTestCase
         $second = app(FiscalYearServiceInterface::class)->openNext(null);
         $this->meanwhile(fn () => $this->closed($first));
 
-        $refused = $this->refusal(FiscalYearRefusedException::class, static fn () => app(FiscalYearServiceInterface::class)->close($second->id));
+        $refused = $this->refusal(FiscalYearRefusedException::class, fn () => $this->closeYear($second->id));
 
         $this->assertSame(FiscalYearRefusal::EarlierNotApproved, $refused->reason);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $second->id, 'status' => 'open']);

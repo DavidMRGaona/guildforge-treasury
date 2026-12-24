@@ -108,7 +108,7 @@ final class PendingServiceTest extends ModuleTestCase
         $this->assertRefused(PendingRefusal::YearNotOpen, fn () => $this->service()->update($pending->id, $this->pendingData(), $pending->fingerprint(), null));
         $this->assertRefused(PendingRefusal::YearNotOpen, fn () => $this->service()->delete($pending->id, $pending->fingerprint(), null));
 
-        app(FiscalYearServiceInterface::class)->reopen($year->id);
+        $this->reopenYear($year->id);
         $this->service()->update($pending->id, $this->pendingData(cents: 1_000), $pending->fingerprint(), null);
 
         $this->assertSame(1_000, $this->leftOf($pending->id));

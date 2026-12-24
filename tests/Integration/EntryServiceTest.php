@@ -190,7 +190,7 @@ final class EntryServiceTest extends ModuleTestCase
         $years = app(FiscalYearServiceInterface::class);
 
         foreach ([EntryRefusal::YearClosed, EntryRefusal::YearApproved] as $reason) {
-            $reason === EntryRefusal::YearClosed ? $years->close($first) : $years->approve($first);
+            $reason === EntryRefusal::YearClosed ? $this->closeYear($first) : $this->approveYear($first);
 
             $this->assertRefused($reason, fn () => $this->anEntry());
             $this->assertRefused($reason, fn () => $this->deleteEntry($inFirst->id));
@@ -276,12 +276,11 @@ final class EntryServiceTest extends ModuleTestCase
         [$first, $second] = $this->twoYears();
         $entry = $this->anEntry();
         $this->approve($first);
-        $years = app(FiscalYearServiceInterface::class);
-        $years->close($second);
+        $this->closeYear($second);
         $this->travelTo('2028-02-01 10:00:00');
-        $third = $years->openNext(null)->id;
+        $third = app(FiscalYearServiceInterface::class)->openNext(null)->id;
         $reversal = $this->reverse($entry->id, $this->reversal(400, '2028-01-10'));
-        $years->reopen($second);
+        $this->reopenYear($second);
 
         $this->editEntry($reversal->id, $this->entryData(cents: 500, on: '2028-01-11', notes: 'Era más'));
         $this->assertDatabaseHas('treasury_entries', ['id' => $reversal->id, 'fiscal_year_id' => $third, 'amount_cents' => 500]);
@@ -389,9 +388,8 @@ final class EntryServiceTest extends ModuleTestCase
 
     private function approve(string $yearId): void
     {
-        $years = app(FiscalYearServiceInterface::class);
-        $years->close($yearId);
-        $years->approve($yearId);
+        $this->closeYear($yearId);
+        $this->approveYear($yearId);
     }
 
     private function reversal(int $cents, string $on = '2027-03-01'): ReversalDataDTO

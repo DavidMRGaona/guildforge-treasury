@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Unit\Accounts;
+
+use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRecognition;
+use Modules\Treasury\Domain\ValueObjects\Money;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * What a grant is income of, and what is left of it as a debt or to be collected, in euros
+ */
+final class GrantRecognitionTest extends TestCase
+{
+    /**
+     * @return array<string, array{array<string, int|bool>, int, int, int}> income of the year, repayment that is a cost, position
+     */
+    public static function cases(): array
+    {
+        return [
+            'collected and spent in part: the rest is owed' => [['granted' => 2_000, 'received' => 2_000, 'spent' => 1_500], 1_500, 0, -500],
+            'spent and not collected yet' => [['granted' => 800, 'spent' => 600], 600, 0, 600],
+            'spent past what was granted: nobody pays the rest' => [['granted' => 800, 'received' => 300, 'spent' => 1_000], 800, 0, 500],
+            'spent before it was granted: neither income nor to be collected' => [['granted' => 800, 'grantedByThen' => false, 'spent' => 600], 0, 0, 0],
+            'collected before the day it says it was granted' => [['granted' => 800, 'grantedByThen' => false, 'received' => 300, 'spent' => 600], 300, 0, 0],
+            'the following year only what is spent then' => [['granted' => 2_000, 'received' => 2_000, 'spent' => 2_000, 'before' => 1_500], 500, 0, 0],
+            'what was left is given back: no cost, it was owed' => [['granted' => 2_000, 'received' => 2_000, 'spent' => 1_500, 'repaid' => 500, 'repaidNow' => 500, 'before' => 1_500], 0, 0, 0],
+            'given back what counted another year: a cost' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 1_000], 0, 200, 0],
+            'left over and turned down, both given back' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 700, 'repaid' => 500, 'repaidNow' => 500, 'before' => 700], 0, 200, 0],
+            'given back the year it was spent: it only counts for less' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200], 800, 0, 0],
+            'less was granted after all' => [['granted' => 900, 'received' => 500, 'spent' => 1_000, 'before' => 1_000], -100, 0, 400],
+            'closed: nothing else is expected' => [['granted' => 1_000, 'received' => 700, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 700], 700, 0, 0],
+            'closed since, once the rest came in' => [['granted' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 900], 900, 0, 900],
+            'closed since, once a part was given back' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'repaidInAll' => 200], 800, 0, -200],
+        ];
+    }
+
+    /**
+     * @param  array<string, int|bool>  $data
+     */
+    #[DataProvider('cases')]
+    public function test_what_counts_and_what_is_left(array $data, int $income, int $cost, int $position): void
+    {
+        $euros = static fn (string $key): Money => Money::fromCents((int) ($data[$key] ?? 0) * 100);
+
+        $grant = new GrantRecognition(
+            granted: $euros('granted'),
+            isGrantedByThen: (bool) ($data['grantedByThen'] ?? true),
+            isClosed: (bool) ($data['isClosed'] ?? false),
+            received: $euros('received'),
+            spent: $euros('spent'),
+            repaid: $euros('repaid'),
+            repaidInYear: $euros('repaidNow'),
+            receivedInAll: $euros('receivedInAll'),
+            repaidInAll: $euros('repaidInAll'),
+            earnedBefore: $euros('before'),
+        );
+
+        $this->assertSame([$income, $cost, $position], array_map(
+            static fn (Money $amount): int => intdiv($amount->cents, 100),
+            [$grant->income(), $grant->repaidCost(), $grant->position()],
+        ));
+        // What it is income of less what it costs is what was earned since
+        $this->assertSame($grant->earned()->minus($euros('before'))->cents, $grant->income()->minus($grant->repaidCost())->cents);
+    }
+}

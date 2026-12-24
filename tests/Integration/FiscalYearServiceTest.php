@@ -88,24 +88,24 @@ final class FiscalYearServiceTest extends ModuleTestCase
         $first = $this->firstYear('2025-01-01');
         $second = $this->years()->openNext(null);
 
-        $this->assertRefused(FiscalYearRefusal::EarlierNotApproved, fn () => $this->years()->close($second->id));
-        $this->assertSame(FiscalYearStatus::Closed, $this->years()->close($first->id)->status);
+        $this->assertRefused(FiscalYearRefusal::EarlierNotApproved, fn () => $this->closeYear($second->id));
+        $this->assertSame(FiscalYearStatus::Closed, $this->closeYear($first->id)->status);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $first->id, 'status' => 'closed', 'unapproved' => true]);
-        $this->assertRefused(FiscalYearRefusal::EarlierNotApproved, fn () => $this->years()->close($second->id));
+        $this->assertRefused(FiscalYearRefusal::EarlierNotApproved, fn () => $this->closeYear($second->id));
 
-        $this->assertSame(FiscalYearStatus::Approved, $this->years()->approve($first->id)->status);
+        $this->assertSame(FiscalYearStatus::Approved, $this->approveYear($first->id)->status);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $first->id, 'status' => 'approved', 'unapproved' => null]);
-        $this->assertSame(FiscalYearStatus::Closed, $this->years()->close($second->id)->status);
+        $this->assertSame(FiscalYearStatus::Closed, $this->closeYear($second->id)->status);
     }
 
     public function test_a_closed_year_is_reopened_and_an_approved_one_never(): void
     {
         $year = $this->closed($this->firstYear('2025-01-01'));
 
-        $this->assertSame(FiscalYearStatus::Open, $this->years()->reopen($year->id)->status);
+        $this->assertSame(FiscalYearStatus::Open, $this->reopenYear($year->id)->status);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $year->id, 'status' => 'open', 'unapproved' => null]);
         $this->approved($year);
-        $this->assertRefused(FiscalYearRefusal::Approved, fn () => $this->years()->reopen($year->id));
+        $this->assertRefused(FiscalYearRefusal::Approved, fn () => $this->reopenYear($year->id));
     }
 
     public function test_the_table_itself_keeps_one_year_waiting_for_the_assembly(): void
@@ -131,7 +131,7 @@ final class FiscalYearServiceTest extends ModuleTestCase
 
         $this->closed($first);
         $this->assertRefused(FiscalYearRefusal::NotOpen, fn () => $this->years()->delete($first->id, null));
-        $this->years()->approve($first->id);
+        $this->approveYear($first->id);
         $this->assertRefused(FiscalYearRefusal::Approved, fn () => $this->years()->delete($first->id, null));
     }
 
@@ -219,7 +219,7 @@ final class FiscalYearServiceTest extends ModuleTestCase
     {
         $this->expectException(FiscalYearNotFoundException::class);
 
-        $this->years()->close('019b0000-0000-7000-8000-000000000000');
+        $this->closeYear('019b0000-0000-7000-8000-000000000000');
     }
 
     public function test_deleting_the_account_of_whoever_opened_it_keeps_the_year(): void

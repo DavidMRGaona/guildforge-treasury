@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $amount_cents
  * @property string $reason
  * @property string|null $created_by
+ * @property-read TreasuryPendingModel $pending
  * @property-read TreasuryFiscalYearModel $fiscalYear
  * @property-read TreasuryCategoryModel $category
  * @property-read UserModel|null $creator
@@ -46,6 +47,14 @@ final class TreasuryWriteOffModel extends Model
     protected function casts(): array
     {
         return ['amount_cents' => 'integer'];
+    }
+
+    /**
+     * @return BelongsTo<TreasuryPendingModel, $this>
+     */
+    public function pending(): BelongsTo
+    {
+        return $this->belongsTo(TreasuryPendingModel::class, 'pending_id');
     }
 
     /**
