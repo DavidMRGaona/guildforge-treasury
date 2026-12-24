@@ -20,6 +20,11 @@ final class StatementTextTest extends TestCase
         yield 'an IBAN in groups, with a word after it' => ['A ES91 2100 0418 4502 0005 1332 CUOTA', 'A ES•• •••• 1332 CUOTA'];
         yield 'a foreign one' => ['VON DE89370400440532013000.', 'VON DE•• •••• 3000.'];
         yield 'two of them' => ['ES9121000418450200051332/DE89 3704 0044 0532 0130 00', 'ES•• •••• 1332/DE•• •••• 3000'];
+        yield 'two in a row, with a space alone between them' => ['DE ES9121000418450200051332 ES7921000813610123456789 X', 'DE ES•• •••• 1332 ES•• •••• 6789 X'];
+        yield 'two in groups in a row' => ['ES91 2100 0418 4502 0005 1332 DE89 3704 0044 0532 0130 00', 'ES•• •••• 1332 DE•• •••• 3000'];
+        yield 'after something that looks like one' => ['AB12 ES9121000418450200051332', 'AB12 ES•• •••• 1332'];
+        yield 'stuck to other words' => ['IBANES9121000418450200051332CUOTA', 'IBANES•• •••• 1332CUOTA'];
+        yield 'after letters with accents' => ['ÑÁ ES9121000418450200051332 Ñ', 'ÑÁ ES•• •••• 1332 Ñ'];
         yield 'an account without the letters' => ['CTA 2100-0418-45-0200051332 X 21000418450200051332', 'CTA •••• 1332 X •••• 1332'];
         yield 'a card' => ['COMPRA TARJ. 4111 1111 1111 1111 SUPER', 'COMPRA TARJ. •••• 1111 SUPER'];
         yield 'numbers that are neither' => ['FACTURA 2026000123456789 ES12ABC', 'FACTURA 2026000123456789 ES12ABC'];

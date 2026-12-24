@@ -14,8 +14,8 @@ final class StatementText
 {
     public const int MAX_LENGTH = 500;
 
-    /** Where an IBAN may begin, with as much after it as the longest one takes, in groups or not */
-    private const string IBAN_PATTERN = '/(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}/iu';
+    /** Wherever an IBAN may begin, even inside another word, with as much after it as the longest one takes */
+    private const string IBAN_PATTERN = '/(?=([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}))/i';
 
     private const int IBAN_MIN_LENGTH = 15;
 
@@ -49,14 +49,16 @@ final class StatementText
      */
     public static function ibansIn(#[\SensitiveParameter] string $text): array
     {
-        preg_match_all(self::IBAN_PATTERN, $text, $found);
-
-        return array_values(array_filter(array_map(static fn (string $match): ?Iban => self::ibanAtStart($match)[0], $found[0])));
+        return array_column(self::ibansAt($text), 'iban');
     }
 
     private static function masked(#[\SensitiveParameter] string $text): string
     {
-        $text = (string) preg_replace_callback(self::IBAN_PATTERN, static fn (array $match): string => self::withoutIban($match[0]), $text);
+        // From the last one, so the places of the others stay
+        foreach (array_reverse(self::ibansAt($text)) as $found) {
+            $text = substr_replace($text, $found['iban']->masked(), $found['at'], $found['length']);
+        }
+
         $text = (string) preg_replace(self::ACCOUNT_PATTERN, '•••• $1', $text);
 
         return (string) preg_replace_callback(
@@ -66,30 +68,47 @@ final class StatementText
         );
     }
 
-    private static function withoutIban(#[\SensitiveParameter] string $found): string
-    {
-        [$iban, $rest] = self::ibanAtStart($found);
-
-        return $iban instanceof Iban ? $iban->masked().$rest : $found;
-    }
-
     /**
-     * The words after an IBAN in groups look like more of it: the longest beginning that is one, and
-     * what follows as it was
+     * Every IBAN and where it is, in bytes: each place where one may begin is tried, since what comes
+     * before one, another included, may look like the beginning of a longer one
      *
-     * @return array{Iban|null, string}
+     * @return list<array{iban: Iban, at: int, length: int}>
      */
-    private static function ibanAtStart(#[\SensitiveParameter] string $found): array
+    private static function ibansAt(#[\SensitiveParameter] string $text): array
     {
-        for ($length = strlen($found); $length >= self::IBAN_MIN_LENGTH; $length--) {
-            $candidate = substr($found, 0, $length);
+        preg_match_all(self::IBAN_PATTERN, $text, $places, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+        $found = [];
+        $next = 0;
 
-            if (! ctype_alnum($found[$length] ?? ' ') && ! str_ends_with($candidate, ' ') && Iban::isValid($candidate)) {
-                return [Iban::fromString($candidate), substr($found, $length)];
+        foreach ($places as [, [$candidate, $at]]) {
+            $length = $at < $next ? null : self::ibanLength($candidate);
+
+            if ($length !== null) {
+                $found[] = ['iban' => Iban::fromString(substr($candidate, 0, $length)), 'at' => $at, 'length' => $length];
+                $next = $at + $length;
             }
         }
 
-        return [null, $found];
+        return $found;
+    }
+
+    /**
+     * How much of a text is an IBAN: the words after one in groups look like more of it, so the
+     * longest beginning that is one. A Spanish one has always the same length, so it ends there
+     * whatever follows it.
+     */
+    private static function ibanLength(#[\SensitiveParameter] string $text): ?int
+    {
+        for ($length = strlen($text); $length >= self::IBAN_MIN_LENGTH; $length--) {
+            $candidate = substr($text, 0, $length);
+            $isWhole = stripos($text, 'ES') === 0 || ! ctype_alnum($text[$length] ?? ' ');
+
+            if ($isWhole && ! str_ends_with($candidate, ' ') && Iban::isValid($candidate)) {
+                return $length;
+            }
+        }
+
+        return null;
     }
 
     /**
