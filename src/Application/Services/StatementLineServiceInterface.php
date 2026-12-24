@@ -29,4 +29,12 @@ interface StatementLineServiceInterface
      * @return int how many
      */
     public function recover(array $ids): int;
+
+    /**
+     * What the bank wrote of the lines nobody has anything to do with any more, in the years already
+     * approved: it names people, and says nothing the ledger does not
+     *
+     * @return int of how many
+     */
+    public function forgetTexts(): int;
 }

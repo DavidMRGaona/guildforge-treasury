@@ -173,6 +173,18 @@ final readonly class Entry
     }
 
     /**
+     * What it adds to one account, whichever of its two it is; nothing to any other
+     */
+    public function effectOn(string $accountId): Money
+    {
+        return match ($accountId) {
+            $this->accountId => $this->effect(),
+            $this->toAccountId => Money::zero()->minus($this->effect()),
+            default => Money::zero(),
+        };
+    }
+
+    /**
      * What tells whether somebody changed it since it was read
      */
     public function fingerprint(): string

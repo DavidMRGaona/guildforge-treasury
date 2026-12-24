@@ -13,11 +13,15 @@ use Modules\Treasury\Application\DTOs\StatementFileDTO;
 use Modules\Treasury\Application\DTOs\StatementOutlineDTO;
 use Modules\Treasury\Application\DTOs\StatementPreviewDTO;
 use Modules\Treasury\Application\DTOs\StatementUndoDTO;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
+use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\StatementImport;
+use Modules\Treasury\Domain\Entities\StatementMatch;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
@@ -26,13 +30,17 @@ use Modules\Treasury\Domain\Enums\StatementProblem;
 use Modules\Treasury\Domain\Enums\StatementRefusal;
 use Modules\Treasury\Domain\Enums\StatementStanding;
 use Modules\Treasury\Domain\Exceptions\AccountNotFoundException;
+use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementNotFoundException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementUnreadableException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
+use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\StatementMatchRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\Iban;
 use Modules\Treasury\Domain\ValueObjects\KnownStatementLine;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -46,6 +54,7 @@ use Modules\Treasury\Infrastructure\Statements\Norma43File;
 use Modules\Treasury\Infrastructure\Statements\OpenedStatement;
 use Modules\Treasury\Infrastructure\Statements\SheetStatement;
 use Modules\Treasury\Infrastructure\Statements\StatementTextKey;
+use Throwable;
 
 final readonly class StatementImportService implements StatementImportServiceInterface
 {
@@ -54,6 +63,10 @@ final readonly class StatementImportService implements StatementImportServiceInt
         private AccountRepositoryInterface $accounts,
         private FiscalYearRepositoryInterface $years,
         private TreasurySettingsInterface $settings,
+        private StatementMatchRepositoryInterface $matches,
+        private StatementMatchServiceInterface $matching,
+        private EntryRepositoryInterface $entries,
+        private EntryServiceInterface $ledger,
         private ChangeLogInterface $changes,
         private SpreadsheetRowReaderInterface $sheets,
         private TimezoneServiceInterface $timezones,
@@ -116,7 +129,7 @@ final readonly class StatementImportService implements StatementImportServiceInt
         // Read before anybody waits for it
         [$opened, $statement] = $this->read($file);
 
-        return DB::transaction(function () use ($file, $opened, $statement, $actorId): StatementPreviewDTO {
+        $preview = DB::transaction(function () use ($file, $opened, $statement, $actorId): StatementPreviewDTO {
             // For itself: two people importing the same file do it one after the other
             $this->lock->acquire();
             $this->refuse($this->refusal($file->accountId));
@@ -134,14 +147,30 @@ final readonly class StatementImportService implements StatementImportServiceInt
 
             return $preview;
         });
+
+        try {
+            // Once it is there: it takes long to nobody, and one that fails tonight is tried again
+            return $preview->withMatched($this->matching->matchFees($file->accountId));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return $preview;
+        }
     }
 
     public function undoing(string $importId): StatementUndoDTO
     {
         $this->statements->findImport($importId) ?? throw StatementNotFoundException::withId($importId);
         $counts = $this->statements->countsOf($importId);
+        $matches = $this->matches->ofImport($importId);
+        $entered = array_filter($matches, static fn (StatementMatch $match): bool => $match->isEntered);
+        $matched = array_unique(array_map(static fn (StatementMatch $match): string => $match->lineId, array_filter($matches, static fn (StatementMatch $match): bool => ! $match->isEntered)));
 
-        return new StatementUndoDTO($counts['lines'], $counts['discarded'], hash('sha256', serialize($counts)));
+        return new StatementUndoDTO($counts['lines'], $counts['discarded'], count($matched), count($entered), hash('sha256', serialize([
+            $counts,
+            array_map(static fn (StatementMatch $match): string => $match->id, $matches),
+            array_values(array_map(fn (StatementMatch $match): ?string => $this->entries->find($match->entryId)?->fingerprint(), $entered)),
+        ])));
     }
 
     public function undo(string $importId, string $read, ?string $actorId): void
@@ -151,9 +180,40 @@ final readonly class StatementImportService implements StatementImportServiceInt
             $import = $this->statements->lockImport($importId) ?? throw StatementNotFoundException::withId($importId);
             $undoing = $this->undoing($importId);
             $this->refuse(hash_equals($undoing->fingerprint, $read) ? null : StatementRefusal::ChangedMeanwhile);
+
+            foreach ($this->matches->ofImport($importId) as $match) {
+                $this->undoMatch($match, $actorId);
+            }
+
             $this->statements->deleteImport($importId);
             $this->changes->add(ChangeSubject::Statement, $import->accountId, ChangeAction::Deleted, $import->changes($this->account($import->accountId)->name->value, $undoing->lines, isUndone: true), $actorId);
         });
+    }
+
+    /**
+     * The entry written from a line goes with it; one that was there already stays, and its history
+     * says it goes with the bank no more
+     */
+    private function undoMatch(StatementMatch $match, ?string $actorId): void
+    {
+        $entry = $this->entries->lock($match->entryId);
+
+        if (! $entry instanceof Entry) {
+            return;
+        }
+
+        if (! $match->isEntered) {
+            $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Unmatched, [new FieldChange('statement_on', $this->statements->findLine($match->lineId)?->on->format('Y-m-d'), null)], $actorId);
+
+            return;
+        }
+
+        try {
+            $this->ledger->delete($entry->id, $entry->fingerprint(), $actorId);
+        } catch (EntryRefusedException) {
+            // All of it or nothing
+            throw StatementRefusedException::because(StatementRefusal::EntryStays, $entry->concept);
+        }
     }
 
     /**

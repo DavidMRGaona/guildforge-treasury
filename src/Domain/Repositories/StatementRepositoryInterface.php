@@ -49,6 +49,8 @@ interface StatementRepositoryInterface
 
     public function lockLine(string $id): ?StatementLine;
 
+    public function findLine(string $id): ?StatementLine;
+
     /**
      * Only what is done with it
      */

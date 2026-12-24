@@ -117,8 +117,16 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
 
     public function lockLine(string $id): ?StatementLine
     {
-        $line = TreasuryStatementLineModel::query()->lockForUpdate()->find($id);
+        return $this->toLine(TreasuryStatementLineModel::query()->lockForUpdate()->find($id));
+    }
 
+    public function findLine(string $id): ?StatementLine
+    {
+        return $this->toLine(TreasuryStatementLineModel::query()->find($id));
+    }
+
+    private function toLine(?TreasuryStatementLineModel $line): ?StatementLine
+    {
         return $line instanceof TreasuryStatementLineModel ? new StatementLine(
             id: $line->id,
             importId: $line->import_id,
@@ -130,6 +138,7 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             discardNote: $line->discard_note,
             discardedBy: $line->discarded_by,
             discardedAt: $line->discarded_at === null ? null : DateTimeImmutable::createFromInterface($line->discarded_at)->setTimezone(new DateTimeZone('UTC')),
+            isLoose: $line->is_loose,
         ) : null;
     }
 
@@ -140,6 +149,7 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             'discard_note' => $line->discardNote,
             'discarded_by' => $line->discardedBy,
             'discarded_at' => $line->discardedAt,
+            'is_loose' => $line->isLoose,
         ])->save();
     }
 

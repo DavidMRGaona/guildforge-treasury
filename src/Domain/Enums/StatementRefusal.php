@@ -34,6 +34,27 @@ enum StatementRefusal: string
     /** Somebody changed it since it was read */
     case ChangedMeanwhile = 'changed_meanwhile';
 
+    /** The line is discarded, or goes with some entry already */
+    case NotPending = 'not_pending';
+
+    /** Its fiscal year is not open */
+    case YearNotOpen = 'year_not_open';
+
+    /** An entry is not there, does nothing to the account or goes with another of its lines */
+    case EntryUnavailable = 'entry_unavailable';
+
+    /** The entries do not add up to the line */
+    case OtherAmount = 'other_amount';
+
+    /** Some of the lines are money in and some money out: they are not filed together */
+    case BothWays = 'both_ways';
+
+    /** More lines at once than there may be */
+    case TooMany = 'too_many';
+
+    /** An entry written from it cannot be deleted: its year is not open, or a grant does not let it go */
+    case EntryStays = 'entry_stays';
+
     /** A line discarded for another reason says which */
     case NoteNeeded = 'note_needed';
 }

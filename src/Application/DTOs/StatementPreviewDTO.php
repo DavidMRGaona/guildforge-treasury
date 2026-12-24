@@ -28,6 +28,7 @@ final readonly class StatementPreviewDTO
      * @param  Money|null  $gap  what the last statement ended with is off from what this one starts with
      * @param  list<StatementNotice>  $notices
      * @param  int  $passedOver  rows below its table that are no movement
+     * @param  int  $matched  fees that went with their line by themselves, once imported
      */
     public function __construct(
         public StatementFormat $format,
@@ -46,5 +47,11 @@ final readonly class StatementPreviewDTO
         public ?Money $gap,
         public array $notices,
         public int $passedOver,
+        public int $matched = 0,
     ) {}
+
+    public function withMatched(int $matched): self
+    {
+        return clone ($this, ['matched' => $matched]);
+    }
 }

@@ -191,7 +191,11 @@ final class ImportStatementAction
             return;
         }
 
-        Notification::make()->success()->title(StatementTexts::choice('import.done', $done->new))->send();
+        Notification::make()
+            ->success()
+            ->title(StatementTexts::choice('import.done', $done->new))
+            ->body($done->matched === 0 ? null : StatementTexts::choice('import.matched', $done->matched))
+            ->send();
         $action->success();
     }
 
