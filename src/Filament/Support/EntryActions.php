@@ -13,6 +13,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Pages\Page;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Str;
@@ -29,6 +30,7 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
 /**
@@ -60,12 +62,33 @@ final class EntryActions
                 // The ones the form was filled with: the service refuses to save over others
                 Hidden::make('read'),
                 VoucherFields::repeater(),
+                VoucherFields::confirmation(),
             ])
             ->modalSubmitActionLabel(TreasuryTexts::text('vouchers.save'))
             ->successNotificationTitle(TreasuryTexts::text('vouchers.saved'))
-            ->action(static function (Action $action, TreasuryEntryModel $record, array $data): void {
-                self::run($action, static function () use ($record, $data): void {
-                    app(VoucherServiceInterface::class)->save($record->id, VoucherFields::read($data), is_string($data['read'] ?? null) ? $data['read'] : '', self::actor());
+            ->action(static function (Action $action, TreasuryEntryModel $record, array $data, Page $livewire): void {
+                self::run($action, static function () use ($record, $data, $livewire): void {
+                    $service = app(VoucherServiceInterface::class);
+                    $stored = $service->of($record->id);
+                    $read = is_string($data['read'] ?? null) ? $data['read'] : '';
+
+                    $path = 'mountedActions.'.array_key_last($livewire->mountedActions ?? []).'.data.'.VoucherFields::NAME;
+
+                    try {
+                        if (! hash_equals($stored->fingerprint(), $read)) {
+                            // The service would say so too, once every file was sent to the store
+                            throw EntryRefusedException::because(EntryRefusal::ChangedMeanwhile);
+                        }
+
+                        VoucherFields::storing($livewire, $path, $data, $stored, static function (VoucherList $vouchers) use ($service, $record, $read): void {
+                            $service->save($record->id, $vouchers, $read, self::actor());
+                        });
+                    } catch (EntryRefusedException $refused) {
+                        // The dialog has to be opened again, so what was uploaded in this one is of no use
+                        VoucherFields::forgetUploads($livewire, $path);
+
+                        throw $refused;
+                    }
                 }, TreasuryTexts::text('vouchers.changed_meanwhile'));
             });
     }

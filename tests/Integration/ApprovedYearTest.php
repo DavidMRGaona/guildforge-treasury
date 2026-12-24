@@ -12,6 +12,7 @@ use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
+use Modules\Treasury\Application\DTOs\VoucherDraftDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
@@ -25,6 +26,7 @@ use Modules\Treasury\Application\Services\PendingServiceInterface;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\StatementLineServiceInterface;
 use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
+use Modules\Treasury\Application\Services\VoucherFilesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\BalanceCheck;
@@ -53,6 +55,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\ImportsStatements;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -67,6 +70,7 @@ final class ApprovedYearTest extends ModuleTestCase
     use CreatesTreasury;
     use FollowsPayments;
     use ImportsStatements;
+    use StoresVoucherFiles;
 
     /** Everything a year is made of */
     private const array TABLES = [
@@ -251,6 +255,24 @@ final class ApprovedYearTest extends ModuleTestCase
         $vouchers->save($this->entry->id, new VoucherList([new Voucher(null, 'https://example.com/factura')]), (new VoucherList)->fingerprint(), null);
 
         $this->assertCount(1, $vouchers->of($this->entry->id)->vouchers);
+        $this->assertSame($before, $this->stored());
+    }
+
+    public function test_the_files_of_its_vouchers_may_be_attached_and_taken_out(): void
+    {
+        $before = $this->stored();
+        $vouchers = app(VoucherServiceInterface::class);
+
+        app(VoucherFilesInterface::class)->storing([new VoucherDraftDTO(null, null, upload: $this->pdfFixture())], function (VoucherList $list) use ($vouchers): void {
+            $vouchers->save($this->entry->id, $list, (new VoucherList)->fingerprint(), null);
+        });
+
+        $read = $vouchers->of($this->entry->id);
+        $this->assertCount(1, $this->store()->files);
+        $this->assertSame($before, $this->stored());
+
+        $vouchers->save($this->entry->id, new VoucherList, $read->fingerprint(), null);
+        $this->assertSame([], $this->store()->files);
         $this->assertSame($before, $this->stored());
     }
 

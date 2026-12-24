@@ -31,7 +31,7 @@ final readonly class VoucherList
     public function fingerprint(): string
     {
         return hash('sha256', serialize(array_map(
-            static fn (Voucher $voucher): array => [$voucher->id, $voucher->url, $voucher->documentNumber, $voucher->issuedOn?->format('Y-m-d'), $voucher->issuerTaxId],
+            static fn (Voucher $voucher): array => [$voucher->id, $voucher->url, $voucher->documentNumber, $voucher->issuedOn?->format('Y-m-d'), $voucher->issuerTaxId, $voucher->file?->path],
             $this->vouchers,
         )));
     }
@@ -50,6 +50,7 @@ final readonly class VoucherList
 
         foreach ($places as $id => $place) {
             [$from, $to, $name] = [$before[$id] ?? null, $now[$id] ?? null, (string) ($place + 1)];
+            $changes[] = new FieldChange('voucher_file', $from?->file?->told(), $to?->file?->toldAfter($from?->file), $name);
             $changes[] = new FieldChange('voucher_url', $from?->url, $to?->url, $name);
             $changes[] = new FieldChange('voucher_document_number', $from?->documentNumber, $to?->documentNumber, $name);
             $changes[] = new FieldChange('voucher_issued_on', $from?->issuedOn?->format('Y-m-d'), $to?->issuedOn?->format('Y-m-d'), $name);
@@ -57,6 +58,19 @@ final readonly class VoucherList
         }
 
         return FieldChange::real($changes);
+    }
+
+    /**
+     * The files of these that others do not have: what goes when others take their place
+     *
+     * @return list<VoucherFile>
+     */
+    public function filesNotIn(self $others): array
+    {
+        $kept = array_map(static fn (Voucher $voucher): ?string => $voucher->file?->path, $others->vouchers);
+        $files = array_filter(array_map(static fn (Voucher $voucher): ?VoucherFile => $voucher->file, $this->vouchers));
+
+        return array_values(array_filter($files, static fn (VoucherFile $file): bool => ! in_array($file->path, $kept, true)));
     }
 
     /**

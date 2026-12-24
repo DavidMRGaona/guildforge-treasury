@@ -6,13 +6,19 @@ namespace Modules\Treasury;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
+use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Payments\Events\PaymentAnnounced;
+use App\Infrastructure\Media\Observers\RefreshMediaUsagesObserver;
 use App\Modules\ModuleServiceProvider;
 use Filament\Pages\Page;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
@@ -39,6 +45,7 @@ use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Application\Services\StatementStandingsInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Application\Services\VoucherFilesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Console\Commands\RemindGrantDeadlines;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
@@ -57,6 +64,7 @@ use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\StatementMatchRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
+use Modules\Treasury\Filament\Media\VoucherMediaSource;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -69,6 +77,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantMod
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAnnualAccountsRepository;
@@ -110,6 +119,7 @@ use Modules\Treasury\Infrastructure\Services\StatementMatchService;
 use Modules\Treasury\Infrastructure\Services\StatementStandings;
 use Modules\Treasury\Infrastructure\Services\TreasuryBalances;
 use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
+use Modules\Treasury\Infrastructure\Services\VoucherFiles;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
 use Modules\Treasury\Jobs\LookOverStatementsJob;
 use Modules\Treasury\Jobs\PassAllPaymentsJob;
@@ -135,6 +145,9 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
 {
     /** Mail category: the deadlines to justify the grants */
     public const string MAIL_GRANTS = 'treasury.grants';
+
+    /** Rate limit of the files of the vouchers, per account */
+    public const string VOUCHERS_LIMITER = 'treasury-vouchers';
 
     public function moduleName(): string
     {
@@ -185,6 +198,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(StatementMatchServiceInterface::class, StatementMatchService::class);
         $this->app->bind(StatementStandingsInterface::class, StatementStandings::class);
         $this->app->bind(TreasuryBalancesInterface::class, TreasuryBalances::class);
+        $this->app->bind(VoucherFilesInterface::class, VoucherFiles::class);
         $this->app->bind(VoucherServiceInterface::class, VoucherService::class);
         $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
     }
@@ -198,6 +212,11 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         }
 
         Event::listen(PaymentAnnounced::class, NoteAnnouncedPayment::class);
+        $this->keepMediaUsagesUpToDate();
+        RateLimiter::for(self::VOUCHERS_LIMITER, static fn (Request $request): array => [
+            Limit::perMinute(60)->by('minute:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+            Limit::perHour(600)->by('hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
+        ]);
 
         // Only when the scheduler is resolved, so web requests do not build it. At the hours people see:
         // the display zone, not the server's
@@ -228,6 +247,14 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
                 site: true,
             ),
         ];
+    }
+
+    /**
+     * @return array<class-string<MediaUsageSourceInterface>>
+     */
+    public function registerMediaSources(): array
+    {
+        return [VoucherMediaSource::class];
     }
 
     /**
@@ -283,5 +310,19 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         }
 
         return $permissions;
+    }
+
+    /**
+     * The media library learns at once which file each voucher has; one with only its link has none
+     */
+    private function keepMediaUsagesUpToDate(): void
+    {
+        $observer = new RefreshMediaUsagesObserver(
+            VoucherMediaSource::TYPE,
+            static fn (Model $model): array => $model->getAttribute('file_path') !== null || $model->wasChanged('file_path') ? [(string) $model->getKey()] : [],
+        );
+
+        TreasuryVoucherModel::saved($observer->saved(...));
+        TreasuryVoucherModel::deleted($observer->deleted(...));
     }
 }

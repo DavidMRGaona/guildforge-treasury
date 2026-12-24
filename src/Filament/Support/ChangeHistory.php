@@ -338,6 +338,7 @@ final class ChangeHistory
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'grant_status' => TreasuryTexts::text('grants.statuses.'.$value),
+            'voucher_file' => VoucherFields::toldInHistory($value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
             'statement_format' => TreasuryTexts::text('statements.formats.'.$value),
             'source_method' => TreasuryTexts::text('payments.methods.'.$value),

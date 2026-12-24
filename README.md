@@ -24,7 +24,13 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Si el origen deja de tener un cobro sin avisar de que se anuló, la entrada se queda y se marca "Origen no disponible". Alguien decide si se conserva o se anula.
   - Todas las noches se compara el libro con los orígenes, por si algún aviso no llegó.
   - Quién pagó no se guarda: se pregunta al origen cada vez, y solo lo ve quien puede verlo allí.
-- **Justificantes** de cada entrada, como enlace `https` a otro sitio, con número de documento, fecha de emisión y NIF del emisor. Se cambian también con el ejercicio cerrado o aprobado. La web nunca los abre ni los descarga.
+- **Justificantes** de cada entrada (facturas, tiques, recibos): el fichero, un enlace `https` a otro sitio, o los dos, con número de documento, fecha de emisión y NIF del emisor. Se cambian también con el ejercicio cerrado o aprobado.
+  - El fichero es un PDF, JPEG, PNG o WebP de 10 MB como máximo. A las fotos se les quitan los datos ocultos, como el sitio donde se hicieron. Se guardan 5 ficheros nuevos cada vez, y 20 justificantes por entrada.
+  - Va al almacén privado de la plataforma, sin su nombre original. Lo entrega la web, solo a quien ve la tesorería y comprobándolo cada vez: no hay ninguna dirección que funcione fuera. Al descargarlo se llama como su entrada: el día, el concepto y el número de documento.
+  - Quitar un fichero, cambiarlo por otro o borrar su justificante o su entrada lo borra para siempre, y pide confirmarlo. El historial dice qué tipo de fichero era y cuánto ocupaba.
+  - En la biblioteca de medios solo se ve que es el justificante de una entrada, sin decir de cuál.
+  - Mientras se impersona a otra persona los ficheros se pueden abrir, pero no se sube ni se borra ninguno.
+  - La web nunca abre ni descarga los enlaces.
 - **Actividades**, en *Asociación → Tesorería → Actividades*: unas jornadas, un torneo… Los ingresos y gastos del libro se asignan a una de forma optativa, y así se sabe cuánto cuesta cada una, en todos los ejercicios.
   - Se puede enlazar a un evento, un torneo o una mesa de la web. Solo se guarda cuál es: el título se lee al mostrarlo, para quien puede verlo.
   - Puede tener su propio presupuesto, para toda la actividad aunque dure más de un ejercicio. Lo fija quien gestiona la tesorería, sin pasar por la asamblea, y se compara con todo lo que ha habido.

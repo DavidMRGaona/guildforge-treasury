@@ -8,7 +8,7 @@
   "description": "Tesorería de la asociación",
   "author": "GuildForge",
   "requires": {
-    "core": "^3.117.0",
+    "core": "^3.125.0",
     "php": ">=8.5",
     "laravel": ">=13.0",
     "filament": "^5.0"

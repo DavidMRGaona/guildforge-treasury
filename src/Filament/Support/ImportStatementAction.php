@@ -23,7 +23,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Component;
-use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Modules\Treasury\Application\DTOs\StatementFileDTO;
 use Modules\Treasury\Application\DTOs\StatementOutlineDTO;
@@ -159,11 +158,10 @@ final class ImportStatementAction
     {
         foreach (property_exists($page, 'mountedActions') && is_array($page->mountedActions) ? $page->mountedActions : [] as $mounted) {
             if (is_array($mounted) && ($mounted['name'] ?? null) === self::NAME) {
-                $file = self::upload($mounted['data']['file'] ?? null);
-                $file?->delete();
+                $file = TemporaryUploads::of($mounted['data']['file'] ?? null);
 
                 if ($file instanceof TemporaryUploadedFile) {
-                    FileUploadConfiguration::storage()->delete(FileUploadConfiguration::path($file->getFilename().'.json', false));
+                    TemporaryUploads::forget($file);
                 }
             }
         }
@@ -206,7 +204,7 @@ final class ImportStatementAction
      */
     private static function outlineOf(mixed $accountId, mixed $file): array
     {
-        $path = self::upload($file)?->getRealPath();
+        $path = TemporaryUploads::of($file)?->getRealPath();
 
         // A dialog is drawn without asking whether it may be opened: nothing of a file is told without the permission
         if (! is_string($accountId) || ! is_string($path) || ! self::isAllowed()) {
@@ -267,7 +265,7 @@ final class ImportStatementAction
     private static function fileOf(array $state): ?StatementFileDTO
     {
         $accountId = $state['account_id'] ?? null;
-        $path = self::upload($state['file'] ?? null)?->getRealPath();
+        $path = TemporaryUploads::of($state['file'] ?? null)?->getRealPath();
         $outline = self::outlineOf($accountId, $state['file'] ?? null)['outline'];
 
         return is_string($accountId) && is_string($path) ? new StatementFileDTO(
@@ -375,7 +373,7 @@ final class ImportStatementAction
     private static function proposalIn(Get $get, int $row): ?StatementColumns
     {
         $accountId = $get('account_id');
-        $path = self::upload($get('file'))?->getRealPath();
+        $path = TemporaryUploads::of($get('file'))?->getRealPath();
 
         return is_string($accountId) && is_string($path) && self::isAllowed()
             ? app(StatementImportServiceInterface::class)->proposal(new StatementFileDTO($accountId, $path), $row)
@@ -415,16 +413,6 @@ final class ImportStatementAction
         $id = $get('account_id');
 
         return is_string($id) ? self::accounts()[$id] ?? '' : '';
-    }
-
-    /**
-     * The file of the field: Filament keeps a list of one, and a rule gets the file
-     */
-    private static function upload(mixed $state): ?TemporaryUploadedFile
-    {
-        $file = is_array($state) ? array_first($state) : $state;
-
-        return $file instanceof TemporaryUploadedFile ? $file : null;
     }
 
     private static function isAllowed(): bool
