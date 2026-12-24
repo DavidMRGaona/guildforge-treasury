@@ -46,10 +46,16 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Se guarda quién la hizo, la nota y lo que decía el libro. No apunta nada: una diferencia se enseña y lleva a las entradas de esa cuenta.
   - Cuenta la diferencia con el libro de ahora. Si después se apunta la entrada que faltaba, la comprobación cuadra. Si cambia una anterior, deja de cuadrar. La de entonces se ve al lado cuando es otra.
   - De varias del mismo día vale la última. No se editan. Se borran solo con el ejercicio abierto, y queda qué decían, quién las hizo, quién las borró y cuándo.
+- **Extractos** del banco, en *Asociación → Tesorería → Extractos*: se importa el fichero que da el banco y cada movimiento queda en una bandeja, aparte del libro. Nada de ella cuenta en los saldos.
+  - Lee la Norma 43 (cuaderno 43 de la banca española), `.xlsx` y `.csv`, con 5000 movimientos y 5 MB como máximo. En una hoja se elige una vez por cuenta qué hay en cada columna, y se vuelve a preguntar si el banco cambia los títulos.
+  - Antes de importar se ve qué entra y qué no. Un fichero con una sola fila que no se entiende, o que no cuadra con sus propios totales, no se importa.
+  - Una línea ya importada no entra otra vez, aunque los extractos se solapen. Dos movimientos iguales del mismo día son dos. Si puede ser la misma contada de otra forma, entra con un aviso.
+  - Lo que no hace falta apuntar se descarta con un motivo, y se puede recuperar. Una importación entera se deshace.
+  - Solo lo ve quien escribe en el libro. El fichero se borra al terminar, y los números de cuenta y de tarjeta se guardan tapados. Las líneas repetidas se reconocen con una huella hecha con la clave de la aplicación (`APP_KEY`): si cambia, los extractos ya importados vuelven a parecer nuevos.
 - **Partidas** (en qué se ingresa y se gasta), en *Catálogos*. Cada una va a una línea de la cuenta de resultados del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos (Resolución del ICAC de 26 de marzo de 2013). El módulo trae las habituales, y todas se pueden cambiar o borrar menos dos que usa por su cuenta: la de las cuotas y la de las subvenciones, que solo se renombran.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
-Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
+Ningún rol recibe los permisos solo: `treasury.view_any` (ver), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
 
 En desarrollo: el trabajo se sigue en las issues de este repositorio.
