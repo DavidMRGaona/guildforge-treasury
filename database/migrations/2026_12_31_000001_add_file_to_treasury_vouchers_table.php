@@ -23,13 +23,11 @@ return new class extends Migration
     }
 
     /**
-     * Refused by the database while any voucher has only its file, which would be left without anything
+     * The link may still be missing afterwards: one with only its file would refuse anything else, and
+     * uninstalling the module with its data goes through here
      */
     public function down(): void
     {
-        Schema::table('treasury_vouchers', function (Blueprint $table): void {
-            $table->string('url', 2048)->nullable(false)->change();
-        });
         Schema::table('treasury_vouchers', function (Blueprint $table): void {
             $table->dropUnique(['file_path']);
         });
