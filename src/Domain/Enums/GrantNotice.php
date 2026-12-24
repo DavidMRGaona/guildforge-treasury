@@ -20,8 +20,9 @@ enum GrantNotice: string
     case OverGranted = 'over_granted';
     /** With everything else that came in for the activity it is more than the activity costs (article 19.3 of the Ley 38/2003) */
     case OverCost = 'over_cost';
-    /** Paid after the deadline to justify it: it does not count as spent (article 31.2) */
+    /** Income of the activity in the category of the grants that nobody has said which one it is of */
     case UnsharedIncome = 'unshared_income';
+    /** Paid after the deadline to justify it: it does not count as spent (article 31.2) */
     case PaidLate = 'paid_late';
     /** A voucher issued before or after what it pays for may be done */
     case IssuedOutside = 'issued_outside';
