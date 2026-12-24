@@ -28,29 +28,35 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
 
     public function discard(array $ids, DiscardReason $reason, ?string $note, ?string $actorId): int
     {
-        return $this->change($ids, function (StatementLine $line) use ($reason, $note, $actorId): bool {
-            if ($line->isDiscarded() || $this->matches->isSettled($line->id)) {
-                return false;
+        return $this->change($ids, function (array $lines) use ($reason, $note, $actorId): array {
+            $locked = array_map(static fn (StatementLine $line): string => $line->id, $lines);
+            $settled = $this->matches->settledAmong($locked);
+            $matched = $this->matches->matchedAmong($locked);
+            $discarded = array_values(array_filter($lines, static fn (StatementLine $line): bool => ! $line->isDiscarded() && ! in_array($line->id, $settled, true)));
+
+            foreach ($discarded as $line) {
+                // Of a payment that changed since, which adds up to it no more
+                if (in_array($line->id, $matched, true)) {
+                    $this->release->release($line, [], $actorId);
+                }
+
+                $line->discard($reason, $note, $actorId, now()->toDateTimeImmutable());
             }
 
-            // Of a payment that changed since, which adds up to it no more
-            $this->release->release($line, [], $actorId);
-            $line->discard($reason, $note, $actorId, now()->toDateTimeImmutable());
-
-            return true;
+            return $discarded;
         });
     }
 
     public function recover(array $ids): int
     {
-        return $this->change($ids, static function (StatementLine $line): bool {
-            if (! $line->isDiscarded()) {
-                return false;
+        return $this->change($ids, static function (array $lines): array {
+            $recovered = array_values(array_filter($lines, static fn (StatementLine $line): bool => $line->isDiscarded()));
+
+            foreach ($recovered as $line) {
+                $line->recover();
             }
 
-            $line->recover();
-
-            return true;
+            return $recovered;
         });
     }
 
@@ -77,26 +83,19 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
 
     /**
      * @param  list<string>  $ids
-     * @param  Closure(StatementLine): bool  $change  whether it did anything
+     * @param  Closure(list<StatementLine>): list<StatementLine>  $change  those it did anything to
      */
     private function change(array $ids, Closure $change): int
     {
         return DB::transaction(function () use ($ids, $change): int {
             $this->lock->share();
-            // Always in the same order, so two people with the same ones never wait for each other
-            sort($ids);
-            $changed = 0;
+            $changed = $change($this->statements->lockLines($ids));
 
-            foreach ($ids as $id) {
-                $line = $this->statements->lockLine($id);
-
-                if ($line instanceof StatementLine && $change($line)) {
-                    $this->statements->saveLine($line);
-                    $changed++;
-                }
+            foreach ($changed as $line) {
+                $this->statements->saveLine($line);
             }
 
-            return $changed;
+            return count($changed);
         });
     }
 }

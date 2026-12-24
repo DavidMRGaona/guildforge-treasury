@@ -84,7 +84,7 @@ final class StatementTexts
                 $said('before_start', $preview->beforeStart),
                 $said('approved', $preview->approved),
                 $said('later', $preview->later),
-                $said('passed_over', $preview->passedOver),
+                $preview->passedOver === [] ? null : self::choice('preview.passed_over', count($preview->passedOver), ['from' => (string) min($preview->passedOver), 'to' => (string) max($preview->passedOver)]),
                 $preview->closing instanceof Money ? self::text('preview.closing', ['amount' => TreasuryTexts::money($preview->closing)]) : null,
             ])),
             'warnings' => array_values(array_filter([

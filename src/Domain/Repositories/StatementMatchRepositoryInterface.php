@@ -38,4 +38,20 @@ interface StatementMatchRepositoryInterface
      * Whether what a line goes with adds up to it now
      */
     public function isSettled(string $lineId): bool;
+
+    /**
+     * Those whose entries add up to them now
+     *
+     * @param  list<string>  $lineIds
+     * @return list<string>
+     */
+    public function settledAmong(array $lineIds): array;
+
+    /**
+     * Those that go with some entry, whether it adds up to them or not
+     *
+     * @param  list<string>  $lineIds
+     * @return list<string>
+     */
+    public function matchedAmong(array $lineIds): array;
 }

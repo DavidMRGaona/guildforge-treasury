@@ -27,7 +27,7 @@ final readonly class StatementPreviewDTO
      * @param  int  $blocked  imported, and not to be dealt with until their year is open
      * @param  Money|null  $gap  what the last statement ended with is off from what this one starts with
      * @param  list<StatementNotice>  $notices
-     * @param  int  $passedOver  rows below its table that are no movement
+     * @param  list<int>  $passedOver  the rows below the last movement that is read, which are not
      * @param  int  $matched  fees that went with their line by themselves, once imported
      */
     public function __construct(
@@ -46,7 +46,7 @@ final readonly class StatementPreviewDTO
         public ?Money $closing,
         public ?Money $gap,
         public array $notices,
-        public int $passedOver,
+        public array $passedOver,
         public int $matched = 0,
     ) {}
 

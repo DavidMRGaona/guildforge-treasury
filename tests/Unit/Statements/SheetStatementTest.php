@@ -121,7 +121,24 @@ final class SheetStatementTest extends TestCase
         $statement = $this->sheet([['Fecha', 'Concepto', 'Importe', 'Saldo'], ['01/03/2026', 'Cuota', '30,00', '130,00'], ['', 'Total', '30,00', ''], ['Documento sin validez']])->read($this->columns());
 
         $this->assertCount(1, $statement->moves);
-        $this->assertSame(2, $statement->passedOver);
+        $this->assertSame([3, 4], $statement->passedOver);
+    }
+
+    public function test_a_movement_is_never_the_header(): void
+    {
+        $sheet = $this->sheet([['Fecha', 'Concepto', 'Importe', 'Saldo'], ['01/03/2026', 'ANA PEREZ', '30,00', '130,00'], ['02/03/2026', 'LUZ', '-20,00', '110,00']]);
+
+        $this->assertSame([1], $sheet->headerCandidates());
+        $forged = StatementColumns::fromArray(['day' => ['01/03/2026'], 'text' => ['ANA PEREZ'], 'amount' => ['30,00']]);
+        $this->assertProblem(StatementProblem::Columns, null, null, fn () => $sheet->read($forged));
+    }
+
+    public function test_movements_above_the_header_are_told(): void
+    {
+        $table = [['Fecha', 'Concepto', 'Importe', 'Saldo'], ['02/03/2026', 'LUZ', '-20,00', '110,00']];
+
+        $this->assertSame([StatementNotice::Above], $this->sheet([['01/03/2026', 'CUOTA', '30,00', '130,00'], ...$table])->read($this->columns())->notices);
+        $this->assertSame([], $this->sheet([['Extracto del', '02/03/2026', '1'], ...$table])->read($this->columns())->notices);
     }
 
     public function test_what_moves_nothing_is_no_movement(): void

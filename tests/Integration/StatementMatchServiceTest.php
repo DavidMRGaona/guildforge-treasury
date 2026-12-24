@@ -534,7 +534,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->travelTo('2027-02-01 10:00:00');
         $this->approved($this->year);
 
-        $this->assertRefused(StatementRefusal::SettledInClosedYear, fn () => $this->undoTheImport());
+        $this->assertRefused(StatementRefusal::ApprovedYear, fn () => $this->undoTheImport());
         $this->assertDatabaseCount('treasury_statement_lines', 1);
     }
 

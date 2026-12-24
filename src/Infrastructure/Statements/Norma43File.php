@@ -136,7 +136,8 @@ final readonly class Norma43File
         // The mark old programs leave at the end, and a file with no breaks between its records
         $text = rtrim(self::decode($contents), "\x1A");
         $lines = preg_split('/\r\n|\n|\r/', $text) ?: [];
-        $lines = count($lines) === 1 ? mb_str_split($text, self::RECORD_LENGTH) : $lines;
+        $written = array_filter($lines, static fn (string $line): bool => trim($line, " \x1A") !== '');
+        $lines = count($written) === 1 ? mb_str_split(array_first($written), self::RECORD_LENGTH) : $lines;
         $records = [];
 
         foreach ($lines as $index => $line) {
@@ -164,6 +165,9 @@ final readonly class Norma43File
         $counts = count_chars($contents, 1);
         $lettersOf = static fn (string $letters): int => array_sum(array_intersect_key($counts, array_flip(array_map(ord(...), str_split($letters)))));
 
-        return mb_convert_encoding($contents, 'UTF-8', $lettersOf(self::LETTERS_WINDOWS) > $lettersOf(self::LETTERS_CP850) ? 'Windows-1252' : 'CP850');
+        // The one letter both write, é in Windows' and Ú in the other, is told by those beside it
+        $small = (int) preg_match_all('/[a-z]\xE9|\xE9[a-z]/', $contents);
+
+        return mb_convert_encoding($contents, 'UTF-8', $lettersOf(self::LETTERS_WINDOWS) + $small > $lettersOf(self::LETTERS_CP850) ? 'Windows-1252' : 'CP850');
     }
 }

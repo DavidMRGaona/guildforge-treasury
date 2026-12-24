@@ -91,13 +91,14 @@ final readonly class SheetStatement
     }
 
     /**
-     * The rows that may be the header, to choose among them
+     * The rows that may be the header, to choose among them. Never a movement, which is not read when it
+     * is taken for one, and whose texts would be remembered.
      *
      * @return list<int>
      */
     public function headerCandidates(): array
     {
-        $rows = array_filter(array_slice($this->sheet->rows, 0, self::HEADER_WITHIN), static fn (SpreadsheetCellsRowDTO $row): bool => count(array_filter($row->cells, static fn (string $cell): bool => $cell !== '')) >= 2);
+        $rows = array_filter(array_slice($this->sheet->rows, 0, self::HEADER_WITHIN), static fn (SpreadsheetCellsRowDTO $row): bool => count(array_filter($row->cells, static fn (string $cell): bool => $cell !== '')) >= 2 && ! self::looksLikeMove($row));
 
         return array_values(array_map(static fn (SpreadsheetCellsRowDTO $row): int => $row->number, $rows));
     }
@@ -133,10 +134,7 @@ final readonly class SheetStatement
         $ibans = [];
 
         foreach (array_slice($this->sheet->rows, 0, self::HEADER_WITHIN) as $row) {
-            $hasDay = array_any($row->cells, static fn (string $cell): bool => SheetCells::day($cell) instanceof DateTimeImmutable);
-            $hasAmount = array_any($row->cells, static fn (string $cell): bool => SheetCells::amount($cell) instanceof Money && ! SheetCells::day($cell) instanceof DateTimeImmutable);
-
-            if ($hasDay && $hasAmount) {
+            if (self::looksLikeMove($row)) {
                 break;
             }
 
@@ -174,10 +172,38 @@ final readonly class SheetStatement
             throw StatementUnreadableException::because(StatementProblem::Empty);
         }
 
-        // Below the last day there are only totals and notes
+        // Below the last day there should only be totals and notes: which rows are left is told
         $moves = array_map(static fn (SpreadsheetCellsRowDTO $row): StatementMove => self::move($row, $columns, $places), array_slice($rows, 0, $last + 1));
 
-        return $moves === [] ? throw StatementUnreadableException::because(StatementProblem::Empty) : $this->statement($moves, count($rows) - $last - 1);
+        $left = array_map(static fn (SpreadsheetCellsRowDTO $row): int => $row->number, array_slice($rows, $last + 1));
+
+        return $moves === []
+            ? throw StatementUnreadableException::because(StatementProblem::Empty)
+            : $this->statement($moves, $left, $this->hasMovesAbove((int) $headerRow, $columns, $places) ? [StatementNotice::Above] : []);
+    }
+
+    /**
+     * Whether a row has a day and an amount, wherever they are
+     */
+    private static function looksLikeMove(SpreadsheetCellsRowDTO $row): bool
+    {
+        return array_any($row->cells, static fn (string $cell): bool => SheetCells::day($cell) instanceof DateTimeImmutable)
+            && array_any($row->cells, static fn (string $cell): bool => SheetCells::amount($cell) instanceof Money && ! SheetCells::day($cell) instanceof DateTimeImmutable);
+    }
+
+    /**
+     * Whether something above the header reads as a movement of its table
+     *
+     * @param  array<string, int>  $places
+     */
+    private function hasMovesAbove(int $headerRow, StatementColumns $columns, array $places): bool
+    {
+        $amounts = array_filter(array_map($columns->of(...), [StatementColumn::Amount, StatementColumn::Charge, StatementColumn::Credit]));
+        $dayAt = $places[(string) $columns->of(StatementColumn::Day)];
+
+        return array_any($this->sheet->rows, static fn (SpreadsheetCellsRowDTO $row): bool => $row->number < $headerRow
+            && SheetCells::day($row->cell($dayAt)) instanceof DateTimeImmutable
+            && array_any($amounts, static fn (string $header): bool => SheetCells::amount($row->cell($places[$header])) instanceof Money));
     }
 
     /**
@@ -247,8 +273,10 @@ final readonly class SheetStatement
 
     /**
      * @param  non-empty-list<StatementMove>  $moves  as they are in the sheet
+     * @param  list<int>  $passedOver
+     * @param  list<StatementNotice>  $notices
      */
-    private function statement(array $moves, int $passedOver): Statement
+    private function statement(array $moves, array $passedOver, array $notices): Statement
     {
         $first = $moves[0]->on;
         $last = array_last($moves)->on;
@@ -269,7 +297,7 @@ final readonly class SheetStatement
             moves: $moving === [] ? throw StatementUnreadableException::because(StatementProblem::Empty) : $moving,
             opening: $opening,
             closing: $closing,
-            notices: $hasBalances && ! $isTrusted ? [StatementNotice::Balances] : [],
+            notices: $hasBalances && ! $isTrusted ? [...$notices, StatementNotice::Balances] : $notices,
             passedOver: $passedOver,
         );
     }

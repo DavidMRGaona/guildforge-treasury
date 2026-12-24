@@ -53,6 +53,7 @@ final class StatementImportActions
             $undoing->discarded === 0 ? null : StatementTexts::choice('undo.discarded', $undoing->discarded),
             $undoing->matched === 0 ? null : StatementTexts::choice('undo.matched', $undoing->matched),
             $undoing->entered === 0 ? null : StatementTexts::choice('undo.entered', $undoing->entered),
+            $undoing->back === 0 ? null : StatementTexts::choice('undo.back', $undoing->back),
             StatementTexts::text('undo.later'),
         ]));
     }

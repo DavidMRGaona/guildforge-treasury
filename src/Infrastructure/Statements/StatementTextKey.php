@@ -8,7 +8,8 @@ use Modules\Treasury\Domain\ValueObjects\StatementText;
 
 /**
  * What tells two lines that say the same once their text is forgotten: a hash with the key of the
- * site, so nobody who reads the table can try names on it.
+ * site, so nobody who reads the table can try names on it. When that key changes no line is known by
+ * its text any more: the statements already imported look new, but for those whose balance tells.
  */
 final readonly class StatementTextKey
 {

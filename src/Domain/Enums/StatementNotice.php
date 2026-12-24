@@ -14,4 +14,7 @@ enum StatementNotice: string
 
     /** Its balances do not follow from its movements: its final balance is not to be trusted */
     case Balances = 'balances';
+
+    /** A sheet: there are movements above the row chosen as its header, which are not read */
+    case Above = 'above';
 }

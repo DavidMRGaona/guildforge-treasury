@@ -50,7 +50,17 @@ final readonly class EloquentStatementMatchRepository implements StatementMatchR
 
     public function isSettled(string $lineId): bool
     {
-        return TreasuryStatementLineModel::query()->whereKey($lineId)->settled()->exists();
+        return $this->settledAmong([$lineId]) !== [];
+    }
+
+    public function settledAmong(array $lineIds): array
+    {
+        return array_values(TreasuryStatementLineModel::query()->whereKey($lineIds)->settled()->pluck('id')->all());
+    }
+
+    public function matchedAmong(array $lineIds): array
+    {
+        return array_values(TreasuryStatementMatchModel::query()->whereIn('line_id', $lineIds)->distinct()->pluck('line_id')->all());
     }
 
     /**

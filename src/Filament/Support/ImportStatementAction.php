@@ -241,10 +241,22 @@ final class ImportStatementAction
         try {
             $file = self::isAllowed() ? self::fileOf($state) : null;
 
-            return ['preview' => $file instanceof StatementFileDTO ? app(StatementImportServiceInterface::class)->preview($file) : null, 'error' => null];
+            return ['preview' => $file instanceof StatementFileDTO ? self::preview($file) : null, 'error' => null];
         } catch (Throwable $failure) {
             return ['preview' => null, 'error' => StatementTexts::failure($failure) ?? throw $failure];
         }
+    }
+
+    /**
+     * Asked by what is told and by the choice beside it, in one request
+     */
+    private static function preview(StatementFileDTO $file): StatementPreviewDTO
+    {
+        [$accountId, $path, $columns, $fileAccount, $others] = [$file->accountId, $file->path, $file->columns?->toArray(), $file->fileAccount, $file->others];
+
+        return once(static fn (): StatementPreviewDTO => app(StatementImportServiceInterface::class)->preview(
+            new StatementFileDTO($accountId, $path, $columns === null ? null : StatementColumns::fromArray($columns), $fileAccount, $others),
+        ));
     }
 
     /**

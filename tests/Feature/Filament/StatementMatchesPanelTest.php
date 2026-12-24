@@ -364,7 +364,7 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->travelTo('2027-02-01 10:00:00');
         $this->approved($this->year);
         $page->fillForm(['read' => app(StatementImportServiceInterface::class)->undoing($import->id)->fingerprint, 'confirmation' => true])->callMountedAction();
-        $this->assertSame(['Alguna de sus líneas ya casa con el libro en un ejercicio que no está abierto. No se ha deshecho nada.'], $this->notices());
+        $this->assertSame(['Tiene líneas de un ejercicio ya aprobado, donde solo se pueden descartar. No se ha deshecho nada.'], $this->notices());
         $this->assertDatabaseCount('treasury_entries', 1);
     }
 

@@ -7,7 +7,9 @@ namespace Modules\Treasury\Tests\Integration;
 use App\Domain\Spreadsheets\Exceptions\SpreadsheetReadException;
 use App\Domain\Spreadsheets\SpreadsheetReadFailure;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\StatementFileDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -16,6 +18,7 @@ use Modules\Treasury\Application\Services\StatementLineServiceInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Entities\StatementImport;
 use Modules\Treasury\Domain\Enums\AccountRefusal;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
@@ -26,6 +29,7 @@ use Modules\Treasury\Domain\Enums\StatementRefusal;
 use Modules\Treasury\Domain\Exceptions\StatementNotFoundException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementUnreadableException;
+use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\StatementColumns;
@@ -36,6 +40,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ImportsStatements;
 use Tests\Support\Modules\ModuleTestCase;
+use Throwable;
 
 final class StatementImportServiceTest extends ModuleTestCase
 {
@@ -94,6 +99,14 @@ final class StatementImportServiceTest extends ModuleTestCase
         $this->assertRefused(StatementRefusal::NothingNew, fn () => $this->importFile($this->bank->id, $file));
         $this->assertCount(2, $this->linesOf($this->bank->id));
         $this->assertSame(1, TreasuryStatementImportModel::query()->count());
+    }
+
+    public function test_a_movement_out_of_the_days_of_its_header_is_known_too(): void
+    {
+        $file = $this->norma43($this->norma43Account([['260228', 500, 'ANTES'], ['260302', 3_000, 'CUOTA'], ['260401', 700, 'DESPUES']]));
+        $this->importFile($this->bank->id, $file);
+
+        $this->assertRefused(StatementRefusal::NothingNew, fn () => $this->importFile($this->bank->id, $file));
     }
 
     public function test_statements_that_overlap_add_only_what_is_new(): void
@@ -202,12 +215,22 @@ final class StatementImportServiceTest extends ModuleTestCase
         $this->assertSame(2_000, $done->gap?->cents);
     }
 
+    public function test_nothing_is_missing_after_a_statement_that_goes_on_past_the_day(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000]])));
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260402', 500], ['260502', 700]], opening: 13_000, from: '260401', to: '260531')));
+
+        $done = $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260502', 700], ['260602', 900]], opening: 13_500, from: '260501', to: '260610')));
+
+        $this->assertNotInstanceOf(Money::class, $done->gap);
+    }
+
     public function test_the_columns_are_chosen_once(): void
     {
         $rows = [['02/03/2026', 'Cuota', '30,00', '130,00']];
         $outline = $this->imports()->outline(new StatementFileDTO($this->bank->id, $this->fileWith($this->csv($rows))));
         $this->assertSame([false, 2, $this->columns()->toArray()], [$outline->areRemembered, $outline->headerRow, $outline->columns?->toArray()]);
-        $this->assertSame([1 => ['Titular', 'Asociación de ejemplo'], 2 => ['Fecha', 'Concepto', 'Importe', 'Saldo'], 3 => ['02/03/2026', 'Cuota', '30,00', '130,00']], $outline->headers);
+        $this->assertSame([1 => ['Titular', 'Asociación de ejemplo'], 2 => ['Fecha', 'Concepto', 'Importe', 'Saldo']], $outline->headers);
         $this->assertRefused(StatementRefusal::ColumnsNeeded, fn () => $this->importFile($this->bank->id, $this->csv($rows)));
 
         $this->importFile($this->bank->id, $this->csv($rows), $this->columns());
@@ -243,6 +266,21 @@ final class StatementImportServiceTest extends ModuleTestCase
         $this->assertRefused(StatementRefusal::UnknownAccount, fn () => $this->importFile($other->id, $contents));
         $this->importFile($other->id, $contents, fileAccount: 0);
         $this->assertSame(['2026-03-03 200 MOVIMIENTO'], $this->linesOf($other->id));
+    }
+
+    public function test_a_sheet_with_an_unknown_iban_needs_somebody_to_say_so_too(): void
+    {
+        $contents = $this->csv([['02/03/2026', 'Cuota', '30,00', '130,00']], above: 'Cuenta;'.self::OTHER_IBAN);
+
+        $this->assertSame(['6789'], $this->imports()->outline(new StatementFileDTO($this->bank->id, $this->fileWith($contents)))->fileAccounts);
+        $this->assertRefused(StatementRefusal::UnknownAccount, fn () => $this->importFile($this->bank->id, $contents, $this->columns()));
+        $this->assertRefused(StatementRefusal::UnknownAccount, fn () => $this->importFile($this->bank->id, $contents, $this->columns(), fileAccount: 3));
+        $this->assertSame(1, $this->importFile($this->bank->id, $contents, $this->columns(), fileAccount: 0)->new);
+
+        // With its own beside it there is nothing to ask
+        $own = $this->csv([['03/03/2026', 'Cuota', '30,00', '160,00']], above: self::IBAN.';'.self::OTHER_IBAN);
+        $this->assertSame([], $this->imports()->outline(new StatementFileDTO($this->bank->id, $this->fileWith($own)))->fileAccounts);
+        $this->assertSame(1, $this->importFile($this->bank->id, $own, $this->columns())->new);
     }
 
     public function test_only_a_bank_account_in_use_takes_statements(): void
@@ -313,6 +351,94 @@ final class StatementImportServiceTest extends ModuleTestCase
 
         $this->assertRefused(StatementRefusal::ChangedMeanwhile, fn () => $this->imports()->undo($import, $read, null));
         $this->assertCount(1, $this->linesOf($this->bank->id));
+    }
+
+    public function test_one_discarded_for_being_there_already_waits_again_when_the_other_goes(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000, 'CUOTA'], ['260303', 100, 'OTRA']])));
+        $import = TreasuryStatementImportModel::query()->sole()->id;
+        $this->importFile($this->bank->id, $this->csv([['02/03/2026', 'Cuota nueva', '30,00', '130,00'], ['03/03/2026', 'Otra nueva', '1,00', '131,00']]), $this->columns());
+        $repeated = TreasuryStatementLineModel::query()->whereNotNull('repeats_line_id')->orderBy('position')->pluck('id')->all();
+        $this->assertCount(2, $repeated);
+        $read = $this->imports()->undoing($import)->fingerprint;
+        $lines = app(StatementLineServiceInterface::class);
+        $lines->discard([$repeated[0]], DiscardReason::Repeated, 'Es la misma', null);
+        $lines->discard([$repeated[1]], DiscardReason::Cancelled, null, null);
+
+        $this->assertRefused(StatementRefusal::ChangedMeanwhile, fn () => $this->imports()->undo($import, $read, null));
+        $undoing = $this->imports()->undoing($import);
+        $this->assertSame(1, $undoing->back);
+        $this->imports()->undo($import, $undoing->fingerprint, null);
+
+        $this->assertSame([null, 'cancelled'], TreasuryStatementLineModel::query()->orderBy('position')->pluck('discard_reason')->all());
+        $this->assertNull(TreasuryStatementLineModel::query()->whereKey($repeated[0])->sole()->discard_note);
+    }
+
+    public function test_a_change_that_leaves_the_same_counts_is_told_too(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000], ['260303', 1]])));
+        $import = TreasuryStatementImportModel::query()->sole()->id;
+        [$one, $other] = array_values(TreasuryStatementLineModel::query()->orderBy('position')->pluck('id')->all());
+        $lines = app(StatementLineServiceInterface::class);
+        $lines->discard([$one], DiscardReason::Repeated, null, null);
+        $read = $this->imports()->undoing($import)->fingerprint;
+        $lines->recover([$one]);
+        $lines->discard([$other], DiscardReason::Repeated, null, null);
+
+        $this->assertRefused(StatementRefusal::ChangedMeanwhile, fn () => $this->imports()->undo($import, $read, null));
+    }
+
+    public function test_an_import_with_lines_of_an_approved_year_stays(): void
+    {
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260302', 3_000]])));
+        $import = TreasuryStatementImportModel::query()->sole()->id;
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->closed($this->year);
+        // Closed, it may still be reopened and imported again
+        $this->assertSame(1, $this->imports()->undoing($import)->lines);
+        app(FiscalYearServiceInterface::class)->approve($this->year->id);
+
+        $this->assertRefused(StatementRefusal::ApprovedYear, fn () => $this->imports()->undo($import, $this->imports()->undoing($import)->fingerprint, null));
+        $this->assertCount(1, $this->linesOf($this->bank->id));
+    }
+
+    public function test_what_the_bank_wrote_never_goes_in_a_fault_of_the_database(): void
+    {
+        $day = new DateTimeImmutable('2026-03-02');
+        $import = new StatementImport(Str::uuid7()->toString(), $this->bank->id, StatementFormat::Csv, $day, $day, null, null, null);
+        $line = ['move' => new StatementMove(1, $day, null, Money::fromCents(100), 'A ANA PEREZ', null), 'textKey' => 'x', 'repeatsId' => Str::uuid7()->toString()];
+
+        try {
+            app(StatementRepositoryInterface::class)->add($import, [$line]);
+        } catch (Throwable $fault) {
+            $this->assertStringNotContainsString('ANA', $fault->getMessage());
+            $this->assertNotInstanceOf(Throwable::class, $fault->getPrevious());
+
+            return;
+        }
+
+        $this->fail('A line cannot repeat one that is not there');
+    }
+
+    public function test_the_days_and_the_lines_ask_for_little(): void
+    {
+        $queries = 0;
+        DB::listen(static function () use (&$queries): void {
+            $queries++;
+        });
+        $asked = function (callable $do) use (&$queries): int {
+            $before = $queries;
+            $do();
+
+            return $queries - $before;
+        };
+        $file = fn (int $days): StatementFileDTO => new StatementFileDTO($this->bank->id, $this->fileWith($this->norma43($this->norma43Account(array_map(static fn (int $n): array => [sprintf('2603%02d', $n), $n], range(1, $days))))));
+        [$few, $many] = [$file(1), $file(25)];
+
+        $this->assertSame($asked(fn () => $this->imports()->preview($few)), $asked(fn () => $this->imports()->preview($many)));
+        $this->imports()->import($many, null);
+        $ids = array_values(TreasuryStatementLineModel::query()->pluck('id')->all());
+        $this->assertLessThan(40, $asked(fn () => app(StatementLineServiceInterface::class)->discard($ids, DiscardReason::Repeated, null, null)));
     }
 
     public function test_an_account_with_statements_is_not_deleted(): void

@@ -82,7 +82,8 @@ final class TreasuryStatementLineResource extends BaseResource
 
                 TextColumn::make('text')
                     ->label(StatementTexts::text('fields.text'))
-                    ->placeholder(StatementTexts::text('no_text'))
+                    // Not as a placeholder, which is drawn without what goes below it
+                    ->state(static fn (TreasuryStatementLineModel $record): string => $record->text ?? StatementTexts::text('no_text'))
                     // On phones the day goes here: its column would push the actions out
                     ->description(static fn (TreasuryStatementLineModel $record, ListStatementLines $livewire): HtmlString => new HtmlString(
                         '<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'
