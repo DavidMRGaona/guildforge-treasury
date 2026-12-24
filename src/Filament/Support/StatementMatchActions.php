@@ -28,8 +28,10 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementNotFoundException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ListStatementLines;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
 
 /**
  * The lines of the bank with the ledger: which entries they are, writing one from them, and undoing
@@ -63,9 +65,10 @@ final class StatementMatchActions
             ->modalHeading(StatementTexts::text('match.heading'))
             ->modalDescription(StatementTexts::text('match.description'))
             ->fillForm(static function (TreasuryStatementLineModel $record): array {
-                $suggested = self::service()->suggestions([$record->id])[$record->id];
+                $own = array_values($record->matches->pluck('entry_id')->all());
+                $suggested = $own === [] ? self::service()->suggestions([$record->id])[$record->id] : [];
 
-                return ['entries' => count($suggested) === 1 ? [$suggested[0]->entryId] : []];
+                return ['entries' => count($suggested) === 1 ? [$suggested[0]->entryId] : $own];
             })
             ->schema([
                 self::line(),
@@ -121,6 +124,10 @@ final class StatementMatchActions
                     ->description(static fn (ListStatementLines $livewire, TreasuryStatementLineModel $record): string => implode(' / ', array_map(self::told(...), $livewire->suggestedFor($record))))
                     ->warning()
                     ->visible(static fn (ListStatementLines $livewire, TreasuryStatementLineModel $record): bool => $livewire->suggestedFor($record) !== []),
+                Callout::make(StatementTexts::text('enter.had'))
+                    ->description(static fn (TreasuryStatementLineModel $record): string => implode(' / ', $record->matches->map(static fn (TreasuryStatementMatchModel $match): string => TreasuryEntryResource::summary($match->entry))->all()))
+                    ->warning()
+                    ->visible(static fn (TreasuryStatementLineModel $record): bool => $record->matches->isNotEmpty()),
                 StatementEntryForm::fields(isOne: true),
             ])
             ->modalSubmitActionLabel(StatementTexts::text('enter.submit'))
@@ -143,7 +150,7 @@ final class StatementMatchActions
             ->icon('heroicon-o-arrow-uturn-left')
             ->color('danger')
             ->authorize('update')
-            ->visible(static fn (ListStatementLines $livewire, TreasuryStatementLineModel $record): bool => ($record->isSettled() && $livewire->isOpen($record)) || OpenDialog::isOf($livewire, self::UNDO, $record))
+            ->visible(static fn (ListStatementLines $livewire, TreasuryStatementLineModel $record): bool => ($record->matches->isNotEmpty() && $livewire->isOpen($record)) || OpenDialog::isOf($livewire, self::UNDO, $record))
             ->modalHeading(StatementTexts::text('unmatch.heading'))
             ->modalDescription(static fn (TreasuryStatementLineModel $record): string => self::tellUndoing($record))
             ->fillForm(static function (Action $action, TreasuryStatementLineModel $record): array {
@@ -213,9 +220,14 @@ final class StatementMatchActions
             ->slideOver()
             ->modalWidth(Width::TwoExtraLarge)
             ->modalHeading(StatementTexts::text('enter_many.heading'))
-            ->modalDescription(static fn (Collection $records): string => StatementTexts::choice('enter_many.description', $records->count(), [
-                'amount' => TreasuryTexts::signedMoney(Money::fromCents((int) $records->sum('amount_cents'))),
-            ]))
+            ->modalDescription(static function (Collection $records): string {
+                $inDoubt = count(self::service()->inDoubt(self::ids($records)));
+
+                return implode(' ', array_filter([
+                    StatementTexts::choice('enter_many.description', $records->count(), ['amount' => TreasuryTexts::signedMoney(Money::fromCents((int) $records->sum('amount_cents')))]),
+                    $inDoubt === 0 ? null : StatementTexts::choice('enter_many.in_doubt', $inDoubt),
+                ]));
+            })
             ->fillForm(static function (BulkAction $action, Collection $records): array {
                 // Told before anybody writes anything: what may be said depends on which way the money goes
                 self::attempt($action, static function () use ($records): void {
@@ -233,7 +245,8 @@ final class StatementMatchActions
             ->modalSubmitActionLabel(StatementTexts::text('enter.submit'))
             ->action(static function (BulkAction $action, Collection $records, array $data): void {
                 self::attempt($action, static function () use ($records, $data): void {
-                    self::tellHowMany('enter_many.done', self::service()->enterMany(self::ids($records), StatementEntryForm::read($data), EntryActions::actor()));
+                    $entered = self::service()->enterMany(self::ids($records), StatementEntryForm::read($data), EntryActions::actor());
+                    self::tellHowMany('enter_many.done', $entered, 'enter_many.left', $records->count() - $entered);
                 });
             })
             ->deselectRecordsAfterCompletion();
@@ -327,10 +340,15 @@ final class StatementMatchActions
         ]));
     }
 
-    private static function tellHowMany(string $key, int $count): void
+    /**
+     * @param  string|null  $leftKey  what is said of those left as they were, if any
+     */
+    private static function tellHowMany(string $key, int $count, ?string $leftKey = null, int $left = 0): void
     {
-        $notice = Notification::make()->title(StatementTexts::choice($key, $count));
-        ($count === 0 ? $notice->warning() : $notice->success())->send();
+        $notice = Notification::make()
+            ->title(StatementTexts::choice($key, $count))
+            ->body($leftKey === null || $left === 0 ? null : StatementTexts::choice($leftKey, $left));
+        ($count === 0 || $left > 0 ? $notice->warning()->persistent() : $notice->success())->send();
     }
 
     /**

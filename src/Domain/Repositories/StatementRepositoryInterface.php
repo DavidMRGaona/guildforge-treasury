@@ -43,6 +43,13 @@ interface StatementRepositoryInterface
     public function countsOf(string $importId): array;
 
     /**
+     * The days of its lines that go with some entry
+     *
+     * @return list<DateTimeImmutable>
+     */
+    public function matchedDaysOf(string $importId): array;
+
+    /**
      * With its lines
      */
     public function deleteImport(string $id): void;

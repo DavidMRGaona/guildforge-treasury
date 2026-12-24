@@ -1338,6 +1338,7 @@ return [
             'heading' => 'Enter in the ledger',
             'description' => 'The day, the amount and the account are those of the bank. Vouchers are added later, in the entry.',
             'similar' => 'There is something like it in the ledger. If it is the same, match the line instead of entering it again.',
+            'had' => 'This line already matched something that has changed. If it is the same, match the line with what is missing instead of entering it again.',
             'use_text' => 'Use the text of the bank',
             'submit' => 'Enter',
             'done' => 'Entry added',
@@ -1346,7 +1347,10 @@ return [
         'enter_many' => [
             'heading' => 'Enter several lines',
             'description' => '{1} 1 line, :amount. It is entered with its day and its amount.|[2,*] :count lines, :amount in all. Each is entered with its day and its amount, and with what you write here.',
-            'concept_help' => 'If you leave it blank, each entry gets the text the bank wrote. It may name people.',
+            'use_text' => 'Use in each the text the bank wrote',
+            'use_text_help' => 'It may name people, and the concept is in the reports.',
+            'in_doubt' => '{1} 1 of them may already be in the ledger and stays as it is. Look at it apart.|[2,*] :count of them may already be in the ledger and stay as they are. Look at them apart.',
+            'left' => '{1} 1 line is left to deal with: it may already be in the ledger. Look at it apart.|[2,*] :count lines are left to deal with: they may already be in the ledger. Look at them apart.',
             'done' => '{0} Nothing has been entered|{1} 1 entry added|[2,*] :count entries added',
         ],
         'accept' => [
@@ -1457,6 +1461,8 @@ return [
             'nothing_new' => 'There is nothing new to import.',
             'changed_meanwhile' => 'Somebody has changed something of this import while you had the page open. Nothing has changed: close it and look at it again.',
             'note_needed' => 'Write what the reason is.',
+            'line_changed' => 'Somebody has changed something of this line while you had the dialog open. Nothing has changed: close it and look at it again.',
+            'settled_in_closed_year' => 'Some of its lines already match the ledger in a fiscal year that is not open. Nothing has been undone.',
             'not_pending' => 'Somebody has already dealt with one of these lines, or discarded it. Look at it again.',
             'year_not_open' => 'The fiscal year of the line is not open.',
             'entry_unavailable' => 'One of the entries is gone, or matches another line. Choose again.',

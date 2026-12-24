@@ -109,6 +109,18 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
         return ['lines' => (clone $lines)->count(), 'discarded' => $lines->whereNotNull('discard_reason')->count()];
     }
 
+    public function matchedDaysOf(string $importId): array
+    {
+        return array_values(TreasuryStatementLineModel::query()
+            ->where('import_id', $importId)
+            ->whereHas('matches')
+            ->distinct()
+            ->orderBy('occurred_on')
+            ->get(['occurred_on'])
+            ->map(static fn (TreasuryStatementLineModel $line): DateTimeImmutable => new DateTimeImmutable($line->occurred_on->format('Y-m-d')))
+            ->all());
+    }
+
     public function deleteImport(string $id): void
     {
         TreasuryStatementLineModel::query()->where('import_id', $id)->delete();
@@ -139,6 +151,7 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             discardedBy: $line->discarded_by,
             discardedAt: $line->discarded_at === null ? null : DateTimeImmutable::createFromInterface($line->discarded_at)->setTimezone(new DateTimeZone('UTC')),
             isLoose: $line->is_loose,
+            isDoubtful: $line->repeats_line_id !== null,
         ) : null;
     }
 

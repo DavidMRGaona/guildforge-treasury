@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Support;
 
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -104,7 +105,7 @@ final class StatementEntryForm
                 ->warning()
                 ->visible(static fn (Get $get): bool => EntryForm::isBigPrize($get('category_id'), $get('amount'))),
 
-            self::concept($isOne),
+            ...self::concept($isOne),
 
             TextInput::make('counterparty')
                 ->label(self::entry('fields.counterparty'))
@@ -141,7 +142,6 @@ final class StatementEntryForm
             'category_id' => $said?->categoryId,
             'activity_id' => $said?->activityId,
             'concept' => $said?->concept,
-            'counterparty' => $said?->counterparty,
         ];
     }
 
@@ -157,7 +157,8 @@ final class StatementEntryForm
 
         return new StatementEntryDTO(
             kind: $kind,
-            concept: $value('concept'),
+            // Null is what the bank wrote: only when somebody says so, never for leaving it blank
+            concept: ($data['use_bank_text'] ?? null) === true ? null : $value('concept') ?? '',
             categoryId: $value('category_id'),
             movement: EquityMovement::tryFrom($value('movement') ?? ''),
             otherAccountId: $value('other_account_id'),
@@ -171,23 +172,32 @@ final class StatementEntryForm
     /**
      * Never filled with what the bank wrote: it names people, and the concept is in the reports.
      * Taking it is something somebody decides.
+     *
+     * @return list<Component>
      */
-    private static function concept(bool $isOne): TextInput
+    private static function concept(bool $isOne): array
     {
+        $isTaken = static fn (Get $get): bool => ! $isOne && $get('use_bank_text') === true;
         $concept = TextInput::make('concept')
             ->label(self::entry('fields.concept'))
-            ->maxLength(Entry::CONCEPT_MAX_LENGTH);
+            ->maxLength(Entry::CONCEPT_MAX_LENGTH)
+            ->hidden($isTaken)
+            ->required();
 
         return $isOne
-            ? $concept
-                ->required()
-                ->hintAction(Action::make('useBankText')
-                    ->label(StatementTexts::text('enter.use_text'))
-                    ->visible(static fn (Get $get): bool => filled($get('bank_text')))
-                    ->action(static function (Get $get, Set $set): void {
-                        $set('concept', mb_substr((string) $get('bank_text'), 0, Entry::CONCEPT_MAX_LENGTH));
-                    }))
-            : $concept->helperText(StatementTexts::text('enter_many.concept_help'));
+            ? [$concept->hintAction(Action::make('useBankText')
+                ->label(StatementTexts::text('enter.use_text'))
+                ->visible(static fn (Get $get): bool => filled($get('bank_text')))
+                ->action(static function (Get $get, Set $set): void {
+                    $set('concept', mb_substr((string) $get('bank_text'), 0, Entry::CONCEPT_MAX_LENGTH));
+                }))]
+            : [
+                $concept,
+                Checkbox::make('use_bank_text')
+                    ->label(StatementTexts::text('enter_many.use_text'))
+                    ->helperText(StatementTexts::text('enter_many.use_text_help'))
+                    ->live(),
+            ];
     }
 
     /**

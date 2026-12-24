@@ -180,6 +180,9 @@ final readonly class StatementImportService implements StatementImportServiceInt
             $import = $this->statements->lockImport($importId) ?? throw StatementNotFoundException::withId($importId);
             $undoing = $this->undoing($importId);
             $this->refuse(hash_equals($undoing->fingerprint, $read) ? null : StatementRefusal::ChangedMeanwhile);
+            // A year closed or approved keeps what was looked at in it
+            $isOpen = fn (DateTimeImmutable $day): bool => $this->years->containing($day)?->status === FiscalYearStatus::Open;
+            $this->refuse(array_all($this->statements->matchedDaysOf($importId), $isOpen) ? null : StatementRefusal::SettledInClosedYear);
 
             foreach ($this->matches->ofImport($importId) as $match) {
                 $this->undoMatch($match, $actorId);

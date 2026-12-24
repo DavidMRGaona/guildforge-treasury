@@ -36,6 +36,7 @@ use Modules\Treasury\Domain\ValueObjects\FieldChange;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -56,6 +57,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
         private VoucherRepositoryInterface $vouchers,
         private FiscalYearRepositoryInterface $years,
         private ChangeLogInterface $changes,
+        private StatementLineRelease $release,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -87,27 +89,40 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
     {
         $line = $this->statements->findLine($lineId) ?? throw StatementNotFoundException::withId($lineId);
         $written = $line->on->format('Y-m-d');
+        $own = array_map(static fn (StatementMatch $match): string => $match->entryId, $this->matches->ofLine($lineId));
+        $suggested = EntryCandidates::of(TreasuryStatementLineModel::query()->whereKey($lineId)->get(), self::SUGGESTED_WITHIN)->ofAll();
         $offered = [];
+
+        // These come whatever there is nearer
+        foreach ($suggested as $candidate) {
+            $offered[$candidate->entryId] = $candidate;
+        }
 
         foreach (['account_id' => 1, 'to_account_id' => -1] as $column => $sign) {
             $free = EntryCandidates::free($line->accountId, $column, $lineId);
-            $nearest = (clone $free)->whereDate('occurred_on', '<=', $written)->orderByDesc('occurred_on')->limit(self::OFFERED)->get()
+            $free->with('payment');
+            $nearest = (clone $free)->whereKey($own)->get()
+                ->concat((clone $free)->whereDate('occurred_on', '<=', $written)->orderByDesc('occurred_on')->limit(self::OFFERED)->get())
                 ->concat($free->whereDate('occurred_on', '>', $written)->orderBy('occurred_on')->limit(self::OFFERED)->get());
 
             foreach ($nearest as $entry) {
-                $offered[] = EntryCandidates::seenFrom($line->accountId, $entry, $sign);
+                $offered[$entry->id] ??= EntryCandidates::seenFrom($line->accountId, $entry, $sign);
             }
         }
 
-        $isSuggested = static fn (EntryCandidate $candidate): bool => $candidate->cents === $line->amount->cents && $candidate->daysFrom($line->on) <= self::SUGGESTED_WITHIN;
-        usort($offered, static fn (EntryCandidate $one, EntryCandidate $other): int => [! $isSuggested($one), $one->daysFrom($line->on), $one->entryId] <=> [! $isSuggested($other), $other->daysFrom($line->on), $other->entryId]);
+        $isSuggested = array_fill_keys(array_map(static fn (EntryCandidate $candidate): string => $candidate->entryId, $suggested), true);
+        // What it goes with already, though it adds up no more, and then what it may be
+        $placeOf = static fn (EntryCandidate $candidate): array => [
+            ! in_array($candidate->entryId, $own, true), ! isset($isSuggested[$candidate->entryId]), $candidate->daysFrom($line->on), $candidate->entryId,
+        ];
+        usort($offered, static fn (EntryCandidate $one, EntryCandidate $other): int => $placeOf($one) <=> $placeOf($other));
 
         return array_map($this->offer(...), array_slice($offered, 0, self::OFFERED));
     }
 
     public function match(string $lineId, array $entryIds, ?string $actorId): void
     {
-        $this->pair($lineId, $entryIds, $actorId, ChangeAction::Matched);
+        $this->pair($lineId, $entryIds, $actorId, ChangeAction::Matched, isChosen: true);
     }
 
     public function matchSuggested(array $lineIds, ?string $actorId): int
@@ -125,7 +140,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             $line = $lines->get($lineId);
 
             return $line instanceof TreasuryStatementLineModel
-                && $candidate->isTransferredFee
+                && $candidate->isFeeOnItsDay
                 && $candidate->daysFrom($this->dayOf($line)) <= self::ALONE_WITHIN
                 // Somebody said they are not the same, or the line may be there twice
                 && ! $line->is_loose
@@ -146,6 +161,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
 
     public function enterMany(array $lineIds, StatementEntryDTO $data, ?string $actorId): int
     {
+        $lineIds = array_values(array_unique($lineIds));
         $this->refuse(count($lineIds) > self::AT_ONCE ? StatementRefusal::TooMany : null);
 
         return DB::transaction(function () use ($lineIds, $data, $actorId): int {
@@ -155,12 +171,23 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             $ways = array_unique(array_map(static fn (StatementLine $line): bool => $line->amount->isPositive(), $lines));
             $this->refuse(count($ways) > 1 ? StatementRefusal::BothWays : null);
 
+            $isInDoubt = array_fill_keys($this->inDoubt($lineIds), true);
+            $lines = array_filter($lines, static fn (StatementLine $line): bool => ! isset($isInDoubt[$line->id]));
+
             foreach ($lines as $line) {
                 $this->write($line, $data, $actorId);
             }
 
             return count($lines);
         });
+    }
+
+    public function inDoubt(array $lineIds): array
+    {
+        $matched = TreasuryStatementMatchModel::query()->whereIn('line_id', $lineIds)->distinct()->pluck('line_id')->all();
+        $suggested = array_keys(array_filter($this->suggestions($lineIds), static fn (array $candidates): bool => $candidates !== []));
+
+        return array_values(array_unique([...$matched, ...$suggested]));
     }
 
     public function lastTime(string $lineId): ?StatementEntryDTO
@@ -203,10 +230,18 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
         DB::transaction(function () use ($lineId, $read, $actorId): void {
             $this->lock->share();
             $line = $this->statements->lockLine($lineId) ?? throw StatementNotFoundException::withId($lineId);
+
+            // Before its match, which goes with it: whoever deletes the entry takes them in this order too
+            foreach ($this->matches->ofLine($lineId) as $match) {
+                if ($match->isEntered) {
+                    $this->entries->lock($match->entryId);
+                }
+            }
+
             $undoing = $this->undoing($lineId);
-            $this->refuse(hash_equals($undoing->fingerprint, $read) ? null : StatementRefusal::ChangedMeanwhile);
+            $this->refuse(hash_equals($undoing->fingerprint, $read) ? null : StatementRefusal::LineChanged);
             $this->refuse($this->isYearOpen($line->on) ? null : StatementRefusal::YearNotOpen);
-            $this->release($line, [], $actorId);
+            $this->release->release($line, [], $actorId);
 
             if ($undoing->entered instanceof Entry) {
                 $this->ledger->delete($undoing->entered->id, $undoing->entered->fingerprint(), $actorId);
@@ -219,17 +254,20 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
 
     /**
      * @param  list<string>  $entryIds
+     * @param  bool  $isChosen  whether somebody said these ones: nothing else undoes what somebody matched
      */
-    private function pair(string $lineId, array $entryIds, ?string $actorId, ChangeAction $action): void
+    private function pair(string $lineId, array $entryIds, ?string $actorId, ChangeAction $action, bool $isChosen): void
     {
-        DB::transaction(function () use ($lineId, $entryIds, $actorId, $action): void {
+        DB::transaction(function () use ($lineId, $entryIds, $actorId, $action, $isChosen): void {
             $this->lock->share();
             $line = $this->pending($lineId);
+            $this->refuse($action === ChangeAction::MatchedAlone && ($line->isLoose || $line->isDoubtful) ? StatementRefusal::NotPending : null);
+            $this->refuse(! $isChosen && $this->matches->ofLine($lineId) !== [] ? StatementRefusal::NotPending : null);
             $entryIds = array_values(array_unique($entryIds));
             sort($entryIds);
             $effects = array_map(fn (string $entryId): Money => $this->effectOf($entryId, $line), $entryIds);
             $this->refuse($effects !== [] && Money::sum($effects)->cents === $line->amount->cents ? null : StatementRefusal::OtherAmount);
-            $had = $this->release($line, $entryIds, $actorId);
+            $had = $this->release->release($line, $entryIds, $actorId);
 
             foreach ($entryIds as $entryId) {
                 $this->add($line, $entryId, isEntered: false, actorId: $actorId);
@@ -265,7 +303,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
 
         foreach ($pairs as $lineId => $entryId) {
             try {
-                $this->pair($lineId, [$entryId], $actorId, $action);
+                $this->pair($lineId, [$entryId], $actorId, $action, isChosen: false);
                 $paired++;
             } catch (StatementRefusedException|StatementNotFoundException) {
                 // It waits, for somebody to look at it
@@ -297,7 +335,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
 
         // An expense of money that came in, or the other way round
         $this->refuse($entry->effectOn($line->accountId)->cents === $line->amount->cents ? null : StatementRefusal::OtherAmount);
-        $this->release($line, [], $actorId);
+        $this->release->release($line, [], $actorId);
         $this->add($line, $entry->id, isEntered: true, actorId: $actorId);
         $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::Matched, [$this->dayTold($line)], $actorId);
 
@@ -316,29 +354,6 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
         return $line;
     }
 
-    /**
-     * A line goes with nothing any more, and the history of each entry says so
-     *
-     * @param  list<string>  $staying  those it is about to go with again
-     * @return list<string> the entries it went with
-     */
-    private function release(StatementLine $line, array $staying, ?string $actorId): array
-    {
-        $had = [];
-
-        foreach ($this->matches->ofLine($line->id) as $match) {
-            $had[] = $match->entryId;
-
-            if (! $match->isEntered && ! in_array($match->entryId, $staying, true)) {
-                $this->changes->add(ChangeSubject::Entry, $match->entryId, ChangeAction::Unmatched, [new FieldChange('statement_on', $line->on->format('Y-m-d'), null)], $actorId);
-            }
-        }
-
-        $this->matches->deleteOfLine($line->id);
-
-        return $had;
-    }
-
     private function add(StatementLine $line, string $entryId, bool $isEntered, ?string $actorId): void
     {
         $isAdded = $this->matches->add(new StatementMatch(Str::uuid7()->toString(), $line->id, $entryId, $line->accountId, $isEntered, $actorId));
@@ -354,12 +369,14 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
      * The lines and the entries that may go with each other and with nothing else. Every line that
      * waits counts, so those that cannot be dealt with now keep an entry from another too.
      *
-     * @return array<string, EntryCandidate> by line, those of an open year alone
+     * @return array<string, EntryCandidate> by line, those of an open year that go with nothing yet alone
      */
     private function onlyPairs(?string $accountId): array
     {
         $lines = $this->waiting($accountId);
         $candidates = EntryCandidates::of($lines, self::SUGGESTED_WITHIN);
+        $open = TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Open->value)->get();
+        $isOpen = static fn (TreasuryStatementLineModel $line): bool => $open->contains(static fn (TreasuryFiscalYearModel $year): bool => $line->occurred_on->betweenIncluded($year->starts_on, $year->ends_on));
         $pairs = [];
         $asked = [];
 
@@ -372,7 +389,7 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
                 $asked[$key] = ($asked[$key] ?? 0) + 1;
             }
 
-            if (count($near) === 1 && $this->isYearOpen($this->dayOf($line))) {
+            if (count($near) === 1 && ! $line->getAttribute('matches_exists') && $isOpen($line)) {
                 $pairs[$line->id] = $near[0];
             }
         }
@@ -389,11 +406,14 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             ->pending()
             ->when($accountId !== null, static fn (Builder $lines): Builder => $lines->where('account_id', $accountId))
             ->orderBy('id')
-            ->get(['id', 'account_id', 'occurred_on', 'amount_cents', 'repeats_line_id', 'is_loose']);
+            ->select(['id', 'account_id', 'occurred_on', 'amount_cents', 'repeats_line_id', 'is_loose'])
+            ->withExists('matches')
+            ->get();
     }
 
     /**
-     * What was said of an entry that can still be said, seen from the account of a line
+     * What was said of an entry that can still be said, seen from the account of a line. Never who it
+     * was: a text many payments have would name somebody else.
      */
     private function saidOf(TreasuryEntryModel $entry, string $wasAccountId, string $accountId): StatementEntryDTO
     {
@@ -407,7 +427,6 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             movement: $entry->movement === null ? null : EquityMovement::from($entry->movement),
             otherAccountId: $kind === EntryKind::Transfer && $other?->is_active === true && $other->id !== $accountId ? $other->id : null,
             activityId: $entry->activity?->is_archived === false ? $entry->activity_id : null,
-            counterparty: $entry->counterparty,
         );
     }
 

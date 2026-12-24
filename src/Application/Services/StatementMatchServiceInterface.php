@@ -70,7 +70,8 @@ interface StatementMatchServiceInterface
     public function match(string $lineId, array $entryIds, ?string $actorId): void;
 
     /**
-     * Those of the lines with a single suggestion, which is of no other of the lines that wait
+     * Those of the lines that go with nothing yet and have a single suggestion, which is of no other
+     * of the lines that wait
      *
      * @param  list<string>  $lineIds
      * @return int how many
@@ -79,7 +80,7 @@ interface StatementMatchServiceInterface
 
     /**
      * The fees paid by bank transfer with a single line they can be, and that with nothing else it
-     * can be. Of an account, or of all.
+     * can be. Never a line somebody has matched, though it adds up no more. Of an account, or of all.
      *
      * @return int how many
      */
@@ -96,9 +97,20 @@ interface StatementMatchServiceInterface
     public function enter(string $lineId, StatementEntryDTO $data, ?string $actorId): Entry;
 
     /**
-     * As enter(), the same for several: all of them or none
+     * Those that may be in the ledger already: with something suggested, or with entries that add up
+     * to them no more
      *
      * @param  list<string>  $lineIds
+     * @return list<string>
+     */
+    public function inDoubt(array $lineIds): array;
+
+    /**
+     * As enter(), the same for several: all of them or none. Those inDoubt() are left as they are, to
+     * be looked at one by one.
+     *
+     * @param  list<string>  $lineIds
+     * @return int how many
      *
      * @throws EntryRefusedException
      * @throws InvalidArgumentException
@@ -108,8 +120,8 @@ interface StatementMatchServiceInterface
     public function enterMany(array $lineIds, StatementEntryDTO $data, ?string $actorId): int;
 
     /**
-     * What was said of the last line that said the same, when it was written in the ledger and what
-     * it says can still be used
+     * What was said of the last line that said the same, when it was written in the ledger: what can
+     * still be used, and never who paid or was paid
      *
      * @phpstan-impure
      *

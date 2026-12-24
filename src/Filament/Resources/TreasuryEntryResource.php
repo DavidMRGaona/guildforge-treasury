@@ -48,7 +48,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 
 /**
  * «Asociación → Tesorería»: the ledger, the module's main entry. Seen with any treasury permission,
@@ -190,10 +190,10 @@ final class TreasuryEntryResource extends BaseResource
                             : TreasuryTexts::person($record->creator)),
                     TextEntry::make('statement')
                         ->label(self::text('fields.statement'))
-                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->statementMatches->isNotEmpty())
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->bankLines()->isNotEmpty())
                         // Its day and nothing else: the text of the bank is only for whoever looks after the ledger
-                        ->state(static fn (TreasuryEntryModel $record): array => array_values($record->statementMatches->map(static fn (TreasuryStatementMatchModel $match): string => self::text('statement_line', [
-                            'account' => $match->line->account->name, 'day' => $match->line->occurred_on->format('d/m/Y'),
+                        ->state(static fn (TreasuryEntryModel $record): array => array_values($record->bankLines()->map(static fn (TreasuryStatementLineModel $line): string => self::text('statement_line', [
+                            'account' => $line->account->name, 'day' => $line->occurred_on->format('d/m/Y'),
                         ]))->all()))
                         ->listWithLineBreaks(),
                     TextEntry::make('concept')
@@ -418,9 +418,12 @@ final class TreasuryEntryResource extends BaseResource
                 ->whereColumn('treasury_statement_imports.account_id', 'treasury_entries.'.$column)
                 ->whereColumn('treasury_statement_imports.from_on', '<=', 'treasury_entries.occurred_on')
                 ->whereColumn('treasury_statement_imports.to_on', '>=', 'treasury_entries.occurred_on'))
-            ->whereNotExists(TreasuryStatementMatchModel::query()
-                ->whereColumn('treasury_statement_matches.entry_id', 'treasury_entries.id')
-                ->whereColumn('treasury_statement_matches.account_id', 'treasury_entries.'.$column));
+            // One that adds up to its line no more is as good as none
+            ->whereNotExists(TreasuryStatementLineModel::query()
+                ->settled()
+                ->whereHas('matches', static fn (Builder $matches): Builder => $matches
+                    ->whereColumn('treasury_statement_matches.entry_id', 'treasury_entries.id')
+                    ->whereColumn('treasury_statement_matches.account_id', 'treasury_entries.'.$column)));
 
         return $query
             ->whereNull('reverses_entry_id')
@@ -477,7 +480,7 @@ final class TreasuryEntryResource extends BaseResource
         return $record->effect_cents < 0 ? $record->account->name.' → '.$to->name : $to->name.' → '.$record->account->name;
     }
 
-    private static function summary(TreasuryEntryModel $record): string
+    public static function summary(TreasuryEntryModel $record): string
     {
         return $record->occurred_on->format('d/m/Y').' · '.$record->concept.' · '.self::amount($record);
     }

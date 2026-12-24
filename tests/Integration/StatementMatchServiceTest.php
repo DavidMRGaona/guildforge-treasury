@@ -8,6 +8,7 @@ use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\StatementCandidateDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
@@ -24,11 +25,15 @@ use Modules\Treasury\Domain\Enums\DiscardReason;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\StatementRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\StatementRefusedException;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementMatchModel;
@@ -170,7 +175,16 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->assertSame(2, $this->matching()->enterMany([$one, $other], $data, null));
         $this->assertRefused(StatementRefusal::NotPending, fn () => $this->matching()->enterMany([$one, $in], $data, null));
         $this->assertSame([$in], $this->pendingLines());
-        $this->assertRefused(StatementRefusal::TooMany, fn () => $this->matching()->enterMany(array_fill(0, 201, $in), $data, null));
+
+        // The first one is written before the second is refused: neither stays
+        [$first, $second] = $this->bankSays(['260406', -300, 'TRES'], ['260407', -400, 'CUATRO']);
+        $noText = new StatementEntryDTO(EntryKind::Expense, null, $this->usual('Alquiler del local'));
+        TreasuryStatementLineModel::query()->whereKey(max($first, $second))->update(['text' => null]);
+        $this->assertThrows(fn () => $this->matching()->enterMany([$first, $second], $noText, null), InvalidArgumentException::class);
+        $this->assertDatabaseCount('treasury_entries', 2);
+        // The same one twice is once
+        $this->assertSame(1, $this->matching()->enterMany([min($first, $second), min($first, $second)], $data, null));
+        $this->assertRefused(StatementRefusal::TooMany, fn () => $this->matching()->enterMany(array_map(static fn (int $n): string => sprintf('0197b1f0-0000-7000-8000-%012d', $n), range(1, 201)), $data, null));
     }
 
     public function test_what_was_said_of_the_last_one_like_it_is_proposed(): void
@@ -182,7 +196,8 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->matching()->enter($march, new StatementEntryDTO(EntryKind::Expense, 'Luz', $category->id, activityId: $activity->id, counterparty: 'Eléctrica'), null);
 
         $said = $this->matching()->lastTime($april);
-        $this->assertSame(['Luz', $category->id, $activity->id, 'Eléctrica'], [$said?->concept, $said?->categoryId, $said?->activityId, $said?->counterparty]);
+        // Nor who it was: a text any payment may have would name somebody else
+        $this->assertSame(['Luz', $category->id, $activity->id, null], [$said?->concept, $said?->categoryId, $said?->activityId, $said?->counterparty]);
         $this->assertNull($this->matching()->lastTime($refund), 'Money the other way is something else');
 
         $this->editCategory($category->id, new CategoryDataDTO('Luz', CategoryType::Expense, ModelLine::OtherCosts, isActive: false));
@@ -201,6 +216,9 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $data = new StatementEntryDTO(EntryKind::Expense, null, $this->usual('Alquiler del local'));
 
         $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->matching()->enter($line, $data, null));
+        $free = $this->anEntryBefore(1_000);
+        $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->matching()->match($line, [$free], null));
+        $this->assertSame(0, $this->matching()->matchSuggested([$line], null));
         $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->undo($matched));
         app(FiscalYearServiceInterface::class)->reopen($this->year->id);
         $this->matching()->enter($line, $data, null);
@@ -245,7 +263,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->matching()->undo($line, $undoing->fingerprint, null);
         $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id]);
         $this->assertSame('unmatched', $this->history(ChangeSubject::Entry, $entry->id)[2][0]);
-        $this->assertRefused(StatementRefusal::ChangedMeanwhile, fn () => $this->matching()->undo($line, $undoing->fingerprint, null));
+        $this->assertRefused(StatementRefusal::LineChanged, fn () => $this->matching()->undo($line, $undoing->fingerprint, null));
     }
 
     public function test_undoing_one_whose_entry_changed_since_is_refused(): void
@@ -255,7 +273,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $read = $this->matching()->undoing($line)->fingerprint;
         $this->editEntry($entry->id, $this->entryData(cents: 1_000, on: '2026-03-04', accountId: $this->bank, concept: 'Otro'));
 
-        $this->assertRefused(StatementRefusal::ChangedMeanwhile, fn () => $this->matching()->undo($line, $read, null));
+        $this->assertRefused(StatementRefusal::LineChanged, fn () => $this->matching()->undo($line, $read, null));
         $this->undo($line);
         $this->assertDatabaseCount('treasury_entries', 0);
         $this->assertSame([$line], $this->pendingLines());
@@ -360,6 +378,123 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->assertSame(1, app(StatementLineServiceInterface::class)->discard([$line], DiscardReason::Cancelled, null, null));
         $this->assertSame([], $this->pendingLines());
         $this->assertDatabaseCount('treasury_statement_matches', 0);
+        $this->assertSame('unmatched', array_last($this->history(ChangeSubject::Entry, $rest->id))[0] ?? null);
+    }
+
+    public function test_a_match_that_adds_up_no_more_is_undone(): void
+    {
+        [$line, $entryId] = $this->aStaleFee();
+        $undoing = $this->matching()->undoing($line);
+        $this->assertSame([null, 1], [$undoing->entered, $undoing->matched]);
+
+        $this->matching()->undo($line, $undoing->fingerprint, null);
+        $this->assertDatabaseCount('treasury_statement_matches', 0);
+        // Free for the line it really is
+        $this->bankSays(['260313', 2_500, 'LA DE VERDAD']);
+        $this->assertSame($entryId, TreasuryStatementMatchModel::query()->sole()->entry_id);
+    }
+
+    public function test_what_it_went_with_is_offered_again_first(): void
+    {
+        [$line, $entryId] = $this->aStaleFee();
+        $this->anEntry(EntryKind::Income, 3_000, '2026-03-12', $this->bank);
+
+        $this->assertSame($entryId, $this->matching()->offered($line)[0]->entryId);
+    }
+
+    public function test_a_line_whose_match_adds_up_no_more_may_still_be_written(): void
+    {
+        [$line, $entryId] = $this->aStaleFee();
+        $this->matching()->enter($line, new StatementEntryDTO(EntryKind::Income, 'Donativo', $this->usual('Donaciones')), null);
+
+        $this->assertSame([], $this->pendingLines());
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entryId]);
+        $this->assertContains(['unmatched', null, ['statement_on: 2026-03-12 → -']], $this->history(ChangeSubject::Entry, $entryId));
+    }
+
+    public function test_several_leave_out_those_that_may_be_in_the_ledger_already(): void
+    {
+        $this->anEntry(cents: 700, on: '2026-03-05', accountId: $this->bank);
+        [$stale] = $this->aStaleFee();
+        [$out, $like] = $this->bankSays(['260304', -100, 'COMISION'], ['260304', -700, 'QUIZA YA ESTA']);
+        $this->assertSame(1, $this->matching()->enterMany([$out, $like], new StatementEntryDTO(EntryKind::Expense, null, $this->usual('Alquiler del local')), null));
+        $this->assertSame(0, $this->matching()->enterMany([$stale], new StatementEntryDTO(EntryKind::Income, null, $this->usual('Donaciones')), null));
+
+        $this->assertSame([$like, $stale], $this->pendingLines());
+    }
+
+    public function test_the_night_never_undoes_what_somebody_matched(): void
+    {
+        $this->aFee('2026-03-10');
+        $rest = $this->anEntry(EntryKind::Income, 500, '2026-03-12', $this->bank);
+        [$line] = $this->bankSays(['260312', 3_500, 'DE ANA']);
+        $this->matching()->match($line, [$this->theEntry()->id, $rest->id], null);
+        $this->paid(2_500, '2026-03-10');
+        $this->announce(PaymentNotice::Changed);
+        // One that would go with it by itself if nobody had said anything
+        $this->paid(3_500, '2026-03-11', id: '0197b1f0-0000-7000-8000-000000000002');
+        $this->announce(PaymentNotice::Recorded, '0197b1f0-0000-7000-8000-000000000002');
+
+        $this->assertSame(0, $this->matching()->matchFees());
+        $this->assertSame(0, $this->matching()->matchSuggested([$line], null));
+        $this->assertDatabaseCount('treasury_statement_matches', 2);
+    }
+
+    public function test_a_fee_out_of_its_day_never_goes_by_itself(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->approved($this->year);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->followPayments();
+        // Of the year already approved: the ledger has it on the first day of the open one
+        $this->paid(3_000, '2026-03-10');
+        $this->announce(PaymentNotice::Recorded);
+        $this->assertSame('2027-01-01', $this->theEntry()->occurred_on->format('Y-m-d'));
+        $this->travelTo('2027-02-10 10:00:00');
+        $this->importFile($this->bank, $this->norma43($this->norma43Account([['270102', 3_000, 'DE LUIS']], from: '270101', to: '270131')), fileAccount: 0);
+
+        $this->assertCount(1, $this->pendingLines());
+        $this->assertCount(1, $this->suggestedFor($this->pendingLines()[0]));
+    }
+
+    public function test_an_entry_deleted_puts_back_even_a_line_of_a_closed_year(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->importFile($this->bank, $this->norma43($this->norma43Account([['261230', -1_000, 'UNO']], from: '261201', to: '261231')), fileAccount: 0);
+        [$line] = $this->pendingLines();
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $entry = $this->anEntry(cents: 1_000, on: '2027-01-02', accountId: $this->bank);
+        $this->matching()->match($line, [$entry->id], null);
+        $this->closed($this->year);
+
+        // The entry is of the open year, which is corrected as ever; the line waits for its own
+        $this->deleteEntry($entry->id);
+        $this->assertSame([$line], $this->pendingLines());
+        $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->matching()->enter($line, new StatementEntryDTO(EntryKind::Expense, 'Uno', $this->usual('Alquiler del local')), null));
+    }
+
+    public function test_what_is_offered_asks_the_same_whatever_there_is(): void
+    {
+        [$line] = $this->bankSays(['260312', 9_000, 'DE ANA']);
+        $this->followPayments();
+        $count = function () use ($line): int {
+            $queries = 0;
+            DB::listen(static function () use (&$queries): void {
+                $queries++;
+            });
+            $this->matching()->offered($line);
+
+            return $queries;
+        };
+
+        foreach (range(1, 12) as $n) {
+            $id = sprintf('0197b1f0-0000-7000-8000-%012d', $n);
+            $this->paid(1_000 + $n, '2026-03-10', id: $id);
+            $this->announce(PaymentNotice::Recorded, $id);
+        }
+
+        $this->assertLessThanOrEqual(12, $count());
+        $this->assertCount(12, $this->matching()->offered($line));
     }
 
     public function test_one_dealt_with_is_not_discarded_nor_one_discarded_dealt_with(): void
@@ -398,11 +533,35 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->matching()->enter($line, new StatementEntryDTO(EntryKind::Expense, 'La del local', $this->usual('Alquiler del local')), null);
         $this->travelTo('2027-02-01 10:00:00');
         $this->approved($this->year);
-        $imports = app(StatementImportServiceInterface::class);
-        $id = TreasuryStatementImportModel::query()->sole()->id;
 
-        $refused = $this->assertRefused(StatementRefusal::EntryStays, fn () => $imports->undo($id, $imports->undoing($id)->fingerprint, null));
-        $this->assertSame('La del local', $refused->name);
+        $this->assertRefused(StatementRefusal::SettledInClosedYear, fn () => $this->undoTheImport());
+        $this->assertDatabaseCount('treasury_statement_lines', 1);
+    }
+
+    public function test_an_import_with_something_matched_in_a_year_not_open_stays_whole(): void
+    {
+        $entry = $this->anEntry(cents: 1_000, on: '2026-03-04', accountId: $this->bank);
+        [$line] = $this->bankSays(['260304', -1_000, 'UNO'], ['260305', -900, 'DOS']);
+        $this->matching()->match($line, [$entry->id], null);
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->closed($this->year);
+
+        $this->assertRefused(StatementRefusal::SettledInClosedYear, fn () => $this->undoTheImport());
+        $this->assertDatabaseCount('treasury_statement_matches', 1);
+        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $this->undoTheImport();
+        $this->assertDatabaseCount('treasury_statement_lines', 0);
+    }
+
+    public function test_an_import_whose_entry_a_grant_does_not_let_go_stays_whole(): void
+    {
+        $grant = $this->aGrant();
+        [$line] = $this->bankSays(['260305', -900, 'DOS']);
+        $this->matching()->enter($line, new StatementEntryDTO(EntryKind::Expense, 'La de la subvención', $this->usual('Alquiler del local'), grants: new GrantShareList([$this->share($grant, GrantShareKind::Spent, 900)])), null);
+        TreasuryGrantModel::query()->whereKey($grant->id)->update(['status' => GrantStatus::Closed->value]);
+
+        $refused = $this->assertRefused(StatementRefusal::EntryStays, fn () => $this->undoTheImport());
+        $this->assertSame('La de la subvención', $refused->name);
         $this->assertDatabaseCount('treasury_statement_lines', 1);
     }
 
@@ -501,6 +660,40 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->followPayments();
         $this->paid(3_000, $on, PaymentMethod::BankTransfer);
         $this->announce(PaymentNotice::Recorded);
+    }
+
+    /**
+     * A fee that went with its line by itself, and says something else since
+     *
+     * @return array{string, string} the line and the entry
+     */
+    private function aStaleFee(): array
+    {
+        $this->aFee('2026-03-10');
+        [$line] = $this->bankSays(['260312', 3_000, 'DE ANA']);
+        $this->paid(2_500, '2026-03-10');
+        $this->announce(PaymentNotice::Changed);
+
+        return [$line, $this->theEntry()->id];
+    }
+
+    /**
+     * An expense of the year now closed, as if it had been written before
+     */
+    private function anEntryBefore(int $cents): string
+    {
+        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $id = $this->anEntry(cents: $cents, on: '2026-03-06', accountId: $this->bank)->id;
+        $this->closed($this->year);
+
+        return $id;
+    }
+
+    private function undoTheImport(): void
+    {
+        $imports = app(StatementImportServiceInterface::class);
+        $id = TreasuryStatementImportModel::query()->sole()->id;
+        $imports->undo($id, $imports->undoing($id)->fingerprint, null);
     }
 
     private function undo(string $lineId): void

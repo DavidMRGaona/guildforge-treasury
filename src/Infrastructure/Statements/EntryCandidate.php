@@ -13,7 +13,8 @@ final readonly class EntryCandidate
 {
     /**
      * @param  int  $cents  what it does to the account
-     * @param  bool  $isTransferredFee  whether it follows a payment received by bank transfer
+     * @param  bool  $isFeeOnItsDay  whether it follows a payment received by bank transfer, on the day it was
+     *                               paid: one whose year was approved by then is entered on another
      */
     public function __construct(
         public string $entryId,
@@ -21,7 +22,7 @@ final readonly class EntryCandidate
         public int $cents,
         public DateTimeImmutable $on,
         public string $concept,
-        public bool $isTransferredFee,
+        public bool $isFeeOnItsDay,
     ) {}
 
     public function daysFrom(DateTimeImmutable $day): int

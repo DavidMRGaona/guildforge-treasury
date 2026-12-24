@@ -22,6 +22,7 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
     public function __construct(
         private StatementRepositoryInterface $statements,
         private StatementMatchRepositoryInterface $matches,
+        private StatementLineRelease $release,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -33,7 +34,7 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
             }
 
             // Of a payment that changed since, which adds up to it no more
-            $this->matches->deleteOfLine($line->id);
+            $this->release->release($line, [], $actorId);
             $line->discard($reason, $note, $actorId, now()->toDateTimeImmutable());
 
             return true;

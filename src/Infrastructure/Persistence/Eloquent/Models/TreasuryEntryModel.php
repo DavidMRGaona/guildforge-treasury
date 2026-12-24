@@ -169,6 +169,19 @@ final class TreasuryEntryModel extends Model
     }
 
     /**
+     * The lines of the bank it really is: those whose entries still add up to them
+     *
+     * @return Collection<int, TreasuryStatementLineModel>
+     */
+    public function bankLines(): Collection
+    {
+        return $this->statementMatches
+            ->map(static fn (TreasuryStatementMatchModel $match): TreasuryStatementLineModel => $match->line)
+            ->filter(static fn (TreasuryStatementLineModel $line): bool => $line->isSettled())
+            ->values();
+    }
+
+    /**
      * The part of it that is of each grant
      *
      * @return HasMany<TreasuryGrantShareModel, $this>

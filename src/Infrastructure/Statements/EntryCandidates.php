@@ -87,8 +87,16 @@ final readonly class EntryCandidates
             $sign * $entry->effect_cents,
             new DateTimeImmutable($entry->occurred_on->format('Y-m-d')),
             $entry->concept,
-            $entry->payment?->method === PaymentMethod::BankTransfer->value,
+            $entry->payment?->method === PaymentMethod::BankTransfer->value && $entry->payment->paid_on?->isSameDay($entry->occurred_on) === true,
         );
+    }
+
+    /**
+     * @return list<EntryCandidate>
+     */
+    public function ofAll(): array
+    {
+        return array_merge(...array_values($this->byPlace));
     }
 
     /**

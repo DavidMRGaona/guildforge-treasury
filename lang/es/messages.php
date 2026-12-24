@@ -1338,6 +1338,7 @@ return [
             'heading' => 'Apuntar en el libro',
             'description' => 'El día, el importe y la cuenta son los del banco. Los justificantes se añaden después, en la entrada.',
             'similar' => 'En el libro hay algo que se parece. Si es lo mismo, empareja la línea en vez de apuntarla otra vez.',
+            'had' => 'Esta línea ya tenía emparejado algo que ha cambiado. Si es lo mismo, empareja la línea con lo que falta en vez de apuntarla otra vez.',
             'use_text' => 'Usar el texto del banco',
             'submit' => 'Apuntar',
             'done' => 'Entrada apuntada',
@@ -1346,7 +1347,10 @@ return [
         'enter_many' => [
             'heading' => 'Apuntar varias líneas',
             'description' => '{1} 1 línea, :amount. Se apunta con su día y su importe.|[2,*] :count líneas, :amount en total. Cada una se apunta con su día y su importe, y con lo que pongas aquí.',
-            'concept_help' => 'Si lo dejas vacío, cada entrada lleva el texto que escribió el banco. Puede tener nombres de personas.',
+            'use_text' => 'Usar en cada una el texto que escribió el banco',
+            'use_text_help' => 'Puede tener nombres de personas, y el concepto sale en los informes.',
+            'in_doubt' => '{1} 1 de ellas puede estar ya en el libro y se queda como está. Mírala aparte.|[2,*] :count de ellas pueden estar ya en el libro y se quedan como están. Míralas aparte.',
+            'left' => '{1} 1 línea se queda por resolver: puede estar ya en el libro. Mírala aparte.|[2,*] :count líneas se quedan por resolver: pueden estar ya en el libro. Míralas aparte.',
             'done' => '{0} No se ha apuntado nada|{1} 1 entrada apuntada|[2,*] :count entradas apuntadas',
         ],
         'accept' => [
@@ -1457,6 +1461,8 @@ return [
             'nothing_new' => 'No hay nada nuevo que importar.',
             'changed_meanwhile' => 'Alguien ha cambiado algo de esta importación mientras tenías la página abierta. No se ha cambiado nada: ciérrala y vuelve a mirarla.',
             'note_needed' => 'Escribe cuál es el motivo.',
+            'line_changed' => 'Alguien ha cambiado algo de esta línea mientras tenías el diálogo abierto. No se ha cambiado nada: ciérralo y vuelve a mirarla.',
+            'settled_in_closed_year' => 'Alguna de sus líneas ya casa con el libro en un ejercicio que no está abierto. No se ha deshecho nada.',
             'not_pending' => 'Alguien ha resuelto o descartado ya alguna de estas líneas. Vuelve a mirarla.',
             'year_not_open' => 'El ejercicio de la línea no está abierto.',
             'entry_unavailable' => 'Una de las entradas ya no está, o casa con otra línea. Vuelve a elegir.',

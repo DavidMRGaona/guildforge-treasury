@@ -35,6 +35,8 @@ final class StatementLine
         public private(set) ?DateTimeImmutable $discardedAt = null,
         /** Somebody undid its match: it is never matched by itself again */
         public private(set) bool $isLoose = false,
+        /** It may be another one again: never matched by itself either */
+        public readonly bool $isDoubtful = false,
     ) {}
 
     public function isDiscarded(): bool

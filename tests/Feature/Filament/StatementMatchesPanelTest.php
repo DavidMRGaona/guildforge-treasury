@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Feature\Filament;
 
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
@@ -156,7 +157,7 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->matching()->enter($march->id, new StatementEntryDTO(EntryKind::Expense, 'Luz', $category, counterparty: 'Eléctrica'), null);
 
         $this->tray()->mountAction($this->on(StatementMatchActions::ENTER, $april))
-            ->assertSchemaStateSet(['kind' => 'expense', 'concept' => 'Luz', 'category_id' => $category, 'counterparty' => 'Eléctrica']);
+            ->assertSchemaStateSet(['kind' => 'expense', 'concept' => 'Luz', 'category_id' => $category, 'counterparty' => null]);
     }
 
     public function test_a_transfer_says_where_it_comes_from(): void
@@ -231,8 +232,50 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->assertContains('Has marcado cobros y pagos a la vez. Apúntalos por separado.', $this->notices());
         $this->assertDatabaseCount('treasury_entries', 0);
 
-        $this->tray()->callTableBulkAction(StatementMatchActions::ENTER_MANY, [$one, $other], $data)->assertHasNoFormErrors();
+        // What the bank wrote names people: it is only taken when somebody says so
+        $this->tray()->callTableBulkAction(StatementMatchActions::ENTER_MANY, [$one, $other], $data)->assertHasFormErrors(['concept' => 'required']);
+        $this->tray()->callTableBulkAction(StatementMatchActions::ENTER_MANY, [$one, $other], [...$data, 'concept' => ' '])->assertHasFormErrors(['concept']);
+        $this->assertDatabaseCount('treasury_entries', 0);
+
+        $this->tray()->callTableBulkAction(StatementMatchActions::ENTER_MANY, [$one, $other], [...$data, 'use_bank_text' => true])->assertHasNoFormErrors();
         $this->assertSame(['COMISION', 'COMISION'], TreasuryEntryModel::query()->pluck('concept')->all());
+    }
+
+    public function test_those_that_may_be_in_the_ledger_are_told_and_left_out(): void
+    {
+        $this->anEntry(cents: 900, on: '2026-03-06', accountId: $this->bank);
+        [$out, $like] = $this->bankSays(['260304', -100, 'COMISION'], ['260305', -900, 'AGUA']);
+
+        $this->tray()->selectTableRecords([$out->id, $like->id])
+            ->mountAction(TestAction::make(StatementMatchActions::ENTER_MANY)->table()->bulk())
+            ->assertMountedActionModalSee('1 de ellas puede estar ya en el libro y se queda como está.')
+            ->fillForm(['category_id' => $this->usual('Alquiler del local'), 'concept' => 'Gastos'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+        $this->assertSame(['1 entrada apuntada'], $this->notices());
+        $this->assertSame([true, false], [$out->refresh()->isSettled(), $like->refresh()->isSettled()]);
+    }
+
+    public function test_a_match_that_adds_up_no_more_is_told_and_undone(): void
+    {
+        $entry = $this->anEntry(cents: 1_250, on: '2026-03-04', accountId: $this->bank, concept: 'Luz de marzo');
+        [$line] = $this->bankSays(['260306', -1_250, 'RECIBO LUZ']);
+        $this->matching()->match($line->id, [$entry->id], null);
+        // As its source does with one that comes from another module
+        TreasuryEntryModel::query()->whereKey($entry->id)->update(['amount_cents' => 1_000, 'effect_cents' => -1_000]);
+
+        $this->get(TreasuryEntryResource::getUrl('view', ['record' => $entry->id]))->assertOk()->assertDontSee('Casa con el banco');
+        Livewire::test(ListTreasuryEntries::class)->filterTable('notice', 'no_bank_line')->assertCanSeeTableRecords(TreasuryEntryModel::query()->get());
+
+        $this->tray()->assertSee('ya no suma lo mismo')
+            ->mountAction($this->on(StatementMatchActions::ENTER, $line))
+            ->assertMountedActionModalSee(['Esta línea ya tenía emparejado algo que ha cambiado', 'Luz de marzo']);
+        $this->tray()->mountAction($this->on(StatementMatchActions::MATCH, $line))->assertSchemaStateSet(['entries' => [$entry->id]]);
+        $this->tray()->assertActionVisible($this->on(StatementMatchActions::UNDO, $line))
+            ->callAction($this->on(StatementMatchActions::UNDO, $line))
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseCount('treasury_statement_matches', 0);
+        $this->tray()->assertActionHidden($this->on(StatementMatchActions::UNDO, $line));
     }
 
     public function test_one_dealt_with_meanwhile_is_told(): void
@@ -321,25 +364,26 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->travelTo('2027-02-01 10:00:00');
         $this->approved($this->year);
         $page->fillForm(['read' => app(StatementImportServiceInterface::class)->undoing($import->id)->fingerprint, 'confirmation' => true])->callMountedAction();
-        $this->assertStringContainsString('"Luz de marzo"', $this->notices()[0] ?? '');
+        $this->assertSame(['Alguna de sus líneas ya casa con el libro en un ejercicio que no está abierto. No se ha deshecho nada.'], $this->notices());
         $this->assertDatabaseCount('treasury_entries', 1);
     }
 
     public function test_the_page_asks_the_same_whatever_it_shows(): void
     {
-        $count = function (int $lines): int {
-            $this->bankSays(...array_map(static fn (int $n): array => [sprintf('2603%02d', $n % 28 + 1), -100 - $n, 'GASTO '.$n], range(1, $lines)));
-            $queries = 0;
-            \DB::listen(static function () use (&$queries): void {
-                $queries++;
-            });
+        $queries = 0;
+        DB::listen(static function () use (&$queries): void {
+            $queries++;
+        });
+        $count = function (int $lines) use (&$queries): int {
+            $this->bankSays(...array_map(static fn (int $n): array => [sprintf('2603%02d', $n), -100 * $lines - $n, 'GASTO '.$lines.' '.$n], range(1, $lines)));
+            $before = $queries;
             $this->tray();
 
-            return $queries;
+            return $queries - $before;
         };
 
-        $few = $count(2);
-        $this->assertLessThanOrEqual($few * 2 + 3, $count(9));
+        $count(1);
+        $this->assertSame($count(2), $count(6));
     }
 
     /**

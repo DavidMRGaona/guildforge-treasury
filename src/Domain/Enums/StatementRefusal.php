@@ -34,6 +34,12 @@ enum StatementRefusal: string
     /** Somebody changed it since it was read */
     case ChangedMeanwhile = 'changed_meanwhile';
 
+    /** As ChangedMeanwhile, of a line alone */
+    case LineChanged = 'line_changed';
+
+    /** One of its lines goes with the ledger in a fiscal year that is not open */
+    case SettledInClosedYear = 'settled_in_closed_year';
+
     /** The line is discarded, or goes with some entry already */
     case NotPending = 'not_pending';
 
