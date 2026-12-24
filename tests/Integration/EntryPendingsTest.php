@@ -202,6 +202,53 @@ final class EntryPendingsTest extends ModuleTestCase
         $this->assertSame(2_000, $this->leftOf($pending->id));
     }
 
+    public function test_saved_again_it_settles_what_there_is_now(): void
+    {
+        $pending = $this->aPending($this->before, PendingDirection::Receivable, 10_000, 'Cuotas de 2025');
+        $entries = array_map(fn (string $on): Entry => $this->anEntry(EntryKind::Income, 4_000, $on, settles: $pending->id), ['2026-02-01', '2026-02-02', '2026-02-03']);
+        $this->assertSame([2_000, 2_000], [$entries[2]->settles?->amount->cents, $entries[2]->counted()->cents]);
+
+        // The first one is gone, so there is room for the whole of the last one
+        $this->deleteEntry($entries[0]->id);
+        $after = $this->editEntry($entries[2]->id, $this->entryData(EntryKind::Income, 4_000, '2026-02-03', concept: 'Cuota', settles: $pending->id));
+
+        $this->assertSame([4_000, 0, 2_000], [$after->settles?->amount->cents, $after->counted()->cents, $this->leftOf($pending->id)]);
+    }
+
+    public function test_settled_whole_it_stays_so_when_more_was_owed_after_all(): void
+    {
+        $pending = $this->aPending($this->before);
+        $entry = $this->anEntry(cents: 8_500, on: '2026-02-01', settles: $pending->id, whole: true);
+        $this->changePending($pending->id, 10_000);
+
+        $after = $this->editEntry($entry->id, $this->entryData(cents: 8_500, on: '2026-02-01', concept: 'Luz', settles: $pending->id, whole: true));
+
+        $this->assertSame([10_000, 1_500, 0], [$after->settles?->amount->cents, $after->counted()->cents, $this->leftOf($pending->id)]);
+    }
+
+    public function test_a_reversal_told_otherwise_undoes_what_it_did(): void
+    {
+        [$pending, $entry] = $this->anApprovedPayment(8_000, whole: true);
+        $first = $this->undo($entry, 3_000, '2027-02-01');
+        $last = $this->undo($entry, 5_000, '2027-02-02');
+        $this->assertSame([3_000, 6_000], [$first->settles?->amount->cents, $last->settles?->amount->cents]);
+        $this->deleteEntry($first->id);
+
+        $this->editEntry($last->id, $this->entryData(cents: 5_000, on: '2027-02-02', notes: 'Otro motivo'));
+
+        $this->assertSame([6_000, 6_000], [$this->stored($last)->settled_cents, $this->leftOf($pending)]);
+    }
+
+    public function test_the_oldest_settles_first_whatever_the_order_they_were_written_in(): void
+    {
+        $pending = $this->aPending($this->before, PendingDirection::Receivable, 5_000, 'Cuotas de 2025');
+        $entries = array_map(fn (string $on): Entry => $this->anEntry(EntryKind::Income, 3_000, $on), ['2026-03-01', '2026-02-01']);
+
+        $this->entries()->settlePending($pending->id, $this->amounts($entries), null);
+
+        $this->assertSame([2_000, 3_000], [$this->stored($entries[0])->settled_cents, $this->stored($entries[1])->settled_cents]);
+    }
+
     /**
      * Paid in 2026, which is approved, and 2027 is open
      *

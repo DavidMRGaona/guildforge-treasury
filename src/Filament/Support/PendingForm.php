@@ -19,6 +19,7 @@ use Modules\Treasury\Domain\Entities\PendingItem;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -154,7 +155,8 @@ final class PendingForm
     }
 
     /**
-     * Those of a type that take new things, but for that of the grants, and the one it already had
+     * Those of a type that take new things, but for those of what comes of a grant or goes back, which
+     * is worked out, and the one it already had
      *
      * @return array<string, string>
      */
@@ -164,6 +166,7 @@ final class PendingForm
         $categories = TreasuryCategoryModel::query()
             ->where('type', $type->value ?? '')
             ->where(static fn ($query) => $query->whereNull('reserved')->orWhere('reserved', '!=', ReservedCategory::Grants->value))
+            ->where('model_line', '!=', ModelLine::RepaidGrants->value)
             ->where(static fn ($query) => $query->where('is_active', true)->when($current !== null, static fn ($query) => $query->orWhere('id', $current)))
             ->orderBy('name')
             ->pluck('name', 'id')

@@ -18,6 +18,7 @@ use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Enums\PendingRefusal;
@@ -175,6 +176,7 @@ final readonly class PendingService implements PendingServiceInterface
         return match (true) {
             ! $category instanceof Category, $category->type !== $type, ! $category->isActive && $id !== $had => PendingRefusal::CategoryUnavailable,
             $category->reserved === ReservedCategory::Grants => PendingRefusal::GrantsCategory,
+            $category->line === ModelLine::RepaidGrants => PendingRefusal::RepaidGrantsCategory,
             default => null,
         };
     }
