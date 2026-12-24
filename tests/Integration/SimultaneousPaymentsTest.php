@@ -55,6 +55,9 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
 
     private FiscalYear $year;
 
+    /** Whether what the second one asked for was not there any more */
+    private bool $isGone = false;
+
     public function test_the_same_notice_twice_enters_it_once(): void
     {
         $this->atOnce(function (): void {
@@ -158,21 +161,21 @@ final class SimultaneousPaymentsTest extends ModuleTestCase
 
     public function test_nothing_is_attached_to_one_that_has_just_left_the_ledger(): void
     {
-        [$id, $isGone] = ['', false];
+        $id = '';
 
         $this->atOnce(function () use (&$id): void {
             $this->paid();
             $this->settle();
             $id = $this->theEntry()->id;
             $this->paid(100_000_000);
-        }, first: $this->settle(...), second: function () use (&$id, &$isGone): void {
+        }, first: $this->settle(...), second: function () use (&$id): void {
             try {
                 $this->attach($id);
             } catch (EntryNotFoundException) {
-                $isGone = true;
+                $this->isGone = true;
             }
-        }, then: function () use (&$isGone): void {
-            $this->assertTrue($isGone);
+        }, then: function (): void {
+            $this->assertTrue($this->isGone);
             $this->assertDatabaseCount('treasury_vouchers', 0);
         }, waitsFor: 'treasury_entries');
     }
