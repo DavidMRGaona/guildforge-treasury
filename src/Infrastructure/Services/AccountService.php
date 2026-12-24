@@ -19,6 +19,7 @@ use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\Iban;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -31,6 +32,7 @@ final readonly class AccountService implements AccountServiceInterface
         private OpeningRepositoryInterface $openings,
         private EntryRepositoryInterface $entries,
         private BalanceCheckRepositoryInterface $checks,
+        private StatementRepositoryInterface $statements,
         private TreasurySettingsInterface $settings,
         private TreasuryWriteLock $lock,
     ) {}
@@ -71,6 +73,7 @@ final readonly class AccountService implements AccountServiceInterface
             $this->openings->balanceOf($id) instanceof Money => AccountRefusal::HasOpeningBalance,
             $this->entries->anyInAccount($id) => AccountRefusal::HasEntries,
             $this->checks->anyOfAccount($id) => AccountRefusal::HasBalanceChecks,
+            $this->statements->anyOfAccount($id) => AccountRefusal::HasStatements,
             $this->settings->current()->uses($id) => AccountRefusal::InSettings,
             default => null,
         };

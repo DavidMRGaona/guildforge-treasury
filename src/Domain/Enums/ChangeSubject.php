@@ -22,6 +22,9 @@ enum ChangeSubject: string
     /** The balance checks of an account; its id is the account's */
     case BalanceCheck = 'balance_check';
 
+    /** The bank statements of an account; its id is the account's */
+    case Statement = 'statement';
+
     /** Every version of a budget; its id is the one of the fiscal year or activity it is of */
     case Budget = 'budget';
 }
