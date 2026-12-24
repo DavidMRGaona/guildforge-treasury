@@ -146,7 +146,7 @@ final class ClosingServiceTest extends ModuleTestCase
      */
     public static function damaged(): array
     {
-        return ['nothing' => [null], 'no JSON' => ['{'], 'of another format' => ['{"format":99}'], 'with something missing' => ['{"format":1,"year":{"label":"2026"}}'], 'with a day that is none' => ['{"format":1,"year":{"label":"2026","starts_on":"x","ends_on":"y"}}']];
+        return ['nothing' => [null], 'no accounts' => ['"x"'], 'of another format' => ['{"format":99}'], 'with something missing' => ['{"format":1,"year":{"label":"2026"}}'], 'with a day that is none' => ['{"format":1,"year":{"label":"2026","starts_on":"x","ends_on":"y"}}']];
     }
 
     #[DataProvider('damaged')]
@@ -171,7 +171,7 @@ final class ClosingServiceTest extends ModuleTestCase
     {
         $this->approved($this->year);
         $second = app(FiscalYearServiceInterface::class)->openNext(null);
-        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{']);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{}']);
 
         $this->assertUnavailable(fn () => $this->closings()->show($second->id));
     }

@@ -162,7 +162,7 @@ final class ViewClosingTest extends ModuleTestCase
     public function test_a_copy_that_cannot_be_read_is_told_and_the_year_reopened(): void
     {
         $this->closed($this->year);
-        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{']);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{}']);
 
         Livewire::test(ViewTreasuryBudget::class, ['record' => $this->year->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
         $this->page()
