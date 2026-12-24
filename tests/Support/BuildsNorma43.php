@@ -30,7 +30,7 @@ trait BuildsNorma43
             $cents < 0 ? $debits[] = -$cents : $credits[] = $cents;
             $records[] = $this->record('22'.'    '.'0418'.$day.$day.'04'.'000'.$this->signed($cents, 14).str_repeat('0', 10).str_repeat('0', 12));
 
-            foreach (array_values(mb_str_split($move[2] ?? 'MOVIMIENTO', 76)) as $index => $text) {
+            foreach (mb_str_split($move[2] ?? 'MOVIMIENTO', 76) as $index => $text) {
                 $records[] = $this->record('23'.sprintf('%02d', $index + 1).$text);
             }
         }

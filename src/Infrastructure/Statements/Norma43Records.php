@@ -92,7 +92,12 @@ final class Norma43Records
      */
     public function addText(#[\SensitiveParameter] string $record): void
     {
-        $this->moves[array_key_last($this->moves)]['texts'][] = self::field($record, 5, 76);
+        $move = array_pop($this->moves);
+
+        if ($move !== null) {
+            $move['texts'][] = self::field($record, 5, 76);
+            $this->moves[] = $move;
+        }
     }
 
     public function close(#[\SensitiveParameter] string $record, int $row): Norma43Account

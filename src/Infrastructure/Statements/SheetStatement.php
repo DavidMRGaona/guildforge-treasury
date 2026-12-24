@@ -177,7 +177,7 @@ final readonly class SheetStatement
         // Below the last day there are only totals and notes
         $moves = array_map(static fn (SpreadsheetCellsRowDTO $row): StatementMove => self::move($row, $columns, $places), array_slice($rows, 0, $last + 1));
 
-        return $this->statement($moves, count($rows) - $last - 1);
+        return $moves === [] ? throw StatementUnreadableException::because(StatementProblem::Empty) : $this->statement($moves, count($rows) - $last - 1);
     }
 
     /**
@@ -246,7 +246,7 @@ final readonly class SheetStatement
     }
 
     /**
-     * @param  list<StatementMove>  $moves  as they are in the sheet
+     * @param  non-empty-list<StatementMove>  $moves  as they are in the sheet
      */
     private function statement(array $moves, int $passedOver): Statement
     {

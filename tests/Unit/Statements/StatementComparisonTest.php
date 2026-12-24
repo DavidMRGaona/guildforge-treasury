@@ -54,7 +54,7 @@ final class StatementComparisonTest extends TestCase
         return array_map(static function (string $line, int $index): KnownStatementLine {
             [$day, $cents, $text, $balance] = explode(' ', $line);
 
-            return new KnownStatementLine(chr(ord('a') + $index), '2026-03-0'.$day, (int) $cents, $text, $balance === '-' ? null : (int) $balance);
+            return new KnownStatementLine('abcdefgh'[$index], '2026-03-0'.$day, (int) $cents, $text, $balance === '-' ? null : (int) $balance);
         }, $lines, array_keys($lines));
     }
 }

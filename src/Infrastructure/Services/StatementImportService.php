@@ -342,8 +342,12 @@ final readonly class StatementImportService implements StatementImportServiceInt
      */
     private function gapBefore(string $accountId, Statement $statement): ?Money
     {
-        $before = $statement->opening instanceof Money ? $this->statements->lastEndingBefore($accountId, $statement->from)?->closing : null;
-        $gap = $before instanceof Money ? $statement->opening?->minus($before) : null;
+        if (! $statement->opening instanceof Money) {
+            return null;
+        }
+
+        $before = $this->statements->lastEndingBefore($accountId, $statement->from)?->closing;
+        $gap = $before instanceof Money ? $statement->opening->minus($before) : null;
 
         return $gap?->cents === 0 ? null : $gap;
     }

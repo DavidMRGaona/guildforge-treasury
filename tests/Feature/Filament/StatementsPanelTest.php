@@ -396,7 +396,9 @@ final class StatementsPanelTest extends ModuleTestCase
     private function next(int $step): Closure
     {
         return static function (Testable $page) use ($step): void {
-            $wizard = $page->instance()->getSchema($page->instance()->getMountedActionSchemaName())?->getComponent(static fn (mixed $component): bool => $component instanceof Wizard);
+            $list = $page->instance();
+            self::assertInstanceOf(ListStatementLines::class, $list);
+            $wizard = $list->getSchema((string) $list->getMountedActionSchemaName())?->getComponent(static fn (mixed $component): bool => $component instanceof Wizard);
             $page->call('callSchemaComponentMethod', $wizard instanceof Component ? $wizard->getKey() : null, 'nextStep', [$step]);
         };
     }

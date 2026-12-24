@@ -332,7 +332,7 @@ final class StatementImportServiceTest extends ModuleTestCase
 
         $this->assertSame(1, $lines->discard([$ids[0]], DiscardReason::Other, ' Lo devolvió ', $user->id));
         $this->assertSame(1, $lines->discard($ids, DiscardReason::Repeated, null, null), 'One discarded already stays as it was');
-        $line = TreasuryStatementLineModel::query()->findOrFail($ids[0]);
+        $line = TreasuryStatementLineModel::query()->whereKey($ids[0])->sole();
         $this->assertSame(['other', 'Lo devolvió', $user->id, '2026-06-15 10:00:00'], [$line->discard_reason, $line->discard_note, $line->discarded_by, $line->discarded_at?->format('Y-m-d H:i:s')]);
 
         $this->assertSame(2, $lines->recover($ids));

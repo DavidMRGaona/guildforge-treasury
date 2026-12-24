@@ -128,13 +128,12 @@ final class StatementLineActions
             $done = $reason instanceof DiscardReason
                 ? app(StatementLineServiceInterface::class)->discard($ids, $reason, is_string($data['note'] ?? null) ? $data['note'] : null, EntryActions::actor())
                 : throw new InvalidArgumentException('A line is discarded saying why');
+            self::told('discard.done', $done);
         } catch (InvalidArgumentException) {
             // The fields refuse it first; a note of odd spaces slips past them
             EntryActions::tell(self::text('refusals.note_needed'));
             $action->halt();
         }
-
-        self::told('discard.done', $done);
     }
 
     /**
