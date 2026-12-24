@@ -74,6 +74,12 @@ final class AnnualAccountsTest extends ModuleTestCase
         ], $this->items($accounts));
         $this->assertBalance($accounts, socialFund: 270_000, earlier: 0, surplus: 62_000);
 
+        $this->assertSame(
+            [['treasury', 'Banco', 320_000, null], ['deposits', 'Fianza', 60_000, null], ['loans', 'Préstamo', 100_000, null], ['receivables', 'Rifa', 15_000, null], ['payables', 'Imprenta', 25_000, null]],
+            array_map(static fn (BalanceItem $item): array => [$item->section->value, $item->name, $item->amount->cents, $item->detail], $accounts->opening),
+        );
+        $this->assertSame(0, $accounts->openingBalance()->gap()->cents);
+
         $this->approved($first);
         $second = app(FiscalYearServiceInterface::class)->openNext(null);
         $this->travelTo('2027-12-31 10:00:00');
@@ -86,6 +92,7 @@ final class AnnualAccountsTest extends ModuleTestCase
         $this->anEntry(EntryKind::Expense, 180_000, '2027-03-02');
         $accounts = $this->shown($second);
 
+        $this->assertSame([], $accounts->opening);
         // What was given back was owed, and what came in had been income already
         $this->assertSame([
             ['Donaciones', 248_000, 0],

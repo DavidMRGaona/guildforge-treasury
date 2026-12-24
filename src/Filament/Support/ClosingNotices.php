@@ -91,6 +91,30 @@ final class ClosingNotices
     }
 
     /**
+     * While a closed year waits for the general assembly: the grants whose terms are others since. The
+     * copy keeps what it said, and what changes counts in the next year.
+     *
+     * @return list<Told>
+     */
+    public static function whileItWaits(YearAccountsDTO $closing): array
+    {
+        $now = TreasuryGrantModel::query()->whereKey(array_map(static fn (GrantOutcome $grant): string => $grant->grantId, $closing->accounts->grants))->get()->keyBy('id');
+        $changed = array_filter($closing->accounts->grants, static function (GrantOutcome $was) use ($now): bool {
+            $grant = $now->get($was->grantId);
+
+            return $grant instanceof TreasuryGrantModel && (
+                $grant->granted_cents !== $was->granted?->cents
+                || $grant->granted_on?->format('Y-m-d') !== $was->grantedOn?->format('Y-m-d')
+                || ($grant->status === GrantStatus::Closed->value) !== ($was->status === GrantStatus::Closed)
+            );
+        });
+
+        $told = self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl());
+
+        return $told === null ? [] : [$told];
+    }
+
+    /**
      * What the bank says until its last day and nobody has dealt with: some of it may be missing in
      * the ledger
      *

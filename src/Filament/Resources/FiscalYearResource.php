@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Resources;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
+use Closure;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -14,15 +15,19 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
+use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Opening;
@@ -32,6 +37,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\OpenFirstFiscalYear;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
+use Modules\Treasury\Filament\Support\ClosingTables;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
 use Modules\Treasury\Filament\Support\OpeningForm;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -133,8 +139,15 @@ final class FiscalYearResource extends BaseResource
                 ]),
 
             Section::make(self::text('sections.later'))
-                ->description(self::text('sections.later_description'))
-                ->hidden(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst()),
+                ->description(static fn (TreasuryFiscalYearModel $record): string => self::text(self::whereItComesFrom(self::before($record))))
+                ->hidden(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst())
+                ->schema([self::whatWasLeft()]),
+
+            // Once closed, as it was called then: what it opened with is part of its accounts
+            Section::make(self::text('sections.later'))
+                ->description(self::text('sections.opening_kept'))
+                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && ! $record->isOpen())
+                ->schema([self::keptTable(static fn (TreasuryFiscalYearModel $record): array => ClosingTables::opening(self::accountsOf($record)))]),
 
             ...self::openingSections(),
         ]);
@@ -201,31 +214,22 @@ final class FiscalYearResource extends BaseResource
      */
     private static function openingSections(): array
     {
-        $first = static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst();
+        $isShown = static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && $record->isOpen();
         $columns = ['default' => 1, 'sm' => 2, 'xl' => 4];
 
         return [
             Section::make(TreasuryTexts::text('opening.sections.balances'))
-                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && ($record->isOpen() || self::opening()->balances !== []))
+                ->visible($isShown)
                 ->columns($columns)
-                ->schema(static function (TreasuryFiscalYearModel $record): array {
-                    $opening = self::opening();
-                    // Once it is not open, only what it opened with: an account added later says nothing of it
-                    $accounts = array_values(array_filter(
-                        app(OpeningServiceInterface::class)->accounts(),
-                        static fn (Account $account): bool => $record->isOpen() || $opening->balanceOf($account->id)->cents !== 0,
-                    ));
-
-                    return array_map(
-                        static fn (Account $account): TextEntry => TextEntry::make('balance_'.$account->id)
-                            ->label($account->name->value)
-                            ->state(TreasuryTexts::money($opening->balanceOf($account->id))),
-                        $accounts,
-                    );
-                }),
+                ->schema(static fn (): array => array_map(
+                    static fn (Account $account): TextEntry => TextEntry::make('balance_'.$account->id)
+                        ->label($account->name->value)
+                        ->state(TreasuryTexts::money(self::opening()->balanceOf($account->id))),
+                    app(OpeningServiceInterface::class)->accounts(),
+                )),
 
             Section::make(TreasuryTexts::text('opening.sections.equity'))
-                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && self::opening()->equity !== [])
+                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $isShown($record) && self::opening()->equity !== [])
                 ->columns($columns)
                 ->schema(static fn (): array => array_map(
                     static fn (EquityPosition $position): TextEntry => TextEntry::make('equity_'.$position->categoryId)
@@ -236,7 +240,7 @@ final class FiscalYearResource extends BaseResource
                 )),
 
             Section::make(TreasuryTexts::text('opening.sections.pendings'))
-                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $record->isFirst() && self::opening()->pendings !== [])
+                ->visible(static fn (TreasuryFiscalYearModel $record): bool => $isShown($record) && self::opening()->pendings !== [])
                 ->columns($columns)
                 ->schema(static fn (): array => array_map(
                     static fn (Pending $pending): TextEntry => TextEntry::make('pending_'.$pending->id)
@@ -248,7 +252,7 @@ final class FiscalYearResource extends BaseResource
 
             Section::make(TreasuryTexts::text('opening.sections.fund'))
                 ->description(TreasuryTexts::text('opening.sections.fund_description'))
-                ->visible($first)
+                ->visible($isShown)
                 ->columns(['default' => 1, 'sm' => 3])
                 ->schema(static function (): array {
                     $opening = self::opening();
@@ -260,6 +264,61 @@ final class FiscalYearResource extends BaseResource
                     ];
                 }),
         ];
+    }
+
+    /**
+     * The balance sheet of the year before: what any year but the first one starts with
+     */
+    private static function whatWasLeft(): View
+    {
+        return self::keptTable(static function (TreasuryFiscalYearModel $record): array {
+            $before = self::before($record);
+
+            return $before instanceof TreasuryFiscalYearModel ? ClosingTables::balance(self::accountsOf($before)->balance) : ['columns' => [], 'rows' => []];
+        });
+    }
+
+    /**
+     * Figures of the accounts of a year; when they cannot be read, it says so in their place
+     *
+     * @param  Closure(TreasuryFiscalYearModel): array<string, mixed>  $figures
+     */
+    private static function keptTable(Closure $figures): View
+    {
+        /** @var view-string $view */
+        $view = 'treasury::filament.budget-table';
+
+        return View::make($view)->viewData(static function (TreasuryFiscalYearModel $record) use ($figures): array {
+            try {
+                return ['table' => $figures($record)];
+            } catch (AnnualAccountsUnavailableException) {
+                return ['table' => ClosingTables::unreadable()];
+            }
+        });
+    }
+
+    private static function accountsOf(TreasuryFiscalYearModel $year): AnnualAccounts
+    {
+        return app(ClosingServiceInterface::class)->show($year->id)->accounts;
+    }
+
+    /**
+     * One left behind by an automatic payment says what it was closed with, and the year after will
+     * start from something else
+     */
+    private static function whereItComesFrom(?TreasuryFiscalYearModel $before): string
+    {
+        return match (true) {
+            $before?->outdated_since !== null => 'sections.later_outdated',
+            $before?->status === FiscalYearStatus::Approved->value => 'sections.later_description',
+            $before?->status === FiscalYearStatus::Closed->value => 'sections.later_closed',
+            default => 'sections.later_open',
+        };
+    }
+
+    private static function before(TreasuryFiscalYearModel $record): ?TreasuryFiscalYearModel
+    {
+        return TreasuryFiscalYearModel::query()->where('position', $record->position - 1)->first();
     }
 
     private static function total(string $name, Money $amount): TextEntry

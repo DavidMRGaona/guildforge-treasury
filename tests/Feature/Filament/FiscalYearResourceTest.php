@@ -12,10 +12,13 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -26,6 +29,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
@@ -281,9 +285,10 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $this->assertSame(['2025', '2026', '2027'], TreasuryFiscalYearModel::query()->orderBy('position')->pluck('label')->all());
         $last = TreasuryFiscalYearModel::query()->where('label', '2027')->sole();
         Livewire::test(ViewFiscalYear::class, ['record' => $last->id])
-            ->assertSee('Este ejercicio empieza con lo que dejó el anterior.')
-            ->assertDontSee('Fondo social')
-            ->assertActionHidden('edit');
+            ->assertSee('Este ejercicio empieza con lo que deje el anterior, que sigue abierto.')
+            ->assertDontSee('Se calcula solo')
+            ->assertActionHidden('edit')
+            ->assertSeeInOrder(['En caja o en el banco', 'Total de lo que se tiene', 'Fondo social inicial']);
     }
 
     public function test_deleting_a_year_opened_by_mistake_needs_the_box_ticked(): void
@@ -353,6 +358,40 @@ final class FiscalYearResourceTest extends ModuleTestCase
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertSee('Añadida después');
         $this->closed($year);
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertSee('Banco')->assertDontSee('Añadida después');
+    }
+
+    public function test_once_closed_the_first_year_says_what_it_opened_with_as_it_was_called_then(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear(opening: $this->opening([$bank->id => 100_000], [$this->equity(EquityKind::Loan, 'Préstamo', 30_000)], [$this->pending(PendingDirection::Payable, 'Imprenta', 5_000)]));
+        $this->approved($year);
+        $this->editAccount($bank->id, new AccountDataDTO('Otro banco', $bank->type));
+        $this->editCategory($this->usual('Préstamo'), new CategoryDataDTO('Aval', CategoryType::Equity, equityKind: EquityKind::Loan));
+
+        Livewire::test(ViewFiscalYear::class, ['record' => $year->id])
+            ->assertSee('como se guardó al cerrar el ejercicio')
+            ->assertSeeInOrder(['Banco', '1.000,00 €', 'Total de lo que se tiene', 'Préstamo', '300,00 €', 'Imprenta', '50,00 €', 'Fondo social inicial', '650,00 €'])
+            ->assertDontSee('Otro banco')
+            ->assertDontSee('Aval');
+
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{}']);
+        Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        Livewire::test(ViewFiscalYear::class, ['record' => $second->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
+    }
+
+    public function test_what_a_year_starts_with_is_said_to_be_outdated(): void
+    {
+        $first = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 100_000]));
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->closed($first);
+        Livewire::test(ViewFiscalYear::class, ['record' => $second->id])->assertSee('a la espera de la asamblea');
+
+        TreasuryFiscalYearModel::query()->whereKey($first->id)->update(['outdated_since' => now()]);
+
+        Livewire::test(ViewFiscalYear::class, ['record' => $second->id])
+            ->assertSee('Hay que reabrirlo y cerrarlo otra vez, y este empezará con las que salgan entonces.')
+            ->assertDontSee('a la espera de la asamblea');
     }
 
     public function test_whoever_stops_managing_with_the_form_open_opens_no_year(): void

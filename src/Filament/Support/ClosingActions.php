@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Support;
 
+use App\Application\Services\TimezoneServiceInterface;
 use Closure;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Illuminate\Support\Facades\Gate;
@@ -26,13 +30,15 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
- * What is done with the accounts of a year on their page: closing it and reopening it with
- * `treasury.close`, and writing its report with `treasury.manage`. Each dialog carries what it
+ * What is done with the accounts of a year on their page: closing it, approving it and reopening it
+ * with `treasury.close`, and writing its report with `treasury.manage`. Each dialog carries what it
  * showed, and the service refuses it when that is another thing by then.
  */
 final class ClosingActions
 {
     public const string CLOSE = 'closeYear';
+
+    public const string APPROVE = 'approveYear';
 
     public const string REOPEN = 'reopenYear';
 
@@ -63,6 +69,54 @@ final class ClosingActions
             ->action(static function (Action $action, ViewClosing $livewire, TreasuryFiscalYearModel $record, array $data): void {
                 self::attempt($action, $livewire, static function () use ($record, $data): void {
                     self::service()->close($record->id, self::readIn($data), EntryActions::actor());
+                });
+            });
+    }
+
+    /**
+     * What the general assembly approved: nothing in the year changes again, so there is a box to tick
+     */
+    public static function approve(): Action
+    {
+        return Action::make(self::APPROVE)
+            ->label(self::text('approve.label'))
+            ->icon('heroicon-o-check-badge')
+            ->color('success')
+            ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('close', $record))
+            ->hidden(static fn (TreasuryFiscalYearModel $record, ViewClosing $livewire): bool => ! $livewire->isReadable() || ($record->status !== FiscalYearStatus::Closed->value && ! OpenDialog::isOf($livewire, self::APPROVE, $record)))
+            ->disabled(static fn (TreasuryFiscalYearModel $record, object $livewire): bool => $record->outdated_since !== null && ! OpenDialog::isOf($livewire, self::APPROVE, $record))
+            ->tooltip(static fn (TreasuryFiscalYearModel $record): ?string => $record->outdated_since === null ? null : FiscalYearActions::refusal(FiscalYearRefusal::Outdated))
+            ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('approve.heading', ['year' => $record->label]))
+            ->modalDescription(self::text('approve.description'))
+            ->fillForm(static function (ViewClosing $livewire): array {
+                $livewire->readAgain();
+
+                return ['read' => $livewire->closing()->fingerprint()];
+            })
+            ->schema([
+                Hidden::make('read'),
+                self::summary(),
+                ...AssemblyFields::make([
+                    // Told and let through: whoever closes here may do it after the assembly was held
+                    Callout::make(self::text('approve.before_closing'))
+                        ->description(static fn (TreasuryFiscalYearModel $record): string => self::text('approve.before_closing_text', ['day' => self::closedOn($record)?->format('d/m/Y') ?? '']))
+                        ->danger()
+                        // The one of its colour is a cross, as if it were refused
+                        ->icon('heroicon-o-exclamation-triangle')
+                        ->visible(static fn (Get $get, TreasuryFiscalYearModel $record): bool => ($day = AssemblyFields::day($get(AssemblyFields::DAY))) instanceof DateTimeImmutable
+                            && $day->format('Y-m-d') < self::closedOn($record)?->format('Y-m-d')),
+                ], from: static fn (TreasuryFiscalYearModel $record): string => $record->ends_on->addDay()->format('Y-m-d')),
+                Checkbox::make('confirmation')
+                    ->label(self::text('approve.confirmation'))
+                    ->accepted()
+                    ->required(),
+            ])
+            ->modalSubmitActionLabel(self::text('approve.label'))
+            ->successNotificationTitle(self::text('approve.done'))
+            ->action(static function (Action $action, ViewClosing $livewire, TreasuryFiscalYearModel $record, array $data): void {
+                self::attempt($action, $livewire, static function () use ($record, $data): void {
+                    [$assemblyOn, $minutes] = AssemblyFields::read($data);
+                    self::service()->approve($record->id, $assemblyOn, $minutes, self::readIn($data), EntryActions::actor());
                 });
             });
     }
@@ -156,6 +210,16 @@ final class ClosingActions
         }
 
         return $refusal instanceof FiscalYearRefusal ? FiscalYearActions::refusal($refusal) : null;
+    }
+
+    /**
+     * The day it was closed, as people see it
+     */
+    private static function closedOn(TreasuryFiscalYearModel $year): ?DateTimeInterface
+    {
+        $closedAt = $year->annualAccounts?->closed_at;
+
+        return $closedAt === null ? null : app(TimezoneServiceInterface::class)->toDisplay($closedAt);
     }
 
     /**

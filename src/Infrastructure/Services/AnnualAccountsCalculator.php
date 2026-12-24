@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Enums\ReservedCategory;
 use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
@@ -43,6 +44,7 @@ use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PublicFunding;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
@@ -107,6 +109,7 @@ final readonly class AnnualAccountsCalculator
             grants: $grants,
             checks: $this->checkedBalances($year->endsOn),
             publicFunding: $this->publicFunding($year, $result),
+            opening: $year->isFirst() ? $this->openingItems($opening) : [],
         );
     }
 
@@ -367,6 +370,48 @@ final readonly class AnnualAccountsCalculator
     }
 
     /**
+     * What the first year started with, as it is called now
+     *
+     * @return list<BalanceItem>
+     */
+    private function openingItems(Opening $opening): array
+    {
+        $items = [];
+
+        foreach (TreasuryAccountModel::query()->orderBy('sort')->orderBy('id')->get(['id', 'name']) as $account) {
+            if ($opening->balanceOf($account->id)->cents !== 0) {
+                $items[] = $this->accountItem($account, $opening->balanceOf($account->id));
+            }
+        }
+
+        foreach ($opening->equity as $position) {
+            $items[] = new BalanceItem($this->sectionOf($position->kind), $position->name->value, $position->amount, id: $position->categoryId);
+        }
+
+        foreach ($opening->pendings as $pending) {
+            $items[] = new BalanceItem($pending->direction === PendingDirection::Receivable ? BalanceSection::Receivables : BalanceSection::Payables, $pending->concept, $pending->amount, id: $pending->id);
+        }
+
+        return $items;
+    }
+
+    private function accountItem(TreasuryAccountModel $account, Money $balance): BalanceItem
+    {
+        return $balance->isNegative()
+            ? new BalanceItem(BalanceSection::Overdrafts, $account->name, Money::zero()->minus($balance), id: $account->id)
+            : new BalanceItem(BalanceSection::Treasury, $account->name, $balance, id: $account->id);
+    }
+
+    private function sectionOf(EquityKind $kind): BalanceSection
+    {
+        return match ($kind) {
+            EquityKind::Deposit => BalanceSection::Deposits,
+            EquityKind::Loan => BalanceSection::Loans,
+            EquityKind::ThirdParty => BalanceSection::ThirdParties,
+        };
+    }
+
+    /**
      * @param  list<GrantOutcome>  $grants
      * @return list<BalanceItem>
      */
@@ -379,9 +424,7 @@ final readonly class AnnualAccountsCalculator
             $balance = $accounts[$account->id];
 
             if ($balance->cents !== 0) {
-                $items[] = $balance->isNegative()
-                    ? new BalanceItem(BalanceSection::Overdrafts, $account->name, Money::zero()->minus($balance), id: $account->id)
-                    : new BalanceItem(BalanceSection::Treasury, $account->name, $balance, id: $account->id);
+                $items[] = $this->accountItem($account, $balance);
             }
         }
 
@@ -391,11 +434,9 @@ final readonly class AnnualAccountsCalculator
             if ($equity[$category->id]->cents !== 0) {
                 $kind = EquityKind::from((string) $category->equity_kind);
                 $isAdvance = $kind === EquityKind::ThirdParty && $equity[$category->id]->isNegative();
-                $items[] = new BalanceItem(match ($kind) {
-                    EquityKind::Deposit => BalanceSection::Deposits,
-                    EquityKind::Loan => BalanceSection::Loans,
-                    EquityKind::ThirdParty => $isAdvance ? BalanceSection::ThirdPartyAdvances : BalanceSection::ThirdParties,
-                }, $category->name, $isAdvance ? Money::zero()->minus($equity[$category->id]) : $equity[$category->id], id: $category->id);
+                $items[] = $isAdvance
+                    ? new BalanceItem(BalanceSection::ThirdPartyAdvances, $category->name, Money::zero()->minus($equity[$category->id]), id: $category->id)
+                    : new BalanceItem($this->sectionOf($kind), $category->name, $equity[$category->id], id: $category->id);
             }
         }
 

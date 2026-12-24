@@ -6,6 +6,7 @@ namespace Modules\Treasury\Domain\ValueObjects\Accounts;
 
 use DateTimeImmutable;
 use JsonException;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use UnexpectedValueException;
 
 /**
@@ -23,6 +24,8 @@ final readonly class AnnualAccounts
      * @param  list<ActivityOutcome>  $activities  every one there has been anything of until then
      * @param  list<GrantOutcome>  $grants
      * @param  list<CheckedBalance>  $checks
+     * @param  list<BalanceItem>  $opening  what there was when the first year started; none in any other,
+     *                                      which starts from the balance sheet of the one before
      */
     public function __construct(
         public string $year,
@@ -35,7 +38,16 @@ final readonly class AnnualAccounts
         public array $grants,
         public array $checks,
         public PublicFunding $publicFunding,
+        public array $opening = [],
     ) {}
+
+    /**
+     * The first year as it started, with its social fund
+     */
+    public function openingBalance(): BalanceSheet
+    {
+        return new BalanceSheet($this->opening, $this->balance->socialFund, Money::zero(), Money::zero());
+    }
 
     /**
      * What tells whether anything in them is another thing since they were read
@@ -62,6 +74,7 @@ final readonly class AnnualAccounts
             'grants' => array_map(static fn (GrantOutcome $grant): array => $grant->toArray(), $this->grants),
             'checks' => array_map(static fn (CheckedBalance $check): array => $check->toArray(), $this->checks),
             'public_funding' => $this->publicFunding->toArray(),
+            'opening' => array_map(static fn (BalanceItem $item): array => $item->toArray(), $this->opening),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
@@ -91,6 +104,7 @@ final readonly class AnnualAccounts
             $data->each('grants', GrantOutcome::fromArray(...)),
             $data->each('checks', CheckedBalance::fromArray(...)),
             PublicFunding::fromArray($data->part('public_funding')),
+            $data->each('opening', BalanceItem::fromArray(...)),
         );
     }
 

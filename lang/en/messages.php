@@ -75,7 +75,11 @@ return [
         'sections' => [
             'year' => 'Fiscal year',
             'later' => 'Opening balances',
-            'later_description' => 'This fiscal year starts with what the previous one left.',
+            'later_description' => 'This year starts with what the one before left, as the assembly approved it.',
+            'later_closed' => 'This year starts with what the one before left, which is closed and waits for the assembly. It may change until it is approved.',
+            'later_open' => 'This year starts with what the one before leaves, which is still open. These figures are those of today.',
+            'later_outdated' => 'The year before was closed with these figures, but some automatic payment has changed since. It has to be reopened and closed again, and this one will start with the figures it has then.',
+            'opening_kept' => 'What there was at the start, as it was kept when the year was closed.',
         ],
         'open_first' => [
             'label' => 'Open the first fiscal year',
@@ -230,6 +234,15 @@ return [
             'description' => 'A copy of these accounts is kept for the assembly, and nothing else can be entered in the year. It may be reopened until it is approved.',
             'done' => 'Fiscal year closed',
         ],
+        'approve' => [
+            'label' => 'Approve the accounts',
+            'heading' => 'Approve the accounts of :year?',
+            'description' => 'Write down here what the assembly has already approved. Nothing in the year changes from then on: whatever has to be put right is undone with a reversal in the open year.',
+            'before_closing' => 'The assembly is before the day it was closed here',
+            'before_closing_text' => 'It was closed on :day. Check that the assembly approved these same figures.',
+            'confirmation' => 'I understand that once approved they cannot be changed nor reopened',
+            'done' => 'Accounts approved',
+        ],
         'reopen' => [
             'label' => 'Reopen the year',
             'heading' => 'Reopen fiscal year :year?',
@@ -262,6 +275,8 @@ return [
         'notices' => [
             'heading' => 'Before closing',
             'description' => 'Worth a look, but none of this stops the year from being closed.',
+            'waiting_heading' => 'Before approving',
+            'waiting_description' => 'It has changed after closing. It does not stop the accounts from being approved.',
             'item' => ':name (:amount)',
             'more' => ':names and :count more',
             'unclassified' => [
@@ -313,6 +328,11 @@ return [
             'grants_closed' => [
                 'title' => 'Closed grants that do not add up',
                 'text' => 'They are closed, but what was received is not what was spent of them: :names. An expense or a repayment may not be shared yet.',
+                'link' => 'Go to the grants',
+            ],
+            'grants_changed' => [
+                'title' => 'Some grant has changed since it was closed',
+                'text' => 'What was granted, its day or whether it is closed is another: :names. These accounts say what they said that day, and the difference counts in the next year. If it has to be in these, reopen the year and close it again.',
                 'link' => 'Go to the grants',
             ],
             'third_parties' => [

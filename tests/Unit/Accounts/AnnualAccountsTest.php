@@ -36,6 +36,13 @@ final class AnnualAccountsTest extends TestCase
         $this->assertNotSame($accounts->fingerprint(), $this->accounts('Suministros y luz')->fingerprint());
     }
 
+    public function test_the_first_year_says_what_it_started_with(): void
+    {
+        $opening = $this->accounts()->openingBalance();
+
+        $this->assertSame([5_000, 1_000, 4_000, 0], [$opening->assets()->cents, $opening->debts()->cents, $opening->netWorth()->cents, $opening->gap()->cents]);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>}>
      */
@@ -118,6 +125,7 @@ final class AnnualAccountsTest extends TestCase
             [new GrantOutcome('grant', 'Ayuntamiento', '2026/14', 'Jornadas', GrantStatus::Granted, $money(100), new DateTimeImmutable('2026-02-01'), ...array_fill(0, 10, $money(1)))],
             [new CheckedBalance('bank', 'Banco', $money(16_000), null)],
             new PublicFunding($money(1), $money(9_000), $money(2), $money(10_000)),
+            [new BalanceItem(BalanceSection::Treasury, 'Banco', $money(5_000), id: 'bank'), new BalanceItem(BalanceSection::Loans, 'Préstamo', $money(1_000), id: 'loan')],
         );
     }
 }
