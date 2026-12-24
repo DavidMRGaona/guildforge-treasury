@@ -12,9 +12,7 @@ use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
-use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -26,8 +24,6 @@ final class GrantAccountActions
     public const string PRINT = 'printAccount';
 
     public const string XLSX = 'exportAccount';
-
-    private const string XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     /**
      * There is nothing to justify until it is granted
@@ -52,20 +48,15 @@ final class GrantAccountActions
     {
         return self::reading(Action::make(self::XLSX), 'xlsx', 'heroicon-o-table-cells')
             ->action(static function (TreasuryGrantModel $record): ?StreamedResponse {
-                // Written whole before it is sent, so a failure is a notice rather than half a file
                 try {
                     $account = app(GrantAccountInterface::class)->of($record->id);
-                    $bytes = app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets($account));
-                } catch (RuntimeException|GrantNotFoundException $exception) {
-                    report($exception);
-                    EntryActions::tell(GrantAccountTexts::text('failed'));
+                } catch (GrantNotFoundException) {
+                    EntryActions::tell(TreasuryTexts::text('grants.gone'));
 
                     return null;
                 }
 
-                return response()->streamDownload(static function () use ($bytes): void {
-                    echo $bytes;
-                }, GrantAccountTexts::fileName($account).'.xlsx', ['Content-Type' => self::XLSX_TYPE]);
+                return ExportAction::download(static fn (): array => GrantAccountTexts::sheets($account), GrantAccountTexts::fileName($account));
             });
     }
 

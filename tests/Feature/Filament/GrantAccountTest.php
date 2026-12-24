@@ -41,9 +41,7 @@ use Modules\Treasury\Filament\Support\GrantAccountTexts;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Cell\FormulaCell;
-use OpenSpout\Reader\XLSX\Reader;
+use Modules\Treasury\Tests\Support\ReadsExports;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -57,6 +55,7 @@ final class GrantAccountTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use InteractsWithModulePanel;
+    use ReadsExports;
 
     protected ?string $moduleName = 'treasury';
 
@@ -298,24 +297,6 @@ final class GrantAccountTest extends ModuleTestCase
      */
     private function read(Grant $grant): array
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'treasury-test-');
-        file_put_contents($path, app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id))));
-        $reader = new Reader;
-        $reader->open($path);
-        $sheets = [];
-        foreach ($reader->getSheetIterator() as $sheet) {
-            foreach ($sheet->getRowIterator() as $row) {
-                $sheets[$sheet->getName()][] = array_map(function (Cell $cell): mixed {
-                    $this->assertNotInstanceOf(FormulaCell::class, $cell);
-                    $value = $cell->getValue();
-
-                    return $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : $value;
-                }, array_values($row->getCells()));
-            }
-        }
-        $reader->close();
-        unlink($path);
-
-        return $sheets;
+        return $this->workbook(app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id))));
     }
 }

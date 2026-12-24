@@ -82,7 +82,9 @@ final readonly class XlsxWorkbook
 
     private function writeSheet(Writer $writer, ExportSheet $sheet): void
     {
-        $columns = max([count($sheet->headers), ...array_map(count(...), [...$sheet->rows, ...$sheet->totals])]);
+        // Widths go before the rows, so only those of a sheet without headers are looked at first
+        $rows = $sheet->headers === [] ? [...$sheet->rows] : $sheet->rows;
+        $columns = max([count($sheet->headers), ...array_map(count(...), [...is_array($rows) ? $rows : [], ...$sheet->totals])]);
         $current = $writer->getCurrentSheet();
         $current->setName($sheet->name);
         for ($column = 1; $column <= $columns; $column++) {
@@ -94,7 +96,7 @@ final readonly class XlsxWorkbook
             $current->setSheetView((new SheetView)->setFreezeRow(2));
             $writer->addRow($this->row($sheet->headers, true));
         }
-        foreach ($sheet->rows as $row) {
+        foreach ($rows as $row) {
             $writer->addRow($this->row($row, false));
         }
         foreach ($sheet->totals as $row) {
