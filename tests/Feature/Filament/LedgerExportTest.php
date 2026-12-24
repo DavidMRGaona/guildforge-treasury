@@ -6,6 +6,7 @@ namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\Payments\PaymentNotice;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -36,6 +37,7 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasury
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Support\ExportAction;
 use Modules\Treasury\Filament\Support\LedgerExport;
+use Modules\Treasury\Infrastructure\Export\ExportFailedException;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
@@ -213,30 +215,92 @@ final class LedgerExportTest extends ModuleTestCase
         Livewire::test(ListTreasuryEntries::class)
             ->callAction(ExportAction::NAME, ['format' => 'xlsx'])
             ->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
-        Exceptions::assertReported(static fn (RuntimeException $exception): bool => str_contains($exception->getMessage(), QueryException::class)
-            && ! str_contains($exception->getMessage(), 'Ana') && ! $exception->getPrevious() instanceof \Throwable);
+        Exceptions::assertReported(static fn (ExportFailedException $exception): bool => str_contains($exception->getMessage(), QueryException::class.' in ')
+            && str_contains($exception->getMessage(), ', after '.RuntimeException::class.' in ')
+            && ! str_contains($exception->getMessage(), 'Ana') && ! $exception->getPrevious() instanceof \Throwable
+            // Where it failed, and not where it was caught, so «Errores» tells one from another
+            && basename($exception->getFile()) === 'LedgerExportTest.php');
     }
 
     /**
-     * It is read in parts: as many queries for a part as for a row
+     * What Laravel makes of a warning of PHP is no RuntimeException
+     */
+    public function test_a_disk_that_cannot_be_written_is_told_too(): void
+    {
+        Exceptions::fake();
+        $this->app->instance(XlsxWorkbook::class, new XlsxWorkbook('/nowhere/at/all'));
+
+        Livewire::test(ListTreasuryEntries::class)
+            ->callAction(ExportAction::NAME, ['format' => 'xlsx'])
+            ->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
+        Exceptions::assertReported(static fn (ExportFailedException $exception): bool => str_contains($exception->getMessage(), 'ErrorException in XlsxWorkbook.php')
+            && ! str_contains($exception->getMessage(), 'nowhere') && basename($exception->getFile()) === 'XlsxWorkbook.php');
+    }
+
+    /**
+     * As the list says it: an entry may be of the grant only in part
+     */
+    public function test_filtered_by_a_grant_it_says_what_is_of_it(): void
+    {
+        $grant = $this->aGrant();
+        $other = $this->aGrant($grant->activityId, reference: 'Cultura');
+        $this->anEntry(EntryKind::Income, 50_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 40_000), $this->share($other, GrantShareKind::Received, 10_000)]);
+        $this->anEntry(cents: 30_000, grants: [$this->share($grant, GrantShareKind::Spent, 20_000)]);
+        $this->anEntry(cents: 1_000, grants: [$this->share($grant, GrantShareKind::Repaid, 1_000)]);
+        $this->anEntry(cents: 9_900);
+
+        $page = Livewire::test(ListTreasuryEntries::class);
+        $this->assertStringNotContainsString('de esta subvención', (string) json_encode($this->workbook($this->export($page, 'xlsx'))['Resumen'], JSON_UNESCAPED_UNICODE));
+        $page->filterTable('grant', $grant->id)->assertSee('cobrado 400,00 € · aplicado 200,00 € · reintegrado 10,00 €');
+        $summary = $this->workbook($this->export($page, 'xlsx'))['Resumen'];
+        $this->assertSame([['Cobrado de esta subvención', 400], ['Aplicado a esta subvención', 200], ['Reintegrado de esta subvención', 10]], array_slice($summary, 8));
+    }
+
+    public function test_what_was_searched_is_told_as_it_was_written(): void
+    {
+        $page = Livewire::test(ListTreasuryEntries::class)->searchTable('<3 mesas & sillas');
+
+        $this->assertStringContainsString('Buscar: <3 mesas & sillas', $this->workbook($this->export($page, 'xlsx'))['Resumen'][2][1] ?? '');
+    }
+
+    /**
+     * It is read in parts, with as many queries for each whatever there is in it, and says the same
      */
     public function test_a_long_ledger_is_read_in_parts(): void
     {
-        foreach (range(1, 7) as $number) {
-            $this->anEntry(concept: 'Apunte '.$number);
-        }
-        $queries = static function (int $part): int {
+        InMemoryPaymentSource::install($this->app);
+        $bank = app(AccountRepositoryInterface::class)->all()[0]->id;
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $bank], $this->anAccount('Por clasificar')->id));
+        $grant = $this->aGrant();
+        $voucher = static fn (string $number): Voucher => new Voucher(null, 'https://example.com/f.pdf', $number);
+
+        // All of the same day, so only their order of entry tells them apart
+        $enter = function (int $number) use ($grant, $voucher): void {
+            $id = '0197b1f0-0000-7000-8000-00000000000'.$number;
+            $this->paid(on: '2026-03-01', id: $id);
+            $this->announce(PaymentNotice::Recorded, $id);
+            $this->anEntry(concept: 'Gasto '.$number, vouchers: [$voucher('A-'.$number), $voucher('B-'.$number)], activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 100)]);
+        };
+        $read = static function (int $part): array {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            $rows = iterator_to_array((new LedgerExport(TreasuryEntryModel::query()->orderBy('id'), [], max(1, $part)))->rows(), false);
+            $rows = iterator_to_array(new LedgerExport(TreasuryEntryModel::query()->orderBy('occurred_on')->orderByDesc('id'), [], part: max(1, $part))->rows(), false);
             DB::disableQueryLog();
-            self::assertCount(7, $rows);
 
-            return count(DB::getQueryLog());
+            return [$rows, count(DB::getQueryLog())];
         };
+        $this->followPayments();
+        $enter(1);
+        [$two, $queriesOfTwo] = $read(500);
+        array_map($enter, [2, 3, 4]);
+        [$eight, $queriesOfEight] = $read(500);
+        [$inParts, $queriesInParts] = $read(2);
 
-        $whole = $queries(7);
-        $this->assertLessThan($whole * 3, $queries(3));
-        $this->assertLessThan(12, $whole);
+        $this->assertSame([2, 8], [count($two), count($eight)]);
+        $this->assertSame(['Gasto 4', 'Cuota 2026', 'Gasto 3'], array_slice(array_column($eight, 3), 0, 3));
+        $this->assertEquals($eight, $inParts);
+        // Nothing is asked entry by entry: one asks which they are, and each part asks the same
+        $this->assertSame($queriesOfTwo, $queriesOfEight);
+        $this->assertSame(1 + 4 * ($queriesOfEight - 1), $queriesInParts);
     }
 }

@@ -8,9 +8,9 @@ use App\Filament\Impersonation\ReadOnlyActions;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Illuminate\Support\Facades\Gate;
+use Modules\Treasury\Application\DTOs\GrantAccountDTO;
 use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Domain\Enums\GrantStatus;
-use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -48,15 +48,13 @@ final class GrantAccountActions
     {
         return self::reading(Action::make(self::XLSX), 'xlsx', 'heroicon-o-table-cells')
             ->action(static function (TreasuryGrantModel $record): ?StreamedResponse {
-                try {
-                    $account = app(GrantAccountInterface::class)->of($record->id);
-                } catch (GrantNotFoundException) {
-                    EntryActions::tell(TreasuryTexts::text('grants.gone'));
+                // Read once, whichever asks first
+                $account = null;
+                $read = static function () use ($record, &$account): GrantAccountDTO {
+                    return $account ??= app(GrantAccountInterface::class)->of($record->id);
+                };
 
-                    return null;
-                }
-
-                return ExportAction::download(static fn (): array => GrantAccountTexts::sheets($account), GrantAccountTexts::fileName($account));
+                return ExportAction::download(static fn (): array => GrantAccountTexts::sheets($read()), static fn (): string => GrantAccountTexts::fileName($read()));
             });
     }
 

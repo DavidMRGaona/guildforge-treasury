@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Export;
 
 use DateTimeInterface;
+use ErrorException;
 use Illuminate\Filesystem\Filesystem;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use OpenSpout\Common\Entity\Cell;
@@ -37,6 +38,11 @@ final readonly class XlsxWorkbook
 
     private const string FILE = 'export.xlsx';
 
+    private const string FOLDER = 'treasury-export-';
+
+    /** Longer than any export takes: a folder older than this is of one that was cut short */
+    private const int LEFT_AFTER_SECONDS = 3600;
+
     /**
      * @param  string|null  $temporaryRoot  the temporary folder of the system by default
      */
@@ -51,7 +57,9 @@ final readonly class XlsxWorkbook
     {
         // All of it in a folder of its own: what is written has names in it, and openspout leaves its
         // parts behind when it cannot put them together
-        $folder = ($this->temporaryRoot ?? sys_get_temp_dir()).DIRECTORY_SEPARATOR.'treasury-export-'.bin2hex(random_bytes(12));
+        $root = ($this->temporaryRoot ?? sys_get_temp_dir()).DIRECTORY_SEPARATOR;
+        $folder = $root.self::FOLDER.bin2hex(random_bytes(12));
+        $this->forgetThoseCutShort($root);
 
         if (! mkdir($folder, 0700)) {
             throw new RuntimeException('No temporary folder for the export');
@@ -67,6 +75,26 @@ final readonly class XlsxWorkbook
         }
 
         return $bytes === false || $bytes === '' ? throw new RuntimeException('The export was not written') : $bytes;
+    }
+
+    /**
+     * One killed, or out of memory or time, never got to delete its folder. Not being able to is no
+     * reason to do without this one.
+     */
+    private function forgetThoseCutShort(string $root): void
+    {
+        $files = new Filesystem;
+
+        foreach (glob($root.self::FOLDER.'*', GLOB_ONLYDIR | GLOB_NOSORT) ?: [] as $folder) {
+            try {
+                // What a link leads to is of somebody else
+                if (! is_link($folder) && filemtime($folder) < time() - self::LEFT_AFTER_SECONDS) {
+                    $files->deleteDirectory($folder);
+                }
+            } catch (ErrorException|RuntimeException) {
+                // Another export got there first, or it is of another user of the machine
+            }
+        }
     }
 
     /**

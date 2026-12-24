@@ -6,12 +6,15 @@ namespace Modules\Treasury\Filament\Support;
 
 use App\Filament\Impersonation\ReadOnlyActions;
 use Closure;
+use ErrorException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
+use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Infrastructure\Export\CsvFile;
+use Modules\Treasury\Infrastructure\Export\ExportFailedException;
 use Modules\Treasury\Infrastructure\Export\ExportSheet;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use OpenSpout\Common\Exception\OpenSpoutException;
@@ -62,26 +65,32 @@ final class ExportAction
             ->action(static function (object $livewire, ?Model $record, array $data) use ($sheets, $fileName): ?StreamedResponse {
                 $format = $data['format'] === self::CSV ? self::CSV : self::XLSX;
 
-                return self::download(static fn (): array => $sheets($livewire, $record, $format), $fileName($record), $format);
+                return self::download(static fn (): array => $sheets($livewire, $record, $format), static fn (): string => $fileName($record), $format);
             }));
     }
 
     /**
-     * Written whole before it is sent, so a failure is a notice rather than half a file. What failed
-     * is reported without its words: those of a query name what somebody searched for.
+     * Read and written whole before it is sent, so a failure is a notice rather than half a file. A
+     * warning of PHP, as that of a full disk, comes as an ErrorException.
      *
      * @param  Closure(): non-empty-list<ExportSheet>  $sheets
+     * @param  Closure(): string  $fileName  without its extension
      */
-    public static function download(Closure $sheets, string $fileName, string $format = self::XLSX): ?StreamedResponse
+    public static function download(Closure $sheets, Closure $fileName, string $format = self::XLSX): ?StreamedResponse
     {
         try {
+            $name = $fileName().'.'.$format;
             $bytes = $format === self::CSV ? app(CsvFile::class)->bytes($sheets()[0]) : app(XlsxWorkbook::class)->bytes($sheets());
         } catch (AnnualAccountsUnavailableException) {
             EntryActions::tell(TreasuryTexts::text('closing.unreadable.title'));
 
             return null;
-        } catch (RuntimeException|OpenSpoutException $exception) {
-            report(new RuntimeException(sprintf('An export failed: %s in %s:%d', $exception::class, basename($exception->getFile()), $exception->getLine())));
+        } catch (GrantNotFoundException) {
+            EntryActions::tell(TreasuryTexts::text('grants.gone'));
+
+            return null;
+        } catch (RuntimeException|OpenSpoutException|ErrorException $exception) {
+            report(new ExportFailedException($exception));
             EntryActions::tell(self::text('failed'));
 
             return null;
@@ -89,7 +98,7 @@ final class ExportAction
 
         return response()->streamDownload(static function () use ($bytes): void {
             echo $bytes;
-        }, $fileName.'.'.$format, ['Content-Type' => self::TYPES[$format]]);
+        }, $name, ['Content-Type' => self::TYPES[$format]]);
     }
 
     private static function text(string $key): string

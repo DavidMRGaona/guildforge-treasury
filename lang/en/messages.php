@@ -1387,6 +1387,11 @@ return [
                 'expenses' => 'Expenses',
                 'difference' => 'Difference',
                 'equity' => 'Loans, deposits and funds of third parties',
+                'of_the_grant' => [
+                    'received' => 'Received of this grant',
+                    'spent' => 'Spent on this grant',
+                    'repaid' => 'Repaid of this grant',
+                ],
             ],
         ],
         'budget' => [

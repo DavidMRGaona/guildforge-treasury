@@ -1387,6 +1387,11 @@ return [
                 'expenses' => 'Gastos',
                 'difference' => 'Diferencia',
                 'equity' => 'Préstamos, fianzas y fondos de terceros',
+                'of_the_grant' => [
+                    'received' => 'Cobrado de esta subvención',
+                    'spent' => 'Aplicado a esta subvención',
+                    'repaid' => 'Reintegrado de esta subvención',
+                ],
             ],
         ],
         'budget' => [

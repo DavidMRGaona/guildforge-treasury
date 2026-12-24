@@ -12,6 +12,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Export\ExportSheet;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
@@ -34,14 +35,19 @@ final class LedgerExport
     /** @var array<string, int> in cents, by the kind of the entry */
     private array $sums = [];
 
+    /** @var array<string, int> in cents, what is of the grant, by the kind of the share */
+    private array $shared = [];
+
     /**
      * @param  Builder<TreasuryEntryModel>  $query  with the order of the list
      * @param  list<string>  $filters  what the list is filtered by, as it says it
+     * @param  string|null  $grantId  the grant it is filtered by: an entry may be of it only in part
      * @param  positive-int  $part  how many entries are read at a time
      */
     public function __construct(
         private readonly Builder $query,
         private readonly array $filters,
+        private readonly ?string $grantId = null,
         private readonly int $part = self::PART,
     ) {}
 
@@ -54,10 +60,12 @@ final class LedgerExport
 
         foreach ($list->getTable()->getFilterIndicators() as $indicator) {
             $label = $indicator->getLabel();
-            $filters[] = strip_tags($label instanceof Htmlable ? $label->toHtml() : $label);
+            $filters[] = $label instanceof Htmlable ? html_entity_decode(strip_tags($label->toHtml()), ENT_QUOTES | ENT_HTML5) : $label;
         }
 
-        return new self($query, $filters);
+        $grantId = $list->getTableFilterState('grant')['value'] ?? null;
+
+        return new self($query, $filters, is_string($grantId) && $grantId !== '' ? $grantId : null);
     }
 
     public static function fileName(): string
@@ -121,6 +129,10 @@ final class LedgerExport
         [$from, $to] = $isTransfer && $entry->effect_cents > 0 ? [(string) $to, $from] : [$from, $to];
         $this->entries++;
         $this->sums[$entry->kind] = ($this->sums[$entry->kind] ?? 0) + $entry->effect_cents;
+
+        foreach ($entry->grantShares->where('grant_id', $this->grantId) as $share) {
+            $this->shared[$share->kind] = ($this->shared[$share->kind] ?? 0) + $share->counted_cents;
+        }
 
         return [
             $entry->occurred_on,
@@ -187,6 +199,12 @@ final class LedgerExport
         yield [self::text('summary.expenses'), $expenses];
         yield [self::text('summary.difference'), $income->minus($expenses)];
         yield [self::text('summary.equity'), $equity];
+
+        if ($this->grantId !== null) {
+            foreach (GrantShareKind::cases() as $kind) {
+                yield [self::text('summary.of_the_grant.'.$kind->value), Money::fromCents($this->shared[$kind->value] ?? 0)];
+            }
+        }
     }
 
     /**
