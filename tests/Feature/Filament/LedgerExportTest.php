@@ -44,6 +44,7 @@ use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\ReadsExports;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use RuntimeException;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
@@ -59,6 +60,7 @@ final class LedgerExportTest extends ModuleTestCase
     use FollowsPayments;
     use InteractsWithModulePanel;
     use ReadsExports;
+    use StoresVoucherFiles;
 
     private const array HEADERS = ['Fecha', 'Ejercicio', 'Tipo', 'Concepto', 'Proveedor o pagador', 'Partida', 'Actividad', 'Subvenciones', 'Cuenta', 'A la cuenta', 'Importe', 'Traspaso', 'Nº de documento', 'Origen'];
 
@@ -103,6 +105,23 @@ final class LedgerExportTest extends ModuleTestCase
             ['Asociación', app(SiteBrandingServiceInterface::class)->siteName()], ['Descargado el', '2026-06-15'], ['Qué lleva', 'Ejercicio: 2026'],
             ['Entradas', 4], ['Ingresos', 10.5], ['Gastos', 300], ['Diferencia', -289.5], ['Préstamos, fianzas y fondos de terceros', 70],
         ], $sheets['Resumen']);
+    }
+
+    /**
+     * Its number is all there is of it here: neither a link it has not, nor where its file is
+     */
+    public function test_a_voucher_that_is_only_a_file_goes_by_its_number(): void
+    {
+        $this->anEntry(on: '2026-03-01', concept: 'Sin número', vouchers: [new Voucher(null, null, file: $this->aFile())]);
+        $this->anEntry(on: '2026-03-02', concept: 'Con número', vouchers: [new Voucher(null, null, file: $this->aFile()), new Voucher(null, null, 'F-7', file: $this->aFile())]);
+
+        $sheets = $this->workbook($this->export(Livewire::test(ListTreasuryEntries::class), 'xlsx'));
+        $csv = $this->csvRows($this->export(Livewire::test(ListTreasuryEntries::class), 'csv'));
+
+        foreach ([$sheets['Libro'], $csv] as $rows) {
+            $this->assertSame([['Con número', 'F-7'], ['Sin número', '']], array_map(static fn (array $row): array => [$row[3], $row[12]], array_slice($rows, 1)));
+        }
+        $this->assertStringNotContainsString('treasury/vouchers', (string) json_encode([$sheets, $csv], JSON_UNESCAPED_SLASHES));
     }
 
     public function test_it_takes_what_the_list_shows_and_in_its_order(): void

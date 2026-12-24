@@ -45,6 +45,7 @@ use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ReadsExports;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -59,6 +60,7 @@ final class GrantAccountTest extends ModuleTestCase
     use CreatesTreasury;
     use InteractsWithModulePanel;
     use ReadsExports;
+    use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
 
@@ -199,6 +201,20 @@ final class GrantAccountTest extends ModuleTestCase
 
         $this->assertSame(["F-1\nSin indicar\nF-3", "Sin indicar\n20/02/2026\n20/02/2026", "B12345674\nB12345674\nSin indicar"], array_slice($this->read($grant)['Gastos'][1], 2, 3));
         $this->sheet($grant)->assertSeeInOrder(['Material', 'F-1', 'Sin fecha', 'NIF: B12345674', 'Sin indicar', '20/02/2026', 'NIF: B12345674', 'F-3', '20/02/2026', 'NIF: Sin indicar']);
+    }
+
+    /**
+     * Without a link nor a number it is still a document, and where its file is goes nowhere
+     */
+    public function test_a_document_that_is_only_a_file_is_told_as_the_others(): void
+    {
+        $grant = $this->aGrant();
+        $this->spent($grant, 1_000, 1_000, 'Material', [new Voucher(null, null, file: $this->aFile()), new Voucher(null, null, 'F-7', file: $this->aFile())]);
+
+        $sheets = $this->read($grant);
+        $this->assertSame(["Sin indicar\nF-7", "Sin indicar\nSin indicar", "Sin indicar\nSin indicar"], array_slice($sheets['Gastos'][1], 2, 3));
+        $page = $this->sheet($grant)->assertOk()->assertSeeInOrder(['Material', 'Sin indicar', 'Sin fecha', 'F-7'])->assertDontSee('Sin justificante');
+        $this->assertStringNotContainsString('treasury/vouchers', $page->getContent().json_encode($sheets, JSON_UNESCAPED_SLASHES));
     }
 
     public function test_a_reversal_is_told_as_one(): void
