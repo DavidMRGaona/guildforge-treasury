@@ -57,6 +57,31 @@ final class XlsxWorkbookTest extends TestCase
         $this->assertSame([], $this->left());
     }
 
+    public function test_what_one_cut_short_left_goes_with_the_next(): void
+    {
+        $elsewhere = $this->root.'/elsewhere';
+        mkdir($elsewhere);
+        touch($elsewhere.'/kept');
+        foreach (['old' => 7_200, 'new' => 60] as $name => $seconds) {
+            mkdir($this->root.'/treasury-export-'.$name);
+            touch($this->root.'/treasury-export-'.$name.'/part');
+            touch($this->root.'/treasury-export-'.$name, time() - $seconds);
+        }
+        touch($elsewhere, time() - 7_200);
+        symlink($elsewhere, $this->root.'/treasury-export-link');
+
+        (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], [['Uno']])]);
+
+        $this->assertSame(['elsewhere', 'treasury-export-link', 'treasury-export-new'], $this->left());
+        $this->assertFileExists($elsewhere.'/kept');
+
+        unlink($this->root.'/treasury-export-link');
+        unlink($elsewhere.'/kept');
+        unlink($this->root.'/treasury-export-new/part');
+        rmdir($elsewhere);
+        rmdir($this->root.'/treasury-export-new');
+    }
+
     /**
      * @return list<string>
      */

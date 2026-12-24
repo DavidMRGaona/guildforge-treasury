@@ -14,6 +14,7 @@ use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\GrantAccountDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
@@ -36,8 +37,10 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\PrintGrantAccount;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasuryGrant;
+use Modules\Treasury\Filament\Support\ExportAction;
 use Modules\Treasury\Filament\Support\GrantAccountActions;
 use Modules\Treasury\Filament\Support\GrantAccountTexts;
+use Modules\Treasury\Infrastructure\Export\ExportFailedException;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
@@ -249,7 +252,29 @@ final class GrantAccountTest extends ModuleTestCase
         Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])
             ->callAction(GrantAccountActions::XLSX)
             ->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
-        Exceptions::assertReported(RuntimeException::class);
+        Exceptions::assertReported(ExportFailedException::class);
+    }
+
+    public function test_an_account_that_cannot_be_read_is_told_and_reported(): void
+    {
+        Exceptions::fake();
+        $grant = $this->aGrant();
+        $page = Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id]);
+        // Only for the export: the page itself reads the account again to show its notices
+        $this->app->instance(GrantAccountInterface::class, new readonly class(app(GrantAccountInterface::class)) implements GrantAccountInterface
+        {
+            public function __construct(private GrantAccountInterface $accounts) {}
+
+            public function of(string $grantId): GrantAccountDTO
+            {
+                return array_any(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn (array $frame): bool => ($frame['class'] ?? null) === ExportAction::class)
+                    ? throw new RuntimeException('Not read')
+                    : $this->accounts->of($grantId);
+            }
+        });
+
+        $page->callAction(GrantAccountActions::XLSX)->assertNotified('No se ha podido crear el fichero. Vuelve a intentarlo.');
+        Exceptions::assertReported(ExportFailedException::class);
     }
 
     /**
