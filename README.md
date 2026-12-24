@@ -58,6 +58,11 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - **Aprobar las cuentas** pide la fecha de la asamblea, el acta y marcar una casilla. Desde entonces nada del ejercicio cambia: un error se deshace con un contraasiento en el ejercicio abierto. Se siguen pudiendo cambiar los justificantes, el nombre de una partida o los datos de una subvención, sin que se muevan las cuentas aprobadas.
   - Si una subvención cambia después de cerrar, se avisa antes de aprobar y la diferencia cuenta en el ejercicio siguiente.
   - Cada ejercicio enseña con qué empieza: el balance que dejó el anterior.
+  - La **hoja de las cuentas anuales** se imprime o se guarda como PDF desde el navegador, para firmarla, llevarla a la asamblea o publicarla: cuenta de resultados con las líneas del modelo oficial y sus partidas, balance, liquidación del presupuesto, actividades, subvenciones y memoria.
+    - Dice siempre cómo están las cuentas. Con el ejercicio abierto, "Provisional" en todas las páginas y sin huecos para firmar. Si el libro ha cambiado después de cerrar, también lo dice y tampoco se firma.
+    - No lleva conceptos de pendientes ni nombres de préstamos, fianzas o fondos: esas cantidades salen sumadas por apartado y año. La memoria y las actas salen tal como se escribieron.
+    - Todo sale de la copia guardada al cerrar. Si no se puede leer, se dice y no se calcula nada en su lugar.
+  - Las cuentas se exportan en Excel, con una hoja por apartado y otra con el detalle del balance, que sí lleva los conceptos y no es para publicar, y en CSV, solo con cifras.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo y el último día en que se comprobó sin diferencia.
 - **Comprobar saldo**, en cada cuenta: se escribe lo que hay de verdad al acabar un día (el efectivo contado o lo que da el banco) y se compara con el libro.
   - Se guarda quién la hizo, la nota y lo que decía el libro. No apunta nada: una diferencia se enseña y lleva a las entradas de esa cuenta.

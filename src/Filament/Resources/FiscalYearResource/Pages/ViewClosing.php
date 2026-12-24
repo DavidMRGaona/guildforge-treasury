@@ -29,6 +29,7 @@ use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\ClosingActions;
+use Modules\Treasury\Filament\Support\ClosingExport;
 use Modules\Treasury\Filament\Support\ClosingNotices;
 use Modules\Treasury\Filament\Support\ClosingTables;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
@@ -179,6 +180,7 @@ final class ViewClosing extends Page
             ClosingActions::close(),
             ClosingActions::approve(),
             ClosingActions::report(),
+            ClosingExport::menu(),
             // Reopening is not one more step: it stays out of the way
             ActionGroup::make([
                 ChangeHistory::closing(),
