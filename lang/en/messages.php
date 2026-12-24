@@ -278,7 +278,7 @@ return [
             ],
             'shortfalls' => [
                 'title' => 'Something is below zero',
-                'text' => ':names.',
+                'text' => ':shortfalls',
                 'link' => 'Go to the treasury accounts',
             ],
             'grant_unshared' => [

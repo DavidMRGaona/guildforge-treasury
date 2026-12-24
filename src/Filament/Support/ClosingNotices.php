@@ -58,7 +58,7 @@ final class ClosingNotices
                 static fn (CheckedBalance $check): string => $check->name,
                 array_filter($accounts->checks, static fn (CheckedBalance $check): bool => ! $check->isSquared()),
             )), $accountsPage, ['day' => $year->ends_on->format('d/m/Y')]),
-            self::named('shortfalls', Shortfalls::all(), $accountsPage),
+            Shortfalls::all() === [] ? null : self::told('shortfalls', ['shortfalls' => implode(' ', Shortfalls::all())], $accountsPage),
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),

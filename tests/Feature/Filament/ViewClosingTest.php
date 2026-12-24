@@ -11,6 +11,7 @@ use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
@@ -87,10 +88,13 @@ final class ViewClosingTest extends ModuleTestCase
         $this->anEntry(cents: 2_000, activityId: $grant->activityId);
         $this->anEntry(EntryKind::Equity, 5_000, categoryId: $this->anEquityCategory('Entradas de otros', EquityKind::ThirdParty)->id, movement: EquityMovement::ThirdPartyCollected);
         $this->aDraft(BudgetOwner::fiscalYear($this->year->id));
+        $this->anEntry(cents: 1_000, accountId: $this->anAccount('Caja', AccountType::Cash)->id);
 
         $this->page()
+            ->assertSee('La caja "Caja" se queda en -10,00 € el 01/03/2026.')
+            ->assertDontSee('01/03/2026..')
             ->assertSee('Hay saldos sin comprobar el 31/12/2026')
-            ->assertSee('no coinciden con el libro: Banco.')
+            ->assertSee('no coinciden con el libro: Banco, Caja.')
             ->assertSee('Un cobro de subvenciones sin imputar')
             ->assertSee('Un gasto de una actividad subvencionada sin imputar')
             ->assertSee('Ayuntamiento · 2026/14 (1.000,00 €)')
@@ -102,7 +106,7 @@ final class ViewClosingTest extends ModuleTestCase
             ->assertDontSee('pendientes de ejercicios anteriores');
 
         $this->aCheck($this->bank, 703_000, '2026-12-31');
-        $this->page()->assertDontSee('Hay saldos sin comprobar')->assertSee('Comprobado y sin diferencia');
+        $this->page()->assertDontSee('libro: Banco')->assertSee('no coinciden con el libro: Caja.')->assertSee('Comprobado y sin diferencia');
     }
 
     public function test_what_an_earlier_year_left_is_told_while_it_is_not_settled(): void
