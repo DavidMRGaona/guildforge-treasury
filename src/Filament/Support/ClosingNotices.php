@@ -99,9 +99,9 @@ final class ClosingNotices
             );
         });
 
-        return array_values(array_filter([
-            self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl()),
-        ]));
+        $told = self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl());
+
+        return $told === null ? [] : [$told];
     }
 
     /**

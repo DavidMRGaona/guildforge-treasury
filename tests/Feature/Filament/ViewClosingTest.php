@@ -172,7 +172,8 @@ final class ViewClosingTest extends ModuleTestCase
             ->assertSee('Asamblea del 20/01/2027 (Acta 1/2027)')
             ->assertActionHidden('approveYear')
             ->assertActionHidden('reopenYear');
-        $this->assertSame([$this->treasurer->id, 'approved'], [TreasuryAnnualAccountsModel::query()->sole()->approved_by, TreasuryFiscalYearModel::query()->sole()->status]);
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'approved']);
+        $this->assertDatabaseHas('treasury_annual_accounts', ['fiscal_year_id' => $this->year->id, 'approved_by' => $this->treasurer->id]);
     }
 
     public function test_what_changes_in_a_grant_after_closing_is_told_and_stops_nothing(): void

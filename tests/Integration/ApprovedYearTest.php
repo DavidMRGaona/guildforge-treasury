@@ -120,33 +120,31 @@ final class ApprovedYearTest extends ModuleTestCase
      */
     public static function changes(): array
     {
-        $in = static fn (string $service): object => app($service);
-
         return [
             'an entry added' => [static fn (self $t) => $t->anEntry()],
             'an entry changed' => [static fn (self $t) => $t->editEntry($t->entry->id, $t->entryData(cents: 5_000))],
             'an entry taken to another year' => [static fn (self $t) => $t->editEntry($t->entry->id, $t->entryData(cents: 4_000, on: '2027-02-01'))],
             'an entry deleted' => [static fn (self $t) => $t->deleteEntry($t->entry->id)],
-            'an entry shared to a grant' => [static fn (self $t) => $in(EntryServiceInterface::class)->spendOnGrant($t->grant->id, [$t->entry->id => Money::fromCents(1_000)], null)],
-            'an entry that settles something' => [static fn (self $t) => $in(EntryServiceInterface::class)->settlePending($t->pending->id, [$t->entry->id => Money::fromCents(4_000)], null)],
+            'an entry shared to a grant' => [static fn (self $t) => self::in(EntryServiceInterface::class)->spendOnGrant($t->grant->id, [$t->entry->id => Money::fromCents(1_000)], null)],
+            'an entry that settles something' => [static fn (self $t) => self::in(EntryServiceInterface::class)->settlePending($t->pending->id, [$t->entry->id => Money::fromCents(4_000)], null)],
             'a reversal in it' => [static fn (self $t) => $t->reverse($t->entry->id, new ReversalDataDTO(new DateTimeImmutable('2026-12-31'), Money::fromCents(4_000), 'Contraasiento', 'Error'))],
             'something pending added' => [static fn (self $t) => $t->aPending($t->year, concept: 'Otra')],
-            'something pending changed' => [static fn (self $t) => $in(PendingServiceInterface::class)->update($t->pending->id, $t->pendingData(cents: 1_000), $t->pending->fingerprint(), null)],
-            'something pending deleted' => [static fn (self $t) => $in(PendingServiceInterface::class)->delete($t->pending->id, $t->pending->fingerprint(), null)],
+            'something pending changed' => [static fn (self $t) => self::in(PendingServiceInterface::class)->update($t->pending->id, $t->pendingData(cents: 1_000), $t->pending->fingerprint(), null)],
+            'something pending deleted' => [static fn (self $t) => self::in(PendingServiceInterface::class)->delete($t->pending->id, $t->pending->fingerprint(), null)],
             'something given up in it' => [static fn (self $t) => $t->writeOff($t->pending->id, $t->year, 'Otros ingresos')],
-            'something given up undone' => [static fn (self $t) => $in(PendingServiceInterface::class)->undoWriteOff($t->writeOff->id, null)],
+            'something given up undone' => [static fn (self $t) => self::in(PendingServiceInterface::class)->undoWriteOff($t->writeOff->id, null)],
             'its opening' => [static fn (self $t) => $t->correct($t->opening([$t->bank->id => 1]))],
-            'its budget' => [static fn (self $t) => $in(BudgetServiceInterface::class)->startDraft(BudgetOwner::fiscalYear($t->year->id), BudgetSource::Blank, null)],
-            'a balance check deleted' => [static fn (self $t) => $in(BalanceCheckServiceInterface::class)->delete($t->check->id, null)],
-            'its report' => [static fn (self $t) => $in(ClosingServiceInterface::class)->saveReport($t->year->id, new AnnualReport('Otra'), (new AnnualReport)->fingerprint(), null)],
+            'its budget' => [static fn (self $t) => self::in(BudgetServiceInterface::class)->startDraft(BudgetOwner::fiscalYear($t->year->id), BudgetSource::Blank, null)],
+            'a balance check deleted' => [static fn (self $t) => self::in(BalanceCheckServiceInterface::class)->delete($t->check->id, null)],
+            'its report' => [static fn (self $t) => self::in(ClosingServiceInterface::class)->saveReport($t->year->id, new AnnualReport('Otra'), (new AnnualReport)->fingerprint(), null)],
             'reopened' => [static fn (self $t) => $t->reopenYear($t->year->id)],
             'closed again' => [static fn (self $t) => $t->closeYear($t->year->id)],
             'approved again' => [static fn (self $t) => $t->approveYear($t->year->id, 'Otra acta')],
-            'deleted' => [static fn (self $t) => $in(FiscalYearServiceInterface::class)->delete($t->year->id, null)],
-            'its account deleted' => [static fn (self $t) => $in(AccountServiceInterface::class)->delete($t->bank->id)],
-            'its category deleted' => [static fn (self $t) => $in(CategoryServiceInterface::class)->delete($t->usual('Suministros'))],
-            'its activity deleted' => [static fn (self $t) => $in(ActivityServiceInterface::class)->delete($t->grant->activityId, null)],
-            'its grant deleted' => [static fn (self $t) => $in(GrantServiceInterface::class)->delete($t->grant->id, null)],
+            'deleted' => [static fn (self $t) => self::in(FiscalYearServiceInterface::class)->delete($t->year->id, null)],
+            'its account deleted' => [static fn (self $t) => self::in(AccountServiceInterface::class)->delete($t->bank->id)],
+            'its category deleted' => [static fn (self $t) => self::in(CategoryServiceInterface::class)->delete($t->usual('Suministros'))],
+            'its activity deleted' => [static fn (self $t) => self::in(ActivityServiceInterface::class)->delete($t->grant->activityId, null)],
+            'its grant deleted' => [static fn (self $t) => self::in(GrantServiceInterface::class)->delete($t->grant->id, null)],
             'its grant taken to another activity' => [static fn (self $t) => $t->editGrant($t->grant->id, $t->grantData($t->anActivity('Otra')->id))],
         ];
     }
@@ -169,6 +167,17 @@ final class ApprovedYearTest extends ModuleTestCase
         $this->assertSame(app(ClosingServiceInterface::class)->show($this->year->id)->accounts->balance->surplus->cents, $next->balance->earlierSurplus->cents);
         // The expense undone, and the grant it had earned
         $this->assertSame(4_000 - 3_000, $next->balance->surplus->cents);
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $service
+     * @return T
+     */
+    private static function in(string $service): object
+    {
+        return app($service);
     }
 
     private function shown(): string

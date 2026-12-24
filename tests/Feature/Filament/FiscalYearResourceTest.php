@@ -282,9 +282,9 @@ final class FiscalYearResourceTest extends ModuleTestCase
         $last = TreasuryFiscalYearModel::query()->where('label', '2027')->sole();
         Livewire::test(ViewFiscalYear::class, ['record' => $last->id])
             ->assertSee('Este ejercicio empieza con lo que deje el anterior, que sigue abierto.')
-            ->assertSeeInOrder(['En caja o en el banco', 'Total de lo que se tiene', 'Fondo social inicial'])
             ->assertDontSee('Se calcula solo')
-            ->assertActionHidden('edit');
+            ->assertActionHidden('edit')
+            ->assertSeeInOrder(['En caja o en el banco', 'Total de lo que se tiene', 'Fondo social inicial']);
     }
 
     public function test_deleting_a_year_opened_by_mistake_needs_the_box_ticked(): void
