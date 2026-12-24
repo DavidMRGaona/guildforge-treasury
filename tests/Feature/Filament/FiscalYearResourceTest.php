@@ -374,7 +374,7 @@ final class FiscalYearResourceTest extends ModuleTestCase
             ->assertDontSee('Otro banco')
             ->assertDontSee('Aval');
 
-        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{']);
+        TreasuryAnnualAccountsModel::query()->sole()->update(['figures' => '{}']);
         Livewire::test(ViewFiscalYear::class, ['record' => $year->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
         $second = app(FiscalYearServiceInterface::class)->openNext(null);
         Livewire::test(ViewFiscalYear::class, ['record' => $second->id])->assertOk()->assertSee('No se puede leer la copia de las cuentas');
