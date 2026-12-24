@@ -9,8 +9,9 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * What proves an entry: a link to an invoice, a receipt or a ticket kept somewhere else, with the
- * details a grant is justified with. The site never opens the link nor downloads what it leads to.
+ * What proves an entry (an invoice, a receipt, a ticket): its file, a link to where it is kept, or
+ * both, with the details a grant is justified with. The site never opens the link nor downloads
+ * what it leads to.
  */
 final readonly class Voucher
 {
@@ -18,7 +19,7 @@ final readonly class Voucher
 
     public const int TAX_ID_MAX_LENGTH = 20;
 
-    public string $url;
+    public ?string $url;
 
     public ?string $documentNumber;
 
@@ -28,16 +29,18 @@ final readonly class Voucher
     /**
      * @param  string|null  $id  null while it is not stored
      *
-     * @throws InvalidArgumentException when the link is not one, or a detail is not valid
+     * @throws InvalidArgumentException when it has neither a file nor a link, the link is not one, or a detail is not valid
      */
     public function __construct(
         public ?string $id,
-        string $url,
+        ?string $url,
         ?string $documentNumber = null,
         public ?DateTimeImmutable $issuedOn = null,
         ?string $issuerTaxId = null,
+        public ?VoucherFile $file = null,
     ) {
-        $this->url = self::link($url) ?? throw new InvalidArgumentException('A voucher has an https link');
+        $isLinkless = $file instanceof VoucherFile && trim((string) $url) === '';
+        $this->url = $isLinkless ? null : self::link($url) ?? throw new InvalidArgumentException('A voucher has a file or an https link');
         $number = CatalogueName::normalise((string) $documentNumber);
         $taxId = self::taxId((string) $issuerTaxId);
 

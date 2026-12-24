@@ -250,12 +250,6 @@ final readonly class GrantAccount implements GrantAccountInterface
 
     private function vouchers(TreasuryEntryModel $entry): VoucherList
     {
-        return new VoucherList(array_values($entry->vouchers->map(static fn (TreasuryVoucherModel $voucher): Voucher => new Voucher(
-            $voucher->id,
-            $voucher->url,
-            $voucher->document_number,
-            $voucher->issued_on === null ? null : new DateTimeImmutable($voucher->issued_on->format('Y-m-d')),
-            $voucher->issuer_tax_id,
-        ))->all()));
+        return new VoucherList(array_values($entry->vouchers->map(static fn (TreasuryVoucherModel $voucher): Voucher => $voucher->voucher())->all()));
     }
 }

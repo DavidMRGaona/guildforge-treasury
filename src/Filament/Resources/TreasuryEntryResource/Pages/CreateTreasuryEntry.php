@@ -8,6 +8,7 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\SavesEntry;
@@ -31,7 +32,12 @@ final class CreateTreasuryEntry extends CreateRecord
      */
     protected function handleRecordCreation(array $data): Model
     {
-        $entry = $this->saveEntry(static fn (?string $actorId): Entry => app(EntryServiceInterface::class)->create(EntryForm::read($data), VoucherFields::read($data), $actorId), $data);
+        $entry = $this->saveEntry(function (?string $actorId) use ($data): Entry {
+            // Before any file is sent to the store
+            $read = EntryForm::read($data);
+
+            return VoucherFields::storing($this, 'data.'.VoucherFields::NAME, $data, new VoucherList, static fn (VoucherList $vouchers): Entry => app(EntryServiceInterface::class)->create($read, $vouchers, $actorId));
+        }, $data);
 
         return TreasuryEntryModel::query()->findOrFail($entry->id);
     }
