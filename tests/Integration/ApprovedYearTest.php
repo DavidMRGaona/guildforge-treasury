@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
+use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\Services\AccountServiceInterface;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
@@ -21,6 +22,9 @@ use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
+use Modules\Treasury\Application\Services\StatementImportServiceInterface;
+use Modules\Treasury\Application\Services\StatementLineServiceInterface;
+use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\BalanceCheck;
@@ -32,6 +36,7 @@ use Modules\Treasury\Domain\Entities\WriteOff;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\BudgetSource;
 use Modules\Treasury\Domain\Enums\CategoryType;
+use Modules\Treasury\Domain\Enums\DiscardReason;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
@@ -43,8 +48,11 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\ImportsStatements;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -58,6 +66,7 @@ final class ApprovedYearTest extends ModuleTestCase
 {
     use CreatesTreasury;
     use FollowsPayments;
+    use ImportsStatements;
 
     /** Everything a year is made of */
     private const array TABLES = [
@@ -85,6 +94,11 @@ final class ApprovedYearTest extends ModuleTestCase
 
     private BalanceCheck $check;
 
+    /** Two lines of the bank, the first one in the ledger */
+    private string $entered;
+
+    private string $waiting;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -99,8 +113,18 @@ final class ApprovedYearTest extends ModuleTestCase
         $this->check = $this->aCheck($this->bank, 96_000, '2026-12-31');
         $this->aDraft(BudgetOwner::fiscalYear($this->year->id));
         $this->approveBudget($this->year);
+        $this->importFile($this->bank->id, $this->norma43($this->norma43Account([['260305', -500, 'UNO'], ['260306', -700, 'DOS']])), fileAccount: 0);
+        [$this->entered, $this->waiting] = array_values(TreasuryStatementLineModel::query()->orderBy('position')->pluck('id')->all());
+        app(StatementMatchServiceInterface::class)->enter($this->entered, $this->fromTheBank(), null);
         $this->next = app(FiscalYearServiceInterface::class)->openNext(null);
         $this->approved($this->year);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->forgetStatementFiles();
+
+        parent::tearDown();
     }
 
     /**
@@ -140,6 +164,13 @@ final class ApprovedYearTest extends ModuleTestCase
             'something pending deleted' => [static fn (self $t) => self::in(PendingServiceInterface::class)->delete($t->pending->id, $t->pending->fingerprint(), null)],
             'something given up in it' => [static fn (self $t) => $t->writeOff($t->pending->id, $t->year, 'Otros ingresos')],
             'something given up undone' => [static fn (self $t) => self::in(PendingServiceInterface::class)->undoWriteOff($t->writeOff->id, null)],
+            'a line of the bank entered' => [static fn (self $t) => self::in(StatementMatchServiceInterface::class)->enter($t->waiting, $t->fromTheBank(), null)],
+            'a line of the bank matched' => [static fn (self $t) => self::in(StatementMatchServiceInterface::class)->match($t->waiting, [$t->entry->id], null)],
+            'a line of the bank undone' => [static fn (self $t) => self::in(StatementMatchServiceInterface::class)->undo($t->entered, self::in(StatementMatchServiceInterface::class)->undoing($t->entered)->fingerprint, null)],
+            'a statement undone' => [static function (self $t): void {
+                $import = (string) TreasuryStatementImportModel::query()->value('id');
+                self::in(StatementImportServiceInterface::class)->undo($import, self::in(StatementImportServiceInterface::class)->undoing($import)->fingerprint, null);
+            }],
             'its opening' => [static fn (self $t) => $t->correct($t->opening([$t->bank->id => 1]))],
             'its budget' => [static fn (self $t) => self::in(BudgetServiceInterface::class)->startDraft(BudgetOwner::fiscalYear($t->year->id), BudgetSource::Blank, null)],
             'a balance check deleted' => [static fn (self $t) => self::in(BalanceCheckServiceInterface::class)->delete($t->check->id, null)],
@@ -203,6 +234,15 @@ final class ApprovedYearTest extends ModuleTestCase
         $this->assertSame([-3_000, 0], [$balance->surplus->cents, $balance->gap()->cents]);
     }
 
+    public function test_a_line_of_the_bank_may_be_discarded_and_its_accounts_do_not_change(): void
+    {
+        $before = $this->stored();
+
+        $this->assertSame(1, app(StatementLineServiceInterface::class)->discard([$this->waiting], DiscardReason::Repeated, null, null));
+
+        $this->assertSame($before, $this->stored());
+    }
+
     public function test_its_vouchers_may_change_and_its_accounts_do_not(): void
     {
         $before = $this->stored();
@@ -223,6 +263,11 @@ final class ApprovedYearTest extends ModuleTestCase
     private static function in(string $service): object
     {
         return app($service);
+    }
+
+    private function fromTheBank(): StatementEntryDTO
+    {
+        return new StatementEntryDTO(EntryKind::Expense, 'Del banco', $this->usual('Alquiler del local'));
     }
 
     private function shown(?FiscalYear $year = null): string
