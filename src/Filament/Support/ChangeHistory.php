@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\RecordLink;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 
 /**
  * How the history reads in the panel: newest first, each change with who made it, when, and what
@@ -52,11 +53,13 @@ final class ChangeHistory
 
     public const string DELETED_BALANCE_CHECKS = 'deletedBalanceChecks';
 
+    public const string STATEMENTS = 'statementsHistory';
+
     /** The field that holds an account of the site, whose name is read when shown */
     private const string PERSON = 'checked_by';
 
-    /** What the payments of other modules write by themselves */
-    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value];
+    /** What the payments of other modules and the statements of the bank write by themselves */
+    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value, ChangeAction::MatchedAlone->value];
 
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
@@ -177,6 +180,18 @@ final class ChangeHistory
             ->where('subject_type', ChangeSubject::BalanceCheck->value)
             ->when($record instanceof Model, static fn (Builder $query): Builder => $query->where('subject_id', (string) $record?->getKey()))
             ->limit(self::DELETED_SHOWN))
+            ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
+    }
+
+    /**
+     * «Historial de extractos»: the last imports made and undone, for whoever sees the statements
+     */
+    public static function statements(): Action
+    {
+        return self::action(self::STATEMENTS, self::text('statements'), static fn (Builder $query): Builder => $query
+            ->where('subject_type', ChangeSubject::Statement->value)
+            ->limit(self::DELETED_SHOWN))
+            ->authorize(static fn (): bool => Gate::allows('viewAny', TreasuryStatementImportModel::class))
             ->modalDescription(self::text('deleted_description', ['count' => (string) self::DELETED_SHOWN]));
     }
 
@@ -304,16 +319,17 @@ final class ChangeHistory
 
         return match ($field) {
             'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'settled_amount', 'real_balance', 'book_balance',
-            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid', 'statement_closing' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction', 'pending_kind' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),
             'movement' => TreasuryTexts::text('entries.movements.'.$value),
             'grant_status' => TreasuryTexts::text('grants.statuses.'.$value),
             'link' => LinkedRecords::describe(RecordLink::fromText($value)),
+            'statement_format' => TreasuryTexts::text('statements.formats.'.$value),
             'source_method' => TreasuryTexts::text('payments.methods.'.$value),
             'occurred_on', 'source_paid_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on',
-            'granted_on', 'runs_from', 'runs_until', 'justify_by' => implode('/', array_reverse(explode('-', $value))),
+            'granted_on', 'runs_from', 'runs_until', 'justify_by', 'statement_from', 'statement_to', 'statement_on' => implode('/', array_reverse(explode('-', $value))),
             self::PERSON => TreasuryTexts::person($people[$value] ?? null),
             'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,

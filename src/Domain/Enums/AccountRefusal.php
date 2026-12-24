@@ -21,6 +21,9 @@ enum AccountRefusal: string
     /** Its balance has been checked */
     case HasBalanceChecks = 'has_balance_checks';
 
+    /** Some statement of the bank has been imported in it */
+    case HasStatements = 'has_statements';
+
     /** The settings send payments to it: they are changed first */
     case InSettings = 'in_settings';
 

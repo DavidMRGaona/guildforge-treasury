@@ -32,6 +32,10 @@ use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
+use Modules\Treasury\Application\Services\StatementImportServiceInterface;
+use Modules\Treasury\Application\Services\StatementLineServiceInterface;
+use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
+use Modules\Treasury\Application\Services\StatementStandingsInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
@@ -48,6 +52,8 @@ use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\SourcePaymentRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\StatementMatchRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -59,6 +65,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentAccountRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentBalanceCheckRepository;
@@ -71,6 +79,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentGr
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentOpeningRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentPendingRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentSourcePaymentRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentStatementMatchRepository;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentStatementRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentVoucherRepository;
 use Modules\Treasury\Infrastructure\Services\AccountService;
 use Modules\Treasury\Infrastructure\Services\ActivityService;
@@ -90,9 +100,14 @@ use Modules\Treasury\Infrastructure\Services\PaymentFollower;
 use Modules\Treasury\Infrastructure\Services\PaymentSources;
 use Modules\Treasury\Infrastructure\Services\PendingService;
 use Modules\Treasury\Infrastructure\Services\SettlementService;
+use Modules\Treasury\Infrastructure\Services\StatementImportService;
+use Modules\Treasury\Infrastructure\Services\StatementLineService;
+use Modules\Treasury\Infrastructure\Services\StatementMatchService;
+use Modules\Treasury\Infrastructure\Services\StatementStandings;
 use Modules\Treasury\Infrastructure\Services\TreasuryBalances;
 use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
+use Modules\Treasury\Jobs\LookOverStatementsJob;
 use Modules\Treasury\Jobs\PassAllPaymentsJob;
 use Modules\Treasury\Listeners\NoteAnnouncedPayment;
 use Modules\Treasury\Policies\TreasuryAccountPolicy;
@@ -104,6 +119,8 @@ use Modules\Treasury\Policies\TreasuryEntryPolicy;
 use Modules\Treasury\Policies\TreasuryFiscalYearPolicy;
 use Modules\Treasury\Policies\TreasuryGrantPolicy;
 use Modules\Treasury\Policies\TreasuryPendingPolicy;
+use Modules\Treasury\Policies\TreasuryStatementImportPolicy;
+use Modules\Treasury\Policies\TreasuryStatementLinePolicy;
 
 /**
  * Treasury («Tesorería»): the accounts every association has to keep and its general assembly
@@ -136,6 +153,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(OpeningRepositoryInterface::class, EloquentOpeningRepository::class);
         $this->app->bind(PendingRepositoryInterface::class, EloquentPendingRepository::class);
         $this->app->bind(SourcePaymentRepositoryInterface::class, EloquentSourcePaymentRepository::class);
+        $this->app->bind(StatementMatchRepositoryInterface::class, EloquentStatementMatchRepository::class);
+        $this->app->bind(StatementRepositoryInterface::class, EloquentStatementRepository::class);
         $this->app->bind(VoucherRepositoryInterface::class, EloquentVoucherRepository::class);
         $this->app->bind(AccountServiceInterface::class, AccountService::class);
         $this->app->bind(ActivityServiceInterface::class, ActivityService::class);
@@ -155,6 +174,10 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(PaymentSourcesInterface::class, PaymentSources::class);
         $this->app->bind(PendingServiceInterface::class, PendingService::class);
         $this->app->bind(SettlementServiceInterface::class, SettlementService::class);
+        $this->app->bind(StatementImportServiceInterface::class, StatementImportService::class);
+        $this->app->bind(StatementLineServiceInterface::class, StatementLineService::class);
+        $this->app->bind(StatementMatchServiceInterface::class, StatementMatchService::class);
+        $this->app->bind(StatementStandingsInterface::class, StatementStandings::class);
         $this->app->bind(TreasuryBalancesInterface::class, TreasuryBalances::class);
         $this->app->bind(VoucherServiceInterface::class, VoucherService::class);
         $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
@@ -176,6 +199,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             $zone = app(TimezoneServiceInterface::class)->displayTimezone();
 
             $schedule->job(new PassAllPaymentsJob)->dailyAt('04:30')->timezone($zone)->name('treasury:payments');
+            // Once the payments of the night are in the ledger, for the fees to go with their line
+            $schedule->job(new LookOverStatementsJob)->dailyAt('05:00')->timezone($zone)->name('treasury:statements');
             // In the morning: it also sends mails
             $schedule->command('treasury:remind-grants')->dailyAt('07:30')->timezone($zone)->withoutOverlapping(60);
         });
@@ -214,6 +239,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             TreasuryEntryModel::class => TreasuryEntryPolicy::class,
             TreasuryGrantModel::class => TreasuryGrantPolicy::class,
             TreasuryPendingModel::class => TreasuryPendingPolicy::class,
+            TreasuryStatementImportModel::class => TreasuryStatementImportPolicy::class,
+            TreasuryStatementLineModel::class => TreasuryStatementLinePolicy::class,
         ];
     }
 
