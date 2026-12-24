@@ -18,6 +18,7 @@ final readonly class GrantRecognition
      * @param  bool  $isGrantedByThen  whether it was decided by the last day of the year
      * @param  bool  $isClosed  nothing else is expected of it: it is what came in, whenever that was
      * @param  Money  $spent  what is still to be paid and is of it included
+     * @param  Money  $received  all that came in, over what was granted too
      * @param  Money  $receivedInAll  until now, later years included
      * @param  Money  $repaidInAll  until now, later years included
      * @param  Money  $earnedBefore  what the accounts of the year before said was earned
@@ -29,6 +30,7 @@ final readonly class GrantRecognition
         private Money $received,
         private Money $spent,
         private Money $repaid,
+        private Money $receivedInYear,
         private Money $repaidInYear,
         private Money $receivedInAll,
         private Money $repaidInAll,
@@ -36,15 +38,16 @@ final readonly class GrantRecognition
     ) {}
 
     /**
-     * All it has been income of, less what was given back
+     * All it has been income of, less what was given back. What came in over what was granted was
+     * never earned: giving that back takes nothing away.
      */
     public function earned(): Money
     {
         $most = match (true) {
             $this->isClosed => $this->receivedInAll->minus($this->repaidInAll),
-            $this->isGrantedByThen => $this->granted->minus($this->repaid),
+            $this->isGrantedByThen => $this->upToGranted(Money::fromCents(max($this->granted->cents, $this->received->cents))),
             // Nobody owes it yet; what came in was granted, whatever its day says
-            default => Money::fromCents(min($this->granted->cents, $this->received->cents))->minus($this->repaid),
+            default => $this->upToGranted($this->received),
         };
 
         return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
@@ -59,14 +62,17 @@ final readonly class GrantRecognition
     }
 
     /**
-     * What was given back in the year and had been income of another one: only that is a cost. The
-     * rest was owed already.
+     * What was given back in the year and had been income of another one: only that is a cost. What
+     * was owed when it started is given back first.
      */
     public function repaidCost(): Money
     {
         $lost = $this->earnedBefore->minus($this->earned())->cents;
 
-        return Money::fromCents(max(0, min($lost, $this->repaidInYear->cents)));
+        $repaidBefore = $this->repaid->minus($this->repaidInYear);
+        $owed = $this->received->minus($this->receivedInYear)->minus($repaidBefore)->minus($this->earnedBefore);
+
+        return Money::fromCents(max(0, min($lost, $this->repaidInYear->cents - max(0, $owed->cents))));
     }
 
     /**
@@ -75,5 +81,10 @@ final readonly class GrantRecognition
     public function position(): Money
     {
         return $this->earned()->minus($this->received->minus($this->repaid));
+    }
+
+    private function upToGranted(Money $amount): Money
+    {
+        return Money::fromCents(min($this->granted->cents, $amount->minus($this->repaid)->cents));
     }
 }

@@ -73,7 +73,7 @@ final class AnnualAccountsTest extends TestCase
     }
 
     /**
-     * @return array<string, array{int, int, bool}> received and income, in euros
+     * @return array<string, array{0: int, 1: int, 2: bool, 3?: int, 4?: int}> of what came in, grants and all; and of what counts, in euros
      */
     public static function funding(): array
     {
@@ -84,13 +84,16 @@ final class AnnualAccountsTest extends TestCase
             'less than forty percent' => [5_000, 12_501, false],
             'all of it, and little' => [4_999, 4_999, false],
             'nothing at all' => [0, 0, false],
+            'of what counts, though next to none came in' => [0, 1_000, true, 6_000, 7_000],
+            'over the hundred thousand of what counts' => [0, 1_000, true, 100_001, 1_000_000],
+            'a part of each, never one over the other' => [5_000, 20_000, false, 1_000, 6_000],
         ];
     }
 
     #[DataProvider('funding')]
-    public function test_when_to_look_at_the_law_on_transparency(int $received, int $income, bool $mayApply): void
+    public function test_when_to_look_at_the_law_on_transparency(int $received, int $collected, bool $mayApply, int $imputed = 0, int $income = 0): void
     {
-        $this->assertSame($mayApply, (new PublicFunding(Money::fromCents($received * 100), Money::fromCents($income * 100)))->mayApply());
+        $this->assertSame($mayApply, (new PublicFunding(...array_map(static fn (int $euros): Money => Money::fromCents($euros * 100), [$received, $collected, $imputed, $income])))->mayApply());
     }
 
     private function accounts(string $bills = 'Suministros'): AnnualAccounts
@@ -114,7 +117,7 @@ final class AnnualAccountsTest extends TestCase
             [new ActivityOutcome('conference', 'Jornadas', new BudgetOutcome(null, null, null, [$costs]))],
             [new GrantOutcome('grant', 'Ayuntamiento', '2026/14', 'Jornadas', GrantStatus::Granted, $money(100), new DateTimeImmutable('2026-02-01'), ...array_fill(0, 10, $money(1)))],
             [new CheckedBalance('bank', 'Banco', $money(16_000), null)],
-            new PublicFunding($money(1), $money(10_000)),
+            new PublicFunding($money(1), $money(9_000), $money(2), $money(10_000)),
         );
     }
 }

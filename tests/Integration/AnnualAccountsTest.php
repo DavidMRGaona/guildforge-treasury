@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Integration;
 
 use DateTimeImmutable;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
@@ -23,6 +24,7 @@ use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CategoryResult;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CheckedBalance;
+use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -214,6 +216,178 @@ final class AnnualAccountsTest extends ModuleTestCase
         $this->assertSame([['Banco', 319_000, 318_000]], array_map(static fn (CheckedBalance $check): array => [$check->name, $check->book->cents, $check->real?->cents], $accounts->checks));
         $this->assertSame([200_000, 461_000], [$accounts->publicFunding->received->cents, $accounts->publicFunding->income->cents]);
         $this->assertFalse($accounts->publicFunding->mayApply());
+    }
+
+    /**
+     * 1.000 € granted, 1.200 € came in by mistake, 1.000 € spent and the 200 € over given back: it
+     * paid for all that was spent and nobody owes anything
+     */
+    public function test_what_came_in_over_what_was_granted_and_was_given_back_changes_nothing(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $grant = $this->grantOf(100_000, '2026/14');
+        $this->comesIn($grant, 120_000, '2026-03-01');
+        $this->isSpentOn($grant, 100_000, '2026-04-01');
+        $this->isGivenBack($grant, 20_000, '2026-05-01');
+        $accounts = $this->shown($first);
+
+        $this->assertSame([['Subvenciones de la actividad', 120_000, -20_000], ['Reintegro de subvenciones', 20_000, -20_000], ['Material y juegos', 100_000, 0]], $this->results($accounts));
+        $this->assertSame([], $this->items($accounts));
+        $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: 0);
+    }
+
+    /**
+     * 1.200 € granted, collected and spent in 2026. In 2027 it is cut to 1.000 € and 200 € are given
+     * back: they are the loss of 2027, once, and nothing is left to give back
+     */
+    public function test_a_grant_cut_the_year_after_costs_what_was_given_back_once(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $grant = $this->grantOf(120_000, '2026/14');
+        $this->comesIn($grant, 120_000, '2026-03-01');
+        $this->isSpentOn($grant, 120_000, '2026-04-01');
+        $this->assertBalance($this->shown($first), socialFund: 0, earlier: 0, surplus: 0);
+        $second = $this->theFollowing($first);
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, ['reference' => '2026/14', 'granted' => Money::fromCents(100_000), 'grantedOn' => new DateTimeImmutable('2026-02-01')]));
+        $this->isGivenBack($grant, 20_000, '2027-05-01');
+        $accounts = $this->shown($second);
+
+        $this->assertSame([['Reintegro de subvenciones', 20_000, 0]], $this->results($accounts));
+        $this->assertSame([['overdrafts', 'Banco', 20_000, null]], $this->items($accounts));
+        $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: -20_000);
+    }
+
+    /**
+     * An invoice of a grant told as 1.200 € that is 900 € in the end: 900 € are spent, and the other
+     * 300 € that came in are still to be spent
+     */
+    public function test_something_pending_paid_with_less_spends_what_was_paid(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $grant = $this->grantOf(120_000, '2026/14');
+        $this->comesIn($grant, 120_000, '2026-03-01');
+        $pending = $this->aPending($first, cents: 120_000, concept: 'Carpas', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, grantId: $grant->id);
+        $this->assertBalance($this->shown($first), socialFund: 0, earlier: 0, surplus: 0);
+        $second = $this->theFollowing($first);
+        $this->anEntry(EntryKind::Expense, 90_000, '2027-01-15', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, settles: $pending->id, whole: true);
+        $accounts = $this->shown($second);
+
+        // It cost 300 € less than was told, and it is 300 € less of the grant
+        $this->assertSame([['Subvenciones de la actividad', 0, -30_000], ['Material y juegos', -30_000, 0]], $this->results($accounts));
+        $this->assertSame([['treasury', 'Banco', 30_000, null], ['grants_unspent', 'Ayuntamiento · 2026/14', 30_000, null]], $this->items($accounts));
+        $this->assertSame([-30_000, 90_000], [$accounts->grants[0]->spent->cents, $accounts->grants[0]->spentUntil->cents]);
+        $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: 0);
+    }
+
+    /**
+     * The same, and the payment is undone the year after: it is pending whole again
+     */
+    public function test_a_payment_of_something_pending_undone_leaves_it_as_it_was(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $grant = $this->grantOf(120_000, '2026/14');
+        $pending = $this->aPending($first, cents: 120_000, concept: 'Carpas', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, grantId: $grant->id);
+        $second = $this->theFollowing($first);
+        $paid = $this->anEntry(EntryKind::Expense, 90_000, '2027-01-15', categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, settles: $pending->id, whole: true);
+        $third = $this->theFollowing($second);
+        $this->reverse($paid->id, new ReversalDataDTO(new DateTimeImmutable('2028-02-01'), Money::fromCents(90_000), 'Contraasiento', 'No era esa factura'));
+        $accounts = $this->shown($third);
+
+        $this->assertSame([['payables', 'Carpas', 120_000, '2026'], ['grants_receivable', 'Ayuntamiento · 2026/14', 120_000, null]], $this->items($accounts));
+        $this->assertSame([30_000, 120_000], [$accounts->grants[0]->spent->cents, $accounts->grants[0]->spentUntil->cents]);
+        $this->assertSame([['Subvenciones de la actividad', 0, 30_000], ['Material y juegos', 30_000, 0]], $this->results($accounts));
+        $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: 0);
+    }
+
+    /**
+     * 400 € pending of one grant, paid and shared to another: they are spent once, of the second
+     */
+    public function test_something_pending_paid_with_another_grant_is_spent_of_that_one_alone(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $one = $this->grantOf(40_000, '2026/14');
+        $other = $this->editGrant($this->aGrant($one->activityId, reference: '2026/20')->id, $this->grantData($one->activityId, GrantStatus::Granted, ['reference' => '2026/20', 'granted' => Money::fromCents(40_000), 'grantedOn' => new DateTimeImmutable('2026-02-01')]));
+        $pending = $this->aPending($first, cents: 40_000, concept: 'Carpas', categoryId: $this->usual('Material y juegos'), activityId: $one->activityId, grantId: $one->id);
+        $this->assertBalance($this->shown($first), socialFund: 0, earlier: 0, surplus: 0);
+        $second = $this->theFollowing($first);
+        $this->anEntry(EntryKind::Expense, 40_000, '2027-01-15', categoryId: $this->usual('Material y juegos'), activityId: $one->activityId, grants: [$this->share($other, GrantShareKind::Spent, 40_000)], settles: $pending->id);
+        $accounts = $this->shown($second);
+
+        $this->assertSame([['overdrafts', 'Banco', 40_000, null], ['grants_receivable', 'Ayuntamiento · 2026/20', 40_000, null]], $this->items($accounts));
+        $this->assertSame([['2026/14', -40_000, 0], ['2026/20', 40_000, 40_000]], array_map(static fn (GrantOutcome $grant): array => [(string) $grant->reference, $grant->income->cents, $grant->earned->cents], $accounts->grants));
+        $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: 0);
+    }
+
+    /**
+     * 100 € paid for a joint order before the others give theirs: they are owed to the association
+     */
+    public function test_what_was_paid_for_others_in_advance_is_owed_by_them(): void
+    {
+        $bank = $this->anAccount();
+        $first = $this->firstYear(opening: $this->opening([$bank->id => 50_000]));
+        $order = $this->anEquityCategory('Pedido conjunto', EquityKind::ThirdParty)->id;
+        $this->anEntry(EntryKind::Equity, 10_000, categoryId: $order, movement: EquityMovement::ThirdPartyHandedOver);
+        $accounts = $this->shown($first);
+
+        $this->assertSame([['treasury', 'Banco', 40_000, null], ['third_party_advances', 'Pedido conjunto', 10_000, null]], $this->items($accounts));
+        $this->assertSame([50_000, 0], [$accounts->balance->assets()->cents, $accounts->balance->debts()->cents]);
+        $this->assertBalance($accounts, socialFund: 50_000, earlier: 0, surplus: 0);
+    }
+
+    /**
+     * 6.000 € of a grant come in the year after it was spent, with 1.000 € of fees: next to nothing of
+     * the income of the year, and most of what came in
+     */
+    public function test_public_funding_is_looked_at_as_it_came_in_and_as_it_counts(): void
+    {
+        [$first] = $this->anEmptyBank();
+        $grant = $this->grantOf(600_000, '2026/14');
+        $this->isSpentOn($grant, 600_000, '2026-04-01');
+        $this->anEntry(EntryKind::Income, 100_000);
+        $funding = $this->shown($first)->publicFunding;
+        $this->assertSame([0, 100_000, 600_000, 700_000], [$funding->received->cents, $funding->collected->cents, $funding->imputed->cents, $funding->income->cents]);
+        $this->assertTrue($funding->mayApply());
+
+        $second = $this->theFollowing($first);
+        $this->comesIn($grant, 600_000, '2027-03-01');
+        $this->anEntry(EntryKind::Income, 100_000, '2027-04-01');
+        $funding = $this->shown($second)->publicFunding;
+        $this->assertSame([600_000, 700_000, 0, 100_000], [$funding->received->cents, $funding->collected->cents, $funding->imputed->cents, $funding->income->cents]);
+        $this->assertTrue($funding->mayApply());
+    }
+
+    /**
+     * @return array{FiscalYear, Account}
+     */
+    private function anEmptyBank(): array
+    {
+        $bank = $this->anAccount();
+
+        return [$this->firstYear(opening: $this->opening([$bank->id => 0])), $bank];
+    }
+
+    private function theFollowing(FiscalYear $year): FiscalYear
+    {
+        $this->approved($year);
+        $following = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->travelTo($following->startsOn->format('Y').'-06-01 10:00:00');
+
+        return $following;
+    }
+
+    private function comesIn(Grant $grant, int $cents, string $on): void
+    {
+        $this->anEntry(EntryKind::Income, $cents, $on, categoryId: $this->usual('Subvenciones de la actividad'), activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Received, $cents)]);
+    }
+
+    private function isSpentOn(Grant $grant, int $cents, string $on): void
+    {
+        $this->anEntry(EntryKind::Expense, $cents, $on, categoryId: $this->usual('Material y juegos'), activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, $cents)]);
+    }
+
+    private function isGivenBack(Grant $grant, int $cents, string $on): void
+    {
+        $this->anEntry(EntryKind::Expense, $cents, $on, categoryId: $this->usual('Reintegro de subvenciones'), activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Repaid, $cents)]);
     }
 
     /**
