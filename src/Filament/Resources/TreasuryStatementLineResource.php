@@ -8,16 +8,19 @@ use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkActionGroup;
 use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
+use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ListStatementLines;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages\ManageStatementImports;
 use Modules\Treasury\Filament\Support\StatementLineActions;
+use Modules\Treasury\Filament\Support\StatementMatchActions;
 use Modules\Treasury\Filament\Support\StatementTexts;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -26,7 +29,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 /**
  * «Asociación → Tesorería → Extractos»: what the bank says, line by line, until somebody deals with
  * each. Only for whoever writes the ledger (TreasuryStatementLinePolicy), always through
- * StatementImportServiceInterface and StatementLineServiceInterface.
+ * StatementImportServiceInterface, StatementLineServiceInterface and StatementMatchServiceInterface.
  */
 final class TreasuryStatementLineResource extends BaseResource
 {
@@ -84,6 +87,7 @@ final class TreasuryStatementLineResource extends BaseResource
                     // On phones the day goes here: its column would push the actions out
                     ->description(static fn (TreasuryStatementLineModel $record, ListStatementLines $livewire): HtmlString => new HtmlString(
                         '<span class="sm:hidden">'.$record->occurred_on->format('d/m/Y').'</span>'
+                        .(($ledger = $livewire->ledgerOf($record)) === null ? '' : '<span class="block">'.e($ledger).'</span>')
                         .implode('', array_map(static fn (string $mark): string => '<span class="block" style="font-weight: 600">'.e($mark).'</span>', $livewire->marksOf($record))),
                     ))
                     ->searchable()
@@ -115,7 +119,10 @@ final class TreasuryStatementLineResource extends BaseResource
                     ->color(static fn (TreasuryStatementLineModel $record): string => TreasuryTexts::moneyColour(Money::fromCents($record->amount_cents)))
                     ->alignment(Alignment::End),
             ])
-            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['account', 'repeated']))
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query
+                ->select('treasury_statement_lines.*')
+                ->selectSub(TreasuryStatementLineModel::matchedCents(), 'matched_cents')
+                ->with(['account', 'repeated', 'matches.entry']))
             ->filters([
                 SelectFilter::make('account_id')
                     ->excludeWhenResolvingRecord()
@@ -125,19 +132,34 @@ final class TreasuryStatementLineResource extends BaseResource
                 SelectFilter::make('notice')
                     ->excludeWhenResolvingRecord()
                     ->label(StatementTexts::text('filters.notice'))
-                    ->options(['doubtful' => StatementTexts::text('filters.notices.doubtful')])
-                    ->query(static fn (Builder $query, array $data): Builder => ($data['value'] ?? null) === 'doubtful' ? $query->whereNotNull('repeats_line_id') : $query),
+                    ->options([
+                        'suggested' => StatementTexts::text('filters.notices.suggested'),
+                        'doubtful' => StatementTexts::text('filters.notices.doubtful'),
+                    ])
+                    ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'suggested' => $query->whereKey(app(StatementMatchServiceInterface::class)->suggested()),
+                        'doubtful' => $query->whereNotNull('repeats_line_id'),
+                        default => $query,
+                    }),
             ])
             ->recordActions([
                 ActionGroup::make([
                     RowDetailsAction::make(),
+                    StatementMatchActions::match(),
+                    StatementMatchActions::enter(),
+                    StatementMatchActions::undo(),
                     StatementLineActions::discard(),
                     StatementLineActions::recover(),
                 ]),
             ])
             ->toolbarActions([
-                StatementLineActions::discardMany(),
-                StatementLineActions::recoverMany(),
+                // In one menu: side by side they are wider than a phone
+                BulkActionGroup::make([
+                    StatementMatchActions::acceptMany(),
+                    StatementMatchActions::enterMany(),
+                    StatementLineActions::discardMany(),
+                    StatementLineActions::recoverMany(),
+                ]),
             ])
             ->emptyStateHeading(StatementTexts::text('empty.heading'))
             ->emptyStateDescription(StatementTexts::text('empty.description'))

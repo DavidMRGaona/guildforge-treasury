@@ -54,8 +54,8 @@ final class ChangeHistory
     /** The field that holds an account of the site, whose name is read when shown */
     private const string PERSON = 'checked_by';
 
-    /** What the payments of other modules write by themselves */
-    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value];
+    /** What the payments of other modules and the statements of the bank write by themselves */
+    private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value, ChangeAction::MatchedAlone->value];
 
     /** Deletions shown at once */
     private const int DELETED_SHOWN = 200;
@@ -312,7 +312,7 @@ final class ChangeHistory
             'statement_format' => TreasuryTexts::text('statements.formats.'.$value),
             'source_method' => TreasuryTexts::text('payments.methods.'.$value),
             'occurred_on', 'source_paid_on', 'voucher_issued_on', 'reverses_occurred_on', 'starts_on', 'ends_on', 'assembly_on', 'checked_on',
-            'granted_on', 'runs_from', 'runs_until', 'justify_by', 'statement_from', 'statement_to' => implode('/', array_reverse(explode('-', $value))),
+            'granted_on', 'runs_from', 'runs_until', 'justify_by', 'statement_from', 'statement_to', 'statement_on' => implode('/', array_reverse(explode('-', $value))),
             self::PERSON => TreasuryTexts::person($people[$value] ?? null),
             'checked_at' => app(TimezoneServiceInterface::class)->format(new DateTimeImmutable($value)),
             default => $value,

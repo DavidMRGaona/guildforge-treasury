@@ -36,7 +36,7 @@ final class StatementLineActions
         return self::discarding(Action::make(self::DISCARD))
             ->authorize('update')
             // Not taken away with its dialog open when somebody else has just done it: it says so
-            ->visible(static fn (object $livewire, TreasuryStatementLineModel $record): bool => ! $record->isDiscarded() || OpenDialog::isOf($livewire, self::DISCARD, $record))
+            ->visible(static fn (object $livewire, TreasuryStatementLineModel $record): bool => (! $record->isDiscarded() && ! $record->isSettled()) || OpenDialog::isOf($livewire, self::DISCARD, $record))
             ->action(static function (Action $action, TreasuryStatementLineModel $record, array $data): void {
                 self::discardAll($action, [$record->id], $data);
             });

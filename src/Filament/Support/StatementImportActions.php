@@ -23,7 +23,7 @@ final class StatementImportActions
                 try {
                     self::imports()->undo($id, $read, EntryActions::actor());
                 } catch (StatementRefusedException $refused) {
-                    return StatementTexts::refusal($refused->reason);
+                    return StatementTexts::refusal($refused->reason, $refused->name);
                 } catch (StatementNotFoundException) {
                     // Undone meanwhile: what was asked is done
                 }
@@ -51,6 +51,8 @@ final class StatementImportActions
         return implode(' ', array_filter([
             StatementTexts::choice('undo.lines', $undoing->lines),
             $undoing->discarded === 0 ? null : StatementTexts::choice('undo.discarded', $undoing->discarded),
+            $undoing->matched === 0 ? null : StatementTexts::choice('undo.matched', $undoing->matched),
+            $undoing->entered === 0 ? null : StatementTexts::choice('undo.entered', $undoing->entered),
             $undoing->back === 0 ? null : StatementTexts::choice('undo.back', $undoing->back),
             StatementTexts::text('undo.later'),
         ]));

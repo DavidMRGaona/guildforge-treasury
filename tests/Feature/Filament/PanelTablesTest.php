@@ -34,6 +34,7 @@ use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\StatementLineActions;
+use Modules\Treasury\Filament\Support\StatementMatchActions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Filament\AssertsGlobalSearchConvention;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -90,7 +91,7 @@ final class PanelTablesTest extends ModuleTestCase
             'statement lines' => [
                 ListStatementLines::class,
                 ['occurred_on' => 'sm', 'text' => null, 'account' => 'xl', 'value_on' => '2xl', 'balance' => '2xl', 'amount' => null],
-                [StatementLineActions::DISCARD, StatementLineActions::RECOVER],
+                [StatementMatchActions::MATCH, StatementMatchActions::ENTER, StatementMatchActions::UNDO, StatementLineActions::DISCARD, StatementLineActions::RECOVER],
             ],
             'statements imported' => [
                 ManageStatementImports::class,

@@ -67,6 +67,13 @@ interface StatementRepositoryInterface
     public function countsOf(string $importId): array;
 
     /**
+     * The days of its lines that go with some entry
+     *
+     * @return list<DateTimeImmutable>
+     */
+    public function matchedDaysOf(string $importId): array;
+
+    /**
      * With its lines
      */
     public function deleteImport(string $id): void;
@@ -79,6 +86,10 @@ interface StatementRepositoryInterface
      * @return list<StatementLine>
      */
     public function lockLines(array $ids): array;
+
+    public function lockLine(string $id): ?StatementLine;
+
+    public function findLine(string $id): ?StatementLine;
 
     /**
      * Only what is done with it

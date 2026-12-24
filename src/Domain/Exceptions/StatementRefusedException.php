@@ -10,7 +10,7 @@ use Modules\Treasury\Domain\Enums\StatementRefusal;
 final class StatementRefusedException extends DomainException
 {
     /**
-     * @param  string|null  $name  of the account it is really of
+     * @param  string|null  $name  of the account it is really of, or of the entry that stays
      */
     private function __construct(public readonly StatementRefusal $reason, public readonly ?string $name)
     {

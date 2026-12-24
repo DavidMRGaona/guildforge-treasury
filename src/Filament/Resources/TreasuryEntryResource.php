@@ -8,6 +8,7 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
+use Closure;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -46,6 +47,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategory
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 
 /**
  * «Asociación → Tesorería»: the ledger, the module's main entry. Seen with any treasury permission,
@@ -185,6 +188,14 @@ final class TreasuryEntryResource extends BaseResource
                         ->state(static fn (TreasuryEntryModel $record): string => $record->payment_id !== null && $record->created_by === null
                             ? self::text('automatic.by')
                             : TreasuryTexts::person($record->creator)),
+                    TextEntry::make('statement')
+                        ->label(self::text('fields.statement'))
+                        ->visible(static fn (TreasuryEntryModel $record): bool => $record->bankLines()->isNotEmpty())
+                        // Its day and nothing else: the text of the bank is only for whoever looks after the ledger
+                        ->state(static fn (TreasuryEntryModel $record): array => array_values($record->bankLines()->map(static fn (TreasuryStatementLineModel $line): string => self::text('statement_line', [
+                            'account' => $line->account->name, 'day' => $line->occurred_on->format('d/m/Y'),
+                        ]))->all()))
+                        ->listWithLineBreaks(),
                     TextEntry::make('concept')
                         ->label(self::text('fields.concept'))
                         ->columnSpanFull(),
@@ -306,10 +317,12 @@ final class TreasuryEntryResource extends BaseResource
                     ->options([
                         'by_hand' => self::text('filters.origins.by_hand'),
                         'automatic' => self::text('filters.origins.automatic'),
+                        'statement' => self::text('filters.origins.statement'),
                     ])
                     ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
-                        'by_hand' => $query->whereNull('payment_id'),
+                        'by_hand' => $query->whereNull('payment_id')->whereDoesntHave('statementMatches', static fn (Builder $matches): Builder => $matches->where('is_entered', true)),
                         'automatic' => $query->whereNotNull('payment_id'),
+                        'statement' => $query->whereHas('statementMatches', static fn (Builder $matches): Builder => $matches->where('is_entered', true)),
                         default => $query,
                     }),
                 SelectFilter::make('notice')
@@ -320,6 +333,7 @@ final class TreasuryEntryResource extends BaseResource
                         'source_unavailable' => self::text('filters.notices.source_unavailable'),
                         'big_prize' => self::text('filters.notices.big_prize'),
                         'grant_unshared' => self::text('filters.notices.grant_unshared'),
+                        'no_bank_line' => self::text('filters.notices.no_bank_line'),
                     ])
                     ->query(static fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
                         'unclassified' => self::unclassified($query),
@@ -330,6 +344,7 @@ final class TreasuryEntryResource extends BaseResource
                         'grant_unshared' => GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
                             ->whereNull('reverses_entry_id')
                             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value))),
+                        'no_bank_line' => self::withoutBankLine($query),
                         default => $query,
                     }),
             ])
@@ -389,6 +404,33 @@ final class TreasuryEntryResource extends BaseResource
             ->whereHas('payment', static fn (Builder $payment): Builder => $payment->whereNotNull('unavailable_since'));
     }
 
+    /**
+     * Those of an account and a day the bank has given a statement of, that go with none of its lines:
+     * a charge that never came, or one written twice. A correction is no movement of the bank.
+     *
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    public static function withoutBankLine(Builder $query): Builder
+    {
+        $isMissing = static fn (string $column): Closure => static fn (Builder $side): Builder => $side
+            ->whereExists(TreasuryStatementImportModel::query()
+                ->whereColumn('treasury_statement_imports.account_id', 'treasury_entries.'.$column)
+                ->whereColumn('treasury_statement_imports.from_on', '<=', 'treasury_entries.occurred_on')
+                ->whereColumn('treasury_statement_imports.to_on', '>=', 'treasury_entries.occurred_on'))
+            // One that adds up to its line no more is as good as none
+            ->whereNotExists(TreasuryStatementLineModel::query()
+                ->settled()
+                ->whereHas('matches', static fn (Builder $matches): Builder => $matches
+                    ->whereColumn('treasury_statement_matches.entry_id', 'treasury_entries.id')
+                    ->whereColumn('treasury_statement_matches.account_id', 'treasury_entries.'.$column)));
+
+        return $query
+            ->whereNull('reverses_entry_id')
+            ->whereDoesntHave('reversals')
+            ->where(static fn (Builder $sides): Builder => $sides->where($isMissing('account_id'))->orWhere($isMissing('to_account_id')));
+    }
+
     public static function getPages(): array
     {
         return [
@@ -438,7 +480,7 @@ final class TreasuryEntryResource extends BaseResource
         return $record->effect_cents < 0 ? $record->account->name.' → '.$to->name : $to->name.' → '.$record->account->name;
     }
 
-    private static function summary(TreasuryEntryModel $record): string
+    public static function summary(TreasuryEntryModel $record): string
     {
         return $record->occurred_on->format('d/m/Y').' · '.$record->concept.' · '.self::amount($record);
     }

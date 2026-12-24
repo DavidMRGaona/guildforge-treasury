@@ -175,6 +175,18 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
         return ['lines' => (clone $lines)->count(), 'discarded' => $lines->whereNotNull('discard_reason')->count()];
     }
 
+    public function matchedDaysOf(string $importId): array
+    {
+        return array_values(TreasuryStatementLineModel::query()
+            ->where('import_id', $importId)
+            ->whereHas('matches')
+            ->distinct()
+            ->orderBy('occurred_on')
+            ->get(['occurred_on'])
+            ->map(static fn (TreasuryStatementLineModel $line): DateTimeImmutable => new DateTimeImmutable($line->occurred_on->format('Y-m-d')))
+            ->all());
+    }
+
     public function deleteImport(string $id): void
     {
         TreasuryStatementLineModel::query()->where('import_id', $id)->delete();
@@ -184,6 +196,18 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
     public function lockLines(array $ids): array
     {
         return array_values(TreasuryStatementLineModel::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->map($this->toLine(...))->all());
+    }
+
+    public function lockLine(string $id): ?StatementLine
+    {
+        return $this->lockLines([$id])[0] ?? null;
+    }
+
+    public function findLine(string $id): ?StatementLine
+    {
+        $line = TreasuryStatementLineModel::query()->find($id);
+
+        return $line instanceof TreasuryStatementLineModel ? $this->toLine($line) : null;
     }
 
     private function toLine(TreasuryStatementLineModel $line): StatementLine
@@ -199,6 +223,8 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             discardNote: $line->discard_note,
             discardedBy: $line->discarded_by,
             discardedAt: $line->discarded_at === null ? null : DateTimeImmutable::createFromInterface($line->discarded_at)->setTimezone(new DateTimeZone('UTC')),
+            isLoose: $line->is_loose,
+            isDoubtful: $line->repeats_line_id !== null,
         );
     }
 
@@ -210,6 +236,7 @@ final readonly class EloquentStatementRepository implements StatementRepositoryI
             'discard_note' => $line->discardNote,
             'discarded_by' => $line->discardedBy,
             'discarded_at' => $line->discardedAt,
+            'is_loose' => $line->isLoose,
         ])->getAttributes();
 
         TreasuryStatementLineModel::query()->whereKey($line->id)->update($changed);

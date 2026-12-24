@@ -33,6 +33,10 @@ final class StatementLine
         public private(set) ?string $discardNote = null,
         public private(set) ?string $discardedBy = null,
         public private(set) ?DateTimeImmutable $discardedAt = null,
+        /** Somebody undid its match: it is never matched by itself again */
+        public private(set) bool $isLoose = false,
+        /** It may be another one again: never matched by itself either */
+        public readonly bool $isDoubtful = false,
     ) {}
 
     public function isDiscarded(): bool
@@ -55,6 +59,11 @@ final class StatementLine
         $this->discardNote = $note === '' ? null : $note;
         $this->discardedBy = $actorId;
         $this->discardedAt = $now;
+    }
+
+    public function loosen(): void
+    {
+        $this->isLoose = true;
     }
 
     public function recover(): void

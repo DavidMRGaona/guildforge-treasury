@@ -32,6 +32,15 @@ enum ChangeAction: string
     /** Its source changed it, and no year takes the correction yet */
     case ChangeWaits = 'change_waits';
 
+    /** Somebody said it is what a line of the bank says */
+    case Matched = 'matched';
+
+    /** It is what a line of the bank says, with nothing else it could be */
+    case MatchedAlone = 'matched_alone';
+
+    /** It is not, or not any more */
+    case Unmatched = 'unmatched';
+
     /** Its source annulled it */
     case Annulled = 'annulled';
 

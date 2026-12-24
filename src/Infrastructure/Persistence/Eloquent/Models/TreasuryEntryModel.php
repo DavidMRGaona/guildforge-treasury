@@ -47,6 +47,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
  * @property-read TreasuryEntryModel|null $reversed
  * @property-read Collection<int, TreasuryEntryModel> $reversals
  * @property-read Collection<int, TreasuryVoucherModel> $vouchers
+ * @property-read Collection<int, TreasuryStatementMatchModel> $statementMatches
  * @property-read UserModel|null $creator
  */
 final class TreasuryEntryModel extends Model
@@ -155,6 +156,29 @@ final class TreasuryEntryModel extends Model
     public function vouchers(): HasMany
     {
         return $this->hasMany(TreasuryVoucherModel::class, 'entry_id')->orderBy('sort');
+    }
+
+    /**
+     * The lines of the bank it goes with, one per account at most
+     *
+     * @return HasMany<TreasuryStatementMatchModel, $this>
+     */
+    public function statementMatches(): HasMany
+    {
+        return $this->hasMany(TreasuryStatementMatchModel::class, 'entry_id')->orderBy('id');
+    }
+
+    /**
+     * The lines of the bank it really is: those whose entries still add up to them
+     *
+     * @return Collection<int, TreasuryStatementLineModel>
+     */
+    public function bankLines(): Collection
+    {
+        return $this->statementMatches
+            ->map(static fn (TreasuryStatementMatchModel $match): TreasuryStatementLineModel => $match->line)
+            ->filter(static fn (TreasuryStatementLineModel $line): bool => $line->isSettled())
+            ->values();
     }
 
     /**
