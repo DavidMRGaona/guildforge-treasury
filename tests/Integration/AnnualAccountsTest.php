@@ -314,7 +314,7 @@ final class AnnualAccountsTest extends ModuleTestCase
         $accounts = $this->shown($second);
 
         $this->assertSame([['overdrafts', 'Banco', 40_000, null], ['grants_receivable', 'Ayuntamiento · 2026/20', 40_000, null]], $this->items($accounts));
-        $this->assertSame([['2026/14', -40_000, 0], ['2026/20', 40_000, 40_000]], array_map(static fn (GrantOutcome $grant): array => [(string) $grant->reference, $grant->income->cents, $grant->earned->cents], $accounts->grants));
+        $this->assertSame([['2026/14', -40_000, 0], ['2026/20', 40_000, 40_000]], array_map(static fn (GrantOutcome $grant): array => [$grant->reference, $grant->income->cents, $grant->earned->cents], $accounts->grants));
         $this->assertBalance($accounts, socialFund: 0, earlier: 0, surplus: 0);
     }
 
