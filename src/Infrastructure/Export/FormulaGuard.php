@@ -21,8 +21,8 @@ final class FormulaGuard
         /(^|[,;\t\r\n])(?:
             ["']*(?=[=+\-@])                          # right away, any of them
             |[ "']*(?=[=@])                           # after a space, those no text starts with
-            |[ "']*(?=[+\-][^,;\t\r\n]*[(|!=])       # after a space, a sign of something that calls or asks for more
-        )/x
+            |[ "']*(?=[+\-].*[(|!=])                  # after a space, a sign with a call anywhere after it: a cell may hold separators
+        )/xs
         REGEX;
 
     /**
