@@ -34,7 +34,7 @@ final class CsvFileTest extends TestCase
      */
     public function test_nothing_runs_however_the_file_is_split(): void
     {
-        $texts = ['x,=1+1' => "x,'=1+1", 'x;=1+1' => "x;'=1+1", "x\n@SUM(A1)" => "x\n'@SUM(A1)", 'x,"=1+1"' => 'x,"\'=1+1"', 'Luz, -5 y =' => 'Luz, -5 y =', 'a-b, c+d' => 'a-b, c+d', 'x; =1+1' => "x; '=1+1", ' @SUM(A1)' => "' @SUM(A1)", 'x, "=1"' => 'x, "\'=1"'];
+        $texts = ['x,=1+1' => "x,'=1+1", 'x;=1+1' => "x;'=1+1", "x\n@SUM(A1)" => "x\n'@SUM(A1)", 'x,"=1+1"' => 'x,"\'=1+1"', 'Luz, -5 €' => 'Luz, -5 €', 'Luz, - enero' => 'Luz, - enero', 'x, +2+cmd|calc!A0' => "x, '+2+cmd|calc!A0", ' -SUM(A1)' => " '-SUM(A1)", 'a-b, c+d' => 'a-b, c+d', 'x; =1+1' => "x; '=1+1", ' @SUM(A1)' => " '@SUM(A1)", 'x, "=1"' => 'x, "\'=1"'];
         $bytes = (new CsvFile)->bytes(new ExportSheet('Libro', [], array_map(static fn (string $text): array => ['01/03/2026', $text], array_keys($texts))));
         $stream = fopen('php://temp', 'w+b') ?: $this->fail();
         fwrite($stream, substr($bytes, 3));
@@ -45,7 +45,7 @@ final class CsvFileTest extends TestCase
         }
 
         foreach (preg_split('/[,;\n]/', $bytes) ?: [] as $cell) {
-            $this->assertDoesNotMatchRegularExpression('/^(?:"*[=+\-@]|[ "]*[=@])/', $cell);
+            $this->assertDoesNotMatchRegularExpression('/^(?:"*[=+\-@]|[ "]*[=@]|[ "]*[+\-].*[(|!=])/', $cell);
         }
     }
 
