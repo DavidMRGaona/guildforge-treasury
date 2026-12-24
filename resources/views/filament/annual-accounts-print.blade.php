@@ -40,6 +40,7 @@
                     $accounts = $closing->accounts;
                     $result = $accounts->result;
                     $balance = $accounts->balance;
+                    $grants = AnnualAccountsTexts::grants($accounts->grants);
                     $activities = array_filter($accounts->activities, static fn ($activity): bool => $activity->isOfYear());
                 @endphp
 
@@ -173,8 +174,8 @@
                 @endif
 
                 <h2>5. {{ $text('parts.grants') }}</h2>
-                @if ($accounts->grants === [])
-                    <p class="empty">{{ $closingText('grants.none') }}</p>
+                @if ($grants === [])
+                    <p class="empty">{{ $text('no_grants') }}</p>
                 @else
                     <div class="scroll" role="region" tabindex="0" aria-label="{{ $text('parts.grants') }}"><table>
                         <thead>
@@ -187,7 +188,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($accounts->grants as $grant)
+                            @foreach ($grants as $grant)
                                 <tr>
                                     <td>
                                         {{ $grant->label() }}

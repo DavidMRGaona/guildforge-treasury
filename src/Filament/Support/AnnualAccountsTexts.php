@@ -11,11 +11,13 @@ use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\BalanceSection;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceSheet;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BudgetOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CategoryResult;
+use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\IncomeStatement;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
@@ -66,12 +68,14 @@ final class AnnualAccountsTexts
     public static function facts(YearAccountsDTO $closing, ?TreasuryAnnualAccountsModel $kept): array
     {
         $isKept = ! $closing->year->isOpen();
+        // Approved while this was being read: they still say they wait, so nothing of the assembly goes with them
+        $isApproved = self::standing($closing->year) === self::APPROVED;
         $facts = [
             [self::text('facts.period'), TreasuryTexts::period($closing->accounts->startsOn, $closing->accounts->endsOn)],
             [self::text('facts.standing'), self::text('standings.'.self::standing($closing->year))],
             [self::text('facts.closed_on'), $isKept && $kept?->closed_at !== null ? app(TimezoneServiceInterface::class)->toDisplay($kept->closed_at)->setTime(0, 0) : null],
-            [self::text('facts.assembly_on'), $isKept ? $kept?->assembly_on : null],
-            [self::text('facts.minutes'), $isKept ? $kept?->minutes : null],
+            [self::text('facts.assembly_on'), $isApproved ? $kept?->assembly_on : null],
+            [self::text('facts.minutes'), $isApproved ? $kept?->minutes : null],
         ];
 
         return array_values(array_filter($facts, static fn (array $fact): bool => $fact[1] !== null));
@@ -103,7 +107,7 @@ final class AnnualAccountsTexts
     }
 
     /**
-     * What there is, or what is owed: each account on its own, and the rest added up by section and year
+     * What there is, or what is owed: each account on its own, overdrawn or not, and the rest added up by section and year
      *
      * @return list<array{string, Money}>
      */
@@ -113,9 +117,13 @@ final class AnnualAccountsTexts
 
         foreach (BalanceSection::of($assets) as $section) {
             foreach ($balance->of($section) as $item) {
-                $name = $section === BalanceSection::Treasury ? $item->name : self::sectionOf($item);
+                $name = match ($section) {
+                    BalanceSection::Treasury => $item->name,
+                    BalanceSection::Overdrafts => self::text('overdrawn', ['name' => $item->name]),
+                    default => self::sectionOf($item),
+                };
                 // Two accounts may be called the same, so they are never added up
-                $key = $section === BalanceSection::Treasury ? 'account '.count($rows) : $name;
+                $key = in_array($section, [BalanceSection::Treasury, BalanceSection::Overdrafts], true) ? 'account '.count($rows) : $name;
                 $rows[$key] = [$name, isset($rows[$key]) ? $rows[$key][1]->plus($item->amount) : $item->amount];
             }
         }
@@ -164,29 +172,42 @@ final class AnnualAccountsTexts
     /**
      * Each category with what was expected and what there has been, and what each type adds up to
      *
-     * @return list<array{name: string, planned: Money|null, actual: Money, difference: Money|null, isTotal: bool}>
+     * @return list<array{name: string, type: CategoryType|null, planned: Money|null, actual: Money, difference: Money|null, isTotal: bool}> the totals are of no type
      */
     public static function budgetRows(BudgetOutcome $budget): array
     {
         $isCompared = $budget->version !== null;
-        $row = static fn (string $name, ?Money $planned, Money $actual, bool $isTotal): array => [
-            'name' => $name, 'planned' => $planned, 'actual' => $actual,
-            'difference' => $isCompared ? $actual->minus($planned ?? Money::zero()) : null, 'isTotal' => $isTotal,
+        $row = static fn (string $name, ?CategoryType $type, ?Money $planned, Money $actual): array => [
+            'name' => $name, 'type' => $type, 'planned' => $planned, 'actual' => $actual,
+            'difference' => $isCompared ? $actual->minus($planned ?? Money::zero()) : null, 'isTotal' => ! $type instanceof CategoryType,
         ];
         $rows = [];
 
         foreach ([CategoryType::Income, CategoryType::Expense] as $type) {
             foreach ($budget->of($type) as $category) {
-                $rows[] = $row($category->name, $category->planned, $category->actual, false);
+                $rows[] = $row($category->name, $type, $category->planned, $category->actual);
             }
 
-            $rows[] = $row(TreasuryTexts::text('budgets.table.totals.'.$type->value), $budget->planned($type), $budget->actual($type), true);
+            $rows[] = $row(TreasuryTexts::text('budgets.table.totals.'.$type->value), null, $budget->planned($type), $budget->actual($type));
         }
 
         $planned = $budget->planned(CategoryType::Income)?->minus($budget->planned(CategoryType::Expense) ?? Money::zero());
-        $rows[] = $row(TreasuryTexts::text('budgets.table.totals.result'), $planned, $budget->actual(CategoryType::Income)->minus($budget->actual(CategoryType::Expense)), true);
+        $rows[] = $row(TreasuryTexts::text('budgets.table.totals.result'), null, $planned, $budget->actual(CategoryType::Income)->minus($budget->actual(CategoryType::Expense)));
 
         return $rows;
+    }
+
+    /**
+     * Those that say something of the year: one closed in an earlier one stays in the accounts for ever,
+     * with nothing in it
+     *
+     * @param  list<GrantOutcome>  $grants
+     * @return list<GrantOutcome>
+     */
+    public static function grants(array $grants): array
+    {
+        return array_values(array_filter($grants, static fn (GrantOutcome $grant): bool => $grant->status !== GrantStatus::Closed
+            || array_any([$grant->received, $grant->spent, $grant->repaid, $grant->income, $grant->position], static fn (Money $amount): bool => $amount->cents !== 0)));
     }
 
     public static function line(ModelLine $line): string

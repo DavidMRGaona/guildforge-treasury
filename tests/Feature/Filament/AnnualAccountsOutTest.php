@@ -15,12 +15,18 @@ use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\BalanceSection;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
+use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceSheet;
+use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -34,6 +40,7 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
+use Modules\Treasury\Filament\Support\AnnualAccountsTexts;
 use Modules\Treasury\Filament\Support\ClosingExport;
 use Modules\Treasury\Filament\Support\ExportAction;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
@@ -121,10 +128,18 @@ final class AnnualAccountsOutTest extends ModuleTestCase
     {
         $this->aWholeYear();
         $this->approved($this->year);
-        TreasuryCategoryModel::query()->where('name', 'Alquiler del local')->update(['name' => 'Otro nombre']);
+        $before = $this->figuresOf($this->sheet());
+        TreasuryCategoryModel::query()->update(['name' => DB::raw("'Otro nombre ' || id")]);
         DB::table('treasury_entries')->update(['effect_cents' => 1, 'amount_cents' => 1]);
+        DB::table('treasury_activities')->update(['name' => 'Otro nombre']);
+        DB::table('treasury_accounts')->update(['name' => DB::raw("'Otro nombre ' || id")]);
+        DB::table('treasury_grants')->update(['granter' => 'Otro nombre', 'granted_cents' => 1]);
+        DB::table('treasury_budgets')->update(['minutes' => 'Otro nombre', 'assembly_on' => '2026-01-01']);
+        DB::table('treasury_budget_lines')->update(['amount_cents' => 1, 'category_name' => 'Otro nombre']);
 
         $this->sheet()->assertSee(['Alquiler del local', '-300,00 €', '585,00 €'])->assertDontSee('Otro nombre');
+        $this->assertSame($before, $this->figuresOf($this->sheet()));
+        $this->assertStringNotContainsString('Otro nombre', (string) json_encode($this->book()));
         $this->assertContains(['Alquiler del local', 'Gasto', 'Otros gastos de la actividad', 300, 0, 300], $this->book()['Resultado por partidas']);
     }
 
@@ -136,6 +151,65 @@ final class AnnualAccountsOutTest extends ModuleTestCase
 
         $this->sheet()->assertOk()->assertSee('No se puede leer la copia de las cuentas')->assertDontSee(['€', 'window.print()', 'Vº Bº de la presidencia']);
         Livewire::test(ViewClosing::class, ['record' => $this->year->id])->assertActionHidden(ClosingExport::PRINT)->assertActionHidden(ExportAction::NAME);
+    }
+
+    /**
+     * An open year starts from what the one before was closed with
+     */
+    public function test_an_open_year_says_nothing_either_when_the_one_before_cannot_be_read(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $page = Livewire::test(ViewClosing::class, ['record' => $next->id]);
+        $this->closed($this->year);
+        TreasuryAnnualAccountsModel::query()->update(['figures' => '{}']);
+
+        $this->get(FiscalYearResource::getUrl('accounts-sheet', ['record' => $next->id]))->assertOk()->assertSee('No se puede leer la copia de las cuentas')->assertDontSee(['€', 'window.print()']);
+        ExportAction::download(static fn (): array => ClosingExport::sheets(app(ClosingServiceInterface::class)->show($next->id), null), static fn (): string => 'x');
+        $page->assertNotified('No se puede leer la copia de las cuentas');
+    }
+
+    /**
+     * What the assembly said goes only with accounts that say they are approved
+     */
+    public function test_approved_while_they_are_read_they_do_not_say_two_things(): void
+    {
+        $this->closed($this->year);
+        $read = app(ClosingServiceInterface::class)->show($this->year->id);
+        $this->approveYear($this->year->id);
+
+        $facts = array_column(AnnualAccountsTexts::facts($read, TreasuryAnnualAccountsModel::query()->sole()), 0);
+
+        $this->assertSame(['Período', 'Estado', 'Cerradas el'], $facts);
+    }
+
+    public function test_each_account_is_told_on_its_own_overdrawn_or_not(): void
+    {
+        $item = static fn (BalanceSection $section, string $name, int $cents): BalanceItem => new BalanceItem($section, $name, Money::fromCents($cents));
+        $balance = new BalanceSheet([
+            $item(BalanceSection::Treasury, 'Caja', 100), $item(BalanceSection::Treasury, 'Caja', 200),
+            $item(BalanceSection::Overdrafts, 'Banco', 300), $item(BalanceSection::Overdrafts, 'Otro banco', 400),
+            $item(BalanceSection::Loans, 'Préstamo de Ana', 500), $item(BalanceSection::Loans, 'Préstamo de Luis', 600),
+        ], Money::zero(), Money::zero(), Money::zero());
+
+        $told = static fn (bool $assets): array => array_map(static fn (array $row): array => [$row[0], $row[1]->cents], AnnualAccountsTexts::side($balance, $assets));
+
+        $this->assertSame([['Caja', 100], ['Caja', 200]], $told(true));
+        $this->assertSame([['Banco, en descubierto', 300], ['Otro banco, en descubierto', 400], ['Préstamos por devolver', 1_100]], $told(false));
+    }
+
+    public function test_a_grant_closed_in_an_earlier_year_is_not_told_for_ever(): void
+    {
+        $grant = static fn (string $reference, GrantStatus $status, int $received = 0, int $position = 0): GrantOutcome => new GrantOutcome(
+            $reference, 'Ayuntamiento', $reference, 'Jornadas', $status, Money::fromCents(100), null, Money::fromCents($received), Money::zero(), Money::zero(),
+            Money::fromCents(100), Money::fromCents(100), Money::zero(), Money::zero(), Money::fromCents(100), Money::fromCents(100), Money::fromCents($position),
+        );
+
+        $told = AnnualAccountsTexts::grants([
+            $grant('done', GrantStatus::Closed), $grant('moved', GrantStatus::Closed, received: 1), $grant('owed', GrantStatus::Closed, position: -1), $grant('starting', GrantStatus::Granted),
+        ]);
+
+        $this->assertSame(['moved', 'owed', 'starting'], array_column($told, 'reference'));
     }
 
     public function test_the_workbook_has_a_sheet_for_each_part_and_the_concepts_apart(): void
@@ -156,7 +230,8 @@ final class AnnualAccountsOutTest extends ModuleTestCase
             ['Subvenciones cobradas y sin gastar', 500], ['Total de lo que se debe', 685], ['Fondo social inicial', 100], ['Excedentes de ejercicios anteriores', 0],
             ['Excedente del ejercicio', 585], ['Patrimonio neto', 685],
         ], $book['Balance']);
-        $this->assertContains(['Donaciones', 500, 1000, 500], $book['Presupuesto']);
+        $this->assertContains(['Donaciones', 'Ingreso', 500, 1000, 500], $book['Presupuesto']);
+        $this->assertContains(['Suministros', 'Gasto', '', 115, 115], $book['Presupuesto']);
         $this->assertSame(['Jornadas de prueba', 200, 200, 0], $book['Actividades'][1]);
         $this->assertSame(['Ayuntamiento · 2026/14', 'Jornadas de prueba', 'Concedida', 1000, 700, 200, 0, 200, '', 500], $book['Subvenciones'][1]);
         $this->assertContains(['Pendiente de pago', self::NAMED, '2026', 25], $book['Detalle del balance']);
@@ -175,11 +250,17 @@ final class AnnualAccountsOutTest extends ModuleTestCase
         $page->assertFileDownloaded('cuentas-2026-provisionales.csv');
         $rows = $this->csvRows($bytes);
 
-        $this->assertSame(['Apartado', 'Concepto', 'Cifra', 'Importe'], $rows[0]);
-        $this->assertSame(['Resultado por partidas', 'Donaciones', 'Libro', '1000,00'], $rows[1]);
-        $this->assertContains(['Balance', 'Pendiente de pago, de 2026', 'Importe', '115,00'], $rows);
-        $this->assertContains(['Balance', 'Patrimonio neto', 'Importe', '685,00'], $rows);
-        $this->assertContains(['Cuenta de resultados', 'Otros gastos de la actividad', 'Importe', '-415,00'], $rows);
+        $this->assertSame(['Ejercicio', 'Estado', 'Apartado', 'Concepto', 'Tipo', 'Cifra', 'Importe'], $rows[0]);
+        // Every row says of which year it is and how it stands, wherever it ends up
+        $this->assertSame([['2026', 'Provisionales']], array_values(array_unique(array_map(static fn (array $row): array => array_slice($row, 0, 2), array_slice($rows, 1)), SORT_REGULAR)));
+        $rows = array_map(static fn (array $row): array => array_slice($row, 2), $rows);
+        $this->assertSame(['Resultado por partidas', 'Donaciones', 'Ingreso', 'Libro', '1000,00'], $rows[1]);
+        // An expense is above zero here, so its type is what tells it from an income
+        $this->assertContains(['Resultado por partidas', 'Suministros', 'Gasto', 'Ejercicio', '115,00'], $rows);
+        $this->assertContains(['Presupuesto', 'Suministros', 'Gasto', 'Real', '115,00'], $rows);
+        $this->assertContains(['Balance', 'Pendiente de pago, de 2026', '', 'Importe', '115,00'], $rows);
+        $this->assertContains(['Balance', 'Patrimonio neto', '', 'Importe', '685,00'], $rows);
+        $this->assertContains(['Cuenta de resultados', 'Otros gastos de la actividad', '', 'Importe', '-415,00'], $rows);
         foreach ([self::NAMED, 'Luz de diciembre', 'Préstamo de Ana', 'Un año tranquilo'] as $text) {
             $this->assertStringNotContainsString($text, $bytes);
         }
@@ -192,7 +273,7 @@ final class AnnualAccountsOutTest extends ModuleTestCase
 
     public function test_what_there_is_not_is_said(): void
     {
-        $this->sheet()->assertSee(['Sin presupuesto aprobado.', 'Ninguna actividad ha tenido', 'Ninguna subvención tiene', 'Sin memoria.'])->assertDontSee('Valor del inventario');
+        $this->sheet()->assertSee(['Sin presupuesto aprobado.', 'Ninguna actividad ha tenido', 'Ninguna subvención ha estado en marcha en este ejercicio.', 'Sin memoria.'])->assertDontSee('Valor del inventario');
         $this->assertSame([['Sin memoria.']], $this->book()['Memoria']);
     }
 
@@ -221,6 +302,7 @@ final class AnnualAccountsOutTest extends ModuleTestCase
         app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::ReadOnly, 'log-id');
 
         $this->assertArrayHasKey('Balance', $this->book());
+        Livewire::test(PrintAnnualAccounts::class, ['record' => $this->year->id])->assertOk()->assertSee(['Cuentas anuales del ejercicio 2026', 'Patrimonio neto', '(solo mirar)']);
     }
 
     public function test_the_sheet_says_that_somebody_is_impersonating(): void
@@ -264,6 +346,18 @@ final class AnnualAccountsOutTest extends ModuleTestCase
         $this->aPending($this->year, PendingDirection::Payable, 2_500, self::NAMED);
         $closings = app(ClosingServiceInterface::class);
         $closings->saveReport($this->year->id, new AnnualReport('Un año tranquilo.', Money::fromCents(234_500), 'Inventario a 31/12/2026'), $closings->show($this->year->id)->report->fingerprint(), null);
+    }
+
+    /**
+     * What the sheet says, without what changes from one request to another
+     *
+     * @param  TestResponse<Response>  $sheet
+     */
+    private function figuresOf(TestResponse $sheet): string
+    {
+        preg_match('#<article class="sheet">.*</article>#s', (string) $sheet->getContent(), $article);
+
+        return $article[0] ?? $this->fail('There is no sheet');
     }
 
     private function url(): string

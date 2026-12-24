@@ -65,7 +65,6 @@ final class PrintAnnualAccounts extends Page
 
         return view($view, [
             'closing' => $closing,
-            // Read after the accounts: a year approved meanwhile says so and its figures are the same
             'facts' => $closing instanceof YearAccountsDTO ? AnnualAccountsTexts::facts($closing, $this->year()->annualAccounts()->first()) : [],
             'standing' => $standing,
             'site' => $site,

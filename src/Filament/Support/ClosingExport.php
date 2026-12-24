@@ -102,23 +102,28 @@ final class ClosingExport
     }
 
     /**
-     * Every figure of the tables in a row of its own: which table, of what, which column and how much
+     * Every figure of the tables in a row of its own: of which year and how it stands, so it says so
+     * wherever it ends up, which table, of what, whether that is income or expense, which column and
+     * how much
      */
     public static function figures(YearAccountsDTO $closing): ExportSheet
     {
         $rows = [];
+        $standing = AnnualAccountsTexts::text('running.'.AnnualAccountsTexts::standing($closing->year));
 
         foreach (self::tables($closing->accounts) as $table) {
+            $type = array_search(self::text('columns.type'), $table->headers, true);
+
             foreach ([...$table->rows, ...$table->totals] as $row) {
                 foreach ($row as $column => $value) {
                     if ($value instanceof Money) {
-                        $rows[] = [$table->name, is_string($row[0]) ? $row[0] : null, $table->headers[$column] ?? null, $value];
+                        $rows[] = [$closing->accounts->year, $standing, $table->name, $row[0], $type === false ? null : ($row[$type] ?? null), $table->headers[$column] ?? null, $value];
                     }
                 }
             }
         }
 
-        return new ExportSheet(self::text('sheets.figures'), [self::text('columns.part'), self::text('columns.concept'), self::text('columns.figure'), self::amount()], $rows);
+        return new ExportSheet(self::text('sheets.figures'), array_map(static fn (string $column): string => self::text('columns.'.$column), ['year', 'standing', 'part', 'concept', 'type', 'figure', 'amount']), $rows);
     }
 
     /**
@@ -143,7 +148,7 @@ final class ClosingExport
 
         return [
             self::table('categories', ['category', 'type', 'line', 'book', 'adjustments', 'year'], array_map(static fn (CategoryResult $category): array => [
-                $category->name, TreasuryTexts::text('exports.budget.types.'.$category->type->value), AnnualAccountsTexts::line($category->line), $category->book, $category->adjustments, $category->total(),
+                $category->name, self::type($category->type), AnnualAccountsTexts::line($category->line), $category->book, $category->adjustments, $category->total(),
             ], $result->categories)),
             self::table('result', ['line', 'amount'], array_map(static fn (array $line): array => [$line['line'], $line['amount']], AnnualAccountsTexts::result($result)), [
                 [TreasuryTexts::text('closing.totals.surplus'), $result->surplus()],
@@ -151,8 +156,8 @@ final class ClosingExport
             self::table('balance', ['section', 'amount'], [...$side(true), ...$side(false), ...AnnualAccountsTexts::own($balance)], [
                 [TreasuryTexts::text('closing.totals.net_worth'), $balance->netWorth()],
             ]),
-            self::table('budget', ['category', 'planned', 'actual', 'difference'], array_map(
-                static fn (array $row): array => [$row['name'], $row['planned'], $row['actual'], $row['difference']],
+            self::table('budget', ['category', 'type', 'planned', 'actual', 'difference'], array_map(
+                static fn (array $row): array => [$row['name'], $row['type'] instanceof CategoryType ? self::type($row['type']) : null, $row['planned'], $row['actual'], $row['difference']],
                 AnnualAccountsTexts::budgetRows($accounts->budget),
             )),
             self::table('activities', ['activity', 'income', 'expense', 'result'], $activities),
@@ -176,7 +181,7 @@ final class ClosingExport
     }
 
     /**
-     * It says how they stand, since a CSV has only figures
+     * It says how they stand
      */
     private static function fileName(TreasuryFiscalYearModel $year): string
     {
@@ -193,6 +198,11 @@ final class ClosingExport
     private static function year(?Model $record): TreasuryFiscalYearModel
     {
         return $record instanceof TreasuryFiscalYearModel ? $record : abort(404);
+    }
+
+    private static function type(CategoryType $type): string
+    {
+        return TreasuryTexts::text('exports.budget.types.'.$type->value);
     }
 
     private static function amount(): string
