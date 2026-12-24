@@ -22,7 +22,8 @@ trait ReadsExports
      */
     protected function export(Testable $page, string $format): string
     {
-        $page->callAction(ExportAction::NAME, ['format' => $format])->assertHasNoActionErrors();
+        // As the browser does it: filling the form through Filament's helper is lost in a read-only impersonation
+        $page->mountAction(ExportAction::NAME)->set('mountedActions.0.data.format', $format)->callMountedAction()->assertHasNoActionErrors();
         $content = data_get($page->__get('effects'), 'download.content');
         $this->assertIsString($content, 'Nothing was downloaded');
 
