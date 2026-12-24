@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages;
 
-use App\Application\Impersonation\Services\ImpersonationContextInterface;
-use App\Domain\Impersonation\Enums\ImpersonationMode;
-use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Illuminate\Contracts\View\View;
@@ -16,7 +13,7 @@ use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Support\GrantAccountTexts;
-use Modules\Treasury\Filament\Support\TreasuryTexts;
+use Modules\Treasury\Filament\Support\TellsImpersonation;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 
 /**
@@ -28,6 +25,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantMod
 final class PrintGrantAccount extends Page
 {
     use InteractsWithRecord;
+    use TellsImpersonation;
 
     protected static string $resource = TreasuryGrantResource::class;
 
@@ -74,27 +72,6 @@ final class PrintGrantAccount extends Page
             'backUrl' => TreasuryGrantResource::getUrl('view', ['record' => $this->grant()]),
             'impersonation' => $this->impersonationNotice(),
         ])->layout('treasury::filament.print-layout', ['title' => GrantAccountTexts::text('title').' · '.$this->grant()->label()]);
-    }
-
-    /**
-     * The sheet has no panel around it, so it says on screen (never on paper) that an administrator
-     * is impersonating, as the panel's band would; null otherwise
-     */
-    private function impersonationNotice(): ?string
-    {
-        $impersonation = app(ImpersonationContextInterface::class);
-        $mode = $impersonation->mode();
-
-        if (! $impersonation->isActive() || ! $mode instanceof ImpersonationMode) {
-            return null;
-        }
-
-        $target = $impersonation->target();
-
-        return TreasuryTexts::text('print.impersonating', [
-            'name' => TreasuryTexts::person($target instanceof UserModel ? $target : null),
-            'mode' => TreasuryTexts::text('print.impersonation_modes.'.$mode->value),
-        ]);
     }
 
     private function grant(): TreasuryGrantModel

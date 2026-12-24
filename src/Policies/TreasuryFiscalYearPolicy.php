@@ -63,6 +63,14 @@ final class TreasuryFiscalYearPolicy
         return $this->authorize($user, TreasuryPermissions::MANAGE);
     }
 
+    /**
+     * Its accounts, printed or as a file
+     */
+    public function exportAny(UserModel $user): bool
+    {
+        return $this->authorize($user, TreasuryPermissions::VIEW_ANY);
+    }
+
     public function deleteAny(UserModel $user): bool
     {
         return false;
