@@ -177,7 +177,7 @@ final class GrantSharesTest extends ModuleTestCase
         $this->closed($year);
         $this->assertRefused(EntryRefusal::YearClosed, $share);
         $this->assertRefused(EntryRefusal::YearClosed, fn () => $this->spend($grant, [$entry->id => 1_000]));
-        app(FiscalYearServiceInterface::class)->approve($year->id);
+        $this->approveYear($year->id);
         $this->assertRefused(EntryRefusal::YearApproved, $share);
         $this->assertRefused(EntryRefusal::YearApproved, fn () => $this->spend($grant, [$entry->id => 1_000]));
     }

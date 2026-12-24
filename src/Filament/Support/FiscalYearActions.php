@@ -15,6 +15,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
 /**
@@ -25,6 +26,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
 final class FiscalYearActions
 {
     public const string OPEN_NEXT = 'openNextYear';
+
+    public const string CLOSING = 'closing';
 
     public static function openFirst(): CreateAction
     {
@@ -70,6 +73,18 @@ final class FiscalYearActions
 
                 Notification::make()->success()->title(self::text('open_next.done', ['label' => $year->label]))->send();
             });
+    }
+
+    /**
+     * «Preparar el cierre», or «Ver las cuentas» once it is closed
+     */
+    public static function closing(): Action
+    {
+        return Action::make(self::CLOSING)
+            ->label(static fn (TreasuryFiscalYearModel $record): string => TreasuryTexts::text($record->isOpen() ? 'closing.prepare' : 'closing.see'))
+            ->icon('heroicon-o-scale')
+            ->authorize(static fn (TreasuryFiscalYearModel $record): bool => Gate::allows('view', $record))
+            ->url(static fn (TreasuryFiscalYearModel $record): string => FiscalYearResource::getUrl('closing', ['record' => $record->id]));
     }
 
     public static function delete(): DeleteAction

@@ -6,6 +6,7 @@ namespace Modules\Treasury\Application\DTOs;
 
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -28,6 +29,14 @@ final readonly class SettlementLineDTO
         public ?Money $planned,
         public Money $actual,
     ) {}
+
+    /**
+     * As the accounts of a closed year keep it: nothing in them is looked up again
+     */
+    public static function ofAccounts(PlannedCategory $category): self
+    {
+        return new self($category->categoryId, $category->type, $category->line, $category->name, null, $category->planned, $category->actual);
+    }
 
     /**
      * What there has been over what was expected; nothing was of a category the budget leaves out

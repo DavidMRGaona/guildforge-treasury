@@ -292,19 +292,19 @@ final class PaymentFollowerTest extends ModuleTestCase
     public function test_in_a_closed_year_it_is_entered_and_the_year_is_out_of_date_until_closed_again(): void
     {
         $this->closed($this->year);
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
         $this->paid(on: '2025-12-30');
         $this->announce(PaymentNotice::Recorded);
 
         $this->assertSame('2025-12-30', $this->entered()[0][0]);
         $this->assertThrows(
-            fn () => $years->approve($this->year->id),
+            fn () => $this->approveYear($this->year->id),
             static fn (Throwable $e): bool => $e instanceof FiscalYearRefusedException && $e->reason === FiscalYearRefusal::Outdated,
         );
 
-        $years->reopen($this->year->id);
-        $years->close($this->year->id);
-        $years->approve($this->year->id);
+        $this->reopenYear($this->year->id);
+        $this->closeYear($this->year->id);
+        $this->approveYear($this->year->id);
         $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'approved', 'outdated_since' => null]);
     }
 
@@ -499,15 +499,15 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->paid(on: '2025-05-01');
         $this->announce(PaymentNotice::Recorded);
         $this->approved($this->year);
-        $years = app(FiscalYearServiceInterface::class);
+        app(FiscalYearServiceInterface::class);
         $second = $this->secondYear();
-        $years->close($second->id);
+        $this->closeYear($second->id);
 
         $this->annulAtItsSource();
         $this->assertCount(1, $this->entered());
         $this->assertSame(['waiting', 'open_year'], [$this->payment()?->state, $this->payment()?->waits_for]);
 
-        $years->reopen($second->id);
+        $this->reopenYear($second->id);
         $this->assertSame([
             ['2025-05-01', 3_000, 'Banco', 'Cuota 2026'],
             ['2026-01-01', -3_000, 'Banco', 'Contraasiento de: Cuota 2026'],

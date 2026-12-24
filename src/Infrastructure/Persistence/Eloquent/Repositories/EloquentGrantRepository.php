@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 final readonly class EloquentGrantRepository implements GrantRepositoryInterface
 {
@@ -89,12 +90,12 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
         return TreasuryGrantShareModel::query()->where('grant_id', $id)->exists();
     }
 
-    public function hasSharesInApprovedYear(string $id): bool
+    public function countsInApprovedYear(string $id): bool
     {
-        return TreasuryGrantShareModel::query()
-            ->where('grant_id', $id)
-            ->whereHas('entry.fiscalYear', static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Approved->value))
-            ->exists();
+        $approved = static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Approved->value);
+
+        return TreasuryGrantShareModel::query()->where('grant_id', $id)->whereHas('entry.fiscalYear', $approved)->exists()
+            || TreasuryPendingModel::query()->where('grant_id', $id)->whereHas('fiscalYear', $approved)->exists();
     }
 
     private function money(?int $cents): ?Money

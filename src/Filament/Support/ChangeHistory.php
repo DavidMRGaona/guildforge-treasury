@@ -45,6 +45,8 @@ final class ChangeHistory
 
     public const string PENDING = 'pendingHistory';
 
+    public const string CLOSING = 'closingHistory';
+
     public const string DELETED_PENDINGS = 'deletedPendings';
 
     public const string DELETED_GRANTS = 'deletedGrants';
@@ -108,6 +110,16 @@ final class ChangeHistory
     public static function pending(): Action
     {
         return self::ofRecord(self::PENDING, ChangeSubject::Pending);
+    }
+
+    /**
+     * «Historial» of the closing of a fiscal year: its report, and each time it was closed, reopened or approved
+     */
+    public static function closing(): Action
+    {
+        return self::action(self::CLOSING, self::text('entry'), static fn (Builder $query, ?Model $record): Builder => $query
+            ->where('subject_type', ChangeSubject::FiscalYear->value)
+            ->where('subject_id', (string) $record?->getKey()));
     }
 
     public static function deletedPendings(): Action
@@ -319,7 +331,8 @@ final class ChangeHistory
 
         return match ($field) {
             'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'settled_amount', 'real_balance', 'book_balance',
-            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid', 'statement_closing' => TreasuryTexts::money(Money::fromCents((int) $value)),
+            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid',
+            'surplus', 'net_worth', 'inventory_value', 'statement_closing' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction', 'pending_kind' => TreasuryTexts::text('opening.directions.'.$value),
             'kind' => TreasuryTexts::text('entries.kinds.'.$value),

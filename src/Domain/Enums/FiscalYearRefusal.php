@@ -21,6 +21,9 @@ enum FiscalYearRefusal: string
     /** The last year has not started yet: there is no need for one more */
     case LastNotUnderWay = 'last_not_under_way';
 
+    /** It is closed once its last day has gone by */
+    case NotOver = 'not_over';
+
     /** Years are closed in order: every earlier one is approved first */
     case EarlierNotApproved = 'earlier_not_approved';
 
@@ -50,4 +53,16 @@ enum FiscalYearRefusal: string
 
     /** Payments of other modules changed its figures once closed: it is closed again first */
     case Outdated = 'outdated';
+
+    /** What it has less what it owes is not what is its own: the treasury has something wrong */
+    case DoesNotBalance = 'does_not_balance';
+
+    /** What a year has done is approved once it is over */
+    case AssemblyBeforeEnd = 'assembly_before_end';
+
+    /** The general assembly has not been held yet */
+    case AssemblyInFuture = 'assembly_in_future';
+
+    /** Its accounts or its report are not the ones that were read */
+    case ChangedMeanwhile = 'changed_meanwhile';
 }

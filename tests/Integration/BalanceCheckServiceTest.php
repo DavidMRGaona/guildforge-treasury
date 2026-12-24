@@ -108,7 +108,7 @@ final class BalanceCheckServiceTest extends ModuleTestCase
     {
         $this->closed($this->year);
         $this->aCheck($this->bank, 10_000);
-        app(FiscalYearServiceInterface::class)->approve($this->year->id);
+        $this->approveYear($this->year->id);
         $this->aCheck($this->bank, 10_000);
 
         $this->assertDatabaseCount('treasury_balance_checks', 2);
@@ -232,7 +232,7 @@ final class BalanceCheckServiceTest extends ModuleTestCase
 
         $this->assertSame(BalanceCheckRefusal::YearNotOpen, $this->checks()->deletionRefusal($check->id));
         $this->assertRefused(BalanceCheckRefusal::YearNotOpen, fn () => $this->checks()->delete($check->id, null));
-        app(FiscalYearServiceInterface::class)->approve($this->year->id);
+        $this->approveYear($this->year->id);
         $this->assertRefused(BalanceCheckRefusal::YearNotOpen, fn () => $this->checks()->delete($check->id, null));
         $this->assertDatabaseCount('treasury_balance_checks', 1);
     }

@@ -397,7 +397,7 @@ final class StatementImportServiceTest extends ModuleTestCase
         $this->closed($this->year);
         // Closed, it may still be reopened and imported again
         $this->assertSame(1, $this->imports()->undoing($import)->lines);
-        app(FiscalYearServiceInterface::class)->approve($this->year->id);
+        $this->approveYear($this->year->id);
 
         $this->assertRefused(StatementRefusal::ApprovedYear, fn () => $this->imports()->undo($import, $this->imports()->undoing($import)->fingerprint, null));
         $this->assertCount(1, $this->linesOf($this->bank->id));

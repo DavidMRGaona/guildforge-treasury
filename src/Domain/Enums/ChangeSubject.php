@@ -12,6 +12,8 @@ enum ChangeSubject: string
     /** What the first fiscal year opened with; its id is the year's */
     case Opening = 'opening';
 
+    /** The closing of a fiscal year, with its report and its approval */
+    case FiscalYear = 'fiscal_year';
     /** Something a closing leaves pending, or what was given up of anything pending */
     case Pending = 'pending';
 

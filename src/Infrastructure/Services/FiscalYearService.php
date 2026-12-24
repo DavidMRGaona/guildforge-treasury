@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Services;
 
 use App\Application\Services\TimezoneServiceInterface;
-use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,6 +18,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BalanceCheckRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
@@ -41,6 +41,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         private BudgetRepositoryInterface $budgets,
         private PendingRepositoryInterface $pendings,
         private AccountRepositoryInterface $accounts,
+        private AnnualAccountsRepositoryInterface $annualAccounts,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
         private PaymentFollowerInterface $follower,
@@ -79,38 +80,6 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         });
     }
 
-    public function close(string $id): FiscalYear
-    {
-        return $this->change($id, function (FiscalYear $year): void {
-            // One waiting for the assembly at a time follows from the order: every earlier one is approved
-            if ($this->years->anyEarlierNotApproved($year->position)) {
-                throw FiscalYearRefusedException::because(FiscalYearRefusal::EarlierNotApproved);
-            }
-
-            $year->close();
-        });
-    }
-
-    public function reopen(string $id): FiscalYear
-    {
-        return DB::transaction(function () use ($id): FiscalYear {
-            $year = $this->change($id, static function (FiscalYear $year): void {
-                $year->reopen();
-            });
-            // What changed in an approved year may have been waiting for one that takes it
-            PassAllPaymentsJob::dispatch()->afterCommit();
-
-            return $year;
-        });
-    }
-
-    public function approve(string $id): FiscalYear
-    {
-        return $this->change($id, static function (FiscalYear $year): void {
-            $year->approve();
-        });
-    }
-
     public function deletionRefusal(string $id): ?FiscalYearRefusal
     {
         $year = $this->find($id);
@@ -134,6 +103,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
             $this->refuse($this->deletionRefusal($id));
             $this->follower->takeOutOf($id, $actorId);
             $this->forgetOpening($id, $actorId);
+            $this->annualAccounts->forget($id);
             $this->years->delete($id);
 
             // Only once it is really gone
@@ -154,21 +124,6 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         if ($this->years->first()?->id === $id) {
             $this->changes->add(ChangeSubject::Opening, $id, ChangeAction::Deleted, $opening->changesTo(new Opening([], [], []), $this->accounts->names()), $actorId);
         }
-    }
-
-    /**
-     * @param  Closure(FiscalYear): void  $change
-     */
-    private function change(string $id, Closure $change): FiscalYear
-    {
-        return DB::transaction(function () use ($id, $change): FiscalYear {
-            $this->lock->acquire();
-            $year = $this->find($id);
-            $change($year);
-            $this->years->saveStatus($year);
-
-            return $year;
-        });
     }
 
     private function refusalAfter(?FiscalYear $last): ?FiscalYearRefusal

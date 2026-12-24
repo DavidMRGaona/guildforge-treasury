@@ -10,6 +10,7 @@ use Modules\Treasury\Application\DTOs\SettlementLineDTO;
 use Modules\Treasury\Domain\Entities\Budget;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\ValueObjects\Accounts\BudgetOutcome;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
@@ -91,11 +92,53 @@ final class BudgetTables
         return [
             'columns' => [
                 ...array_map(static fn (ActivityYearDTO $year): array => ['label' => $year->label, 'class' => 'from-xl'], $years),
-                ...($isCompared ? [['label' => self::text('table.planned'), 'class' => 'from-sm']] : []),
-                ['label' => self::text('table.actual'), 'class' => ''],
-                ...($isCompared ? [['label' => self::text('table.difference'), 'class' => 'from-sm'], ['label' => self::text('table.executed'), 'class' => 'from-xl']] : []),
+                ...self::comparedColumns($isCompared),
             ],
             'rows' => $rows,
+        ];
+    }
+
+    /**
+     * The same, as the accounts of a year keep it
+     *
+     * @return Table
+     */
+    public static function outcome(BudgetOutcome $outcome): array
+    {
+        $isCompared = $outcome->version !== null;
+        $rows = [];
+
+        foreach (self::TYPES as $type) {
+            foreach ($outcome->of($type) as $category) {
+                $rows[] = self::settlementRow(SettlementLineDTO::ofAccounts($category), $isCompared, [], []);
+            }
+
+            $rows[] = self::totalRow(self::text('table.totals.'.$type->value), $outcome->planned($type), $outcome->actual($type), []);
+        }
+
+        $planned = $outcome->planned(CategoryType::Income)?->minus($outcome->planned(CategoryType::Expense) ?? Money::zero());
+        $rows[] = self::totalRow(self::text('table.totals.result'), $planned, $outcome->actual(CategoryType::Income)->minus($outcome->actual(CategoryType::Expense)), []);
+
+        return ['columns' => self::comparedColumns($isCompared), 'rows' => $rows];
+    }
+
+    /**
+     * What the column of the categories is called
+     */
+    public static function categoryHeading(): string
+    {
+        return self::text('table.category');
+    }
+
+    /**
+     * @return list<array{label: string, class: string}>
+     */
+    private static function comparedColumns(bool $isCompared): array
+    {
+        return [
+            ...($isCompared ? [['label' => self::text('table.planned'), 'class' => 'from-sm']] : []),
+            ['label' => self::text('table.actual'), 'class' => ''],
+            ...($isCompared ? [['label' => self::text('table.difference'), 'class' => 'from-sm'], ['label' => self::text('table.executed'), 'class' => 'from-xl']] : []),
         ];
     }
 

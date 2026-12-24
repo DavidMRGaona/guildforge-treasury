@@ -348,9 +348,7 @@ final class TreasuryEntryResource extends BaseResource
                         'big_prize' => $query->where('amount_cents', '>', EntryForm::PRIZE_NOTICE_CENTS)
                             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('is_prize', true)),
                         // Of an open year or not: in an approved one it only says what was left
-                        'grant_unshared' => GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
-                            ->whereNull('reverses_entry_id')
-                            ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value))),
+                        'grant_unshared' => self::grantUnshared($query),
                         'no_bank_line' => self::withoutBankLine($query),
                         default => $query,
                     }),
@@ -395,6 +393,21 @@ final class TreasuryEntryResource extends BaseResource
     public static function urlOfUnavailable(): string
     {
         return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'notice' => ['value' => 'source_unavailable']]]);
+    }
+
+    /**
+     * What came in in the category of the grants with some part of none. What settles something
+     * pending whole counted already, and cannot be shared.
+     *
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    public static function grantUnshared(Builder $query): Builder
+    {
+        return GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
+            ->whereNull('reverses_entry_id')
+            ->whereRaw('settled_cents < amount_cents')
+            ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value)));
     }
 
     /**
@@ -524,7 +537,7 @@ final class TreasuryEntryResource extends BaseResource
      * @param  Builder<TreasuryEntryModel>  $query
      * @return Builder<TreasuryEntryModel>
      */
-    private static function unclassified(Builder $query): Builder
+    public static function unclassified(Builder $query): Builder
     {
         $account = app(TreasurySettingsInterface::class)->current()->unclassifiedAccountId;
 

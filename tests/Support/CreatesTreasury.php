@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Support;
 
+use App\Application\Services\TimezoneServiceInterface;
+use Closure;
 use DateTimeImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\ActivityDataDTO;
@@ -20,8 +23,8 @@ use Modules\Treasury\Application\Services\ActivityServiceInterface;
 use Modules\Treasury\Application\Services\BalanceCheckServiceInterface;
 use Modules\Treasury\Application\Services\BudgetServiceInterface;
 use Modules\Treasury\Application\Services\CategoryServiceInterface;
+use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
-use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
@@ -52,6 +55,7 @@ use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
@@ -447,15 +451,63 @@ trait CreatesTreasury
         $service->save($settings, $service->current());
     }
 
+    /**
+     * Closes a year on the day after it ends, having read its accounts as they are then
+     */
+    protected function closeYear(string $id, ?string $actorId = null): FiscalYear
+    {
+        $closings = app(ClosingServiceInterface::class);
+
+        return $this->afterTheEndOf($id, static fn (): FiscalYear => $closings->close($id, $closings->show($id)->fingerprint(), $actorId));
+    }
+
+    protected function reopenYear(string $id, ?string $actorId = null): FiscalYear
+    {
+        return app(ClosingServiceInterface::class)->reopen($id, $actorId);
+    }
+
+    /**
+     * Approves a closed year on the day after it ends, having read the accounts it was closed with
+     */
+    protected function approveYear(string $id, string $minutes = 'Acta 2/2027', ?string $actorId = null): FiscalYear
+    {
+        $closings = app(ClosingServiceInterface::class);
+
+        return $this->afterTheEndOf($id, static fn (): FiscalYear => $closings->approve($id, app(TimezoneServiceInterface::class)->today(), $minutes, $closings->show($id)->fingerprint(), $actorId));
+    }
+
     protected function closed(FiscalYear $year): FiscalYear
     {
-        return app(FiscalYearServiceInterface::class)->close($year->id);
+        return $this->closeYear($year->id);
     }
 
     protected function approved(FiscalYear $year): FiscalYear
     {
         $this->closed($year);
 
-        return app(FiscalYearServiceInterface::class)->approve($year->id);
+        return $this->approveYear($year->id);
+    }
+
+    /**
+     * Whatever the day of the test is, which stays as it was: most of them happen in the middle of a year
+     *
+     * @param  Closure(): FiscalYear  $do
+     */
+    private function afterTheEndOf(string $yearId, Closure $do): FiscalYear
+    {
+        $ends = app(FiscalYearRepositoryInterface::class)->find($yearId)?->endsOn;
+        $now = Carbon::now();
+
+        if (! $ends instanceof DateTimeImmutable || $ends->format('Y-m-d') < $now->format('Y-m-d')) {
+            return $do();
+        }
+
+        $this->travelTo($ends->modify('+1 day')->setTime(12, 0));
+
+        try {
+            return $do();
+        } finally {
+            $this->travelTo($now);
+        }
     }
 }

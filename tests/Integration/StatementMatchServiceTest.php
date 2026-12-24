@@ -13,6 +13,7 @@ use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\StatementCandidateDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\Services\ActivityServiceInterface;
+use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\StatementLineServiceInterface;
@@ -184,6 +185,26 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->assertSame(12_000, $this->leftOf($pending));
     }
 
+    public function test_what_a_line_settled_stays_so_while_its_year_is_closed(): void
+    {
+        $pending = $this->owed(12_000);
+        [$line, $other] = $this->bankSays(['260305', -9_000, 'RECIBO LUZ'], ['260306', -500, 'OTRO']);
+        $this->matching()->enter($line, $this->settling($pending, isWhole: true), null);
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->closed($this->year);
+        $copy = app(ClosingServiceInterface::class)->show($this->year->id)->accounts->toJson();
+
+        $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->undo($line));
+        $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->matching()->enter($other, $this->settling($pending), null));
+        $this->assertRefused(StatementRefusal::SettledInClosedYear, fn () => $this->undoTheImport());
+        $this->assertSame([0, $copy], [$this->leftOf($pending), app(ClosingServiceInterface::class)->show($this->year->id)->accounts->toJson()]);
+
+        $this->reopenYear($this->year->id);
+        $this->undoTheImport();
+        $this->assertSame(12_000, $this->leftOf($pending));
+        $this->assertSame(0, app(ClosingServiceInterface::class)->show($this->year->id)->accounts->balance->gap()->cents);
+    }
+
     public function test_what_a_line_cannot_settle_leaves_it_as_it_was(): void
     {
         $pending = $this->owed(12_000);
@@ -299,7 +320,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->matching()->match($line, [$free], null));
         $this->assertSame(0, $this->matching()->matchSuggested([$line], null));
         $this->assertRefused(StatementRefusal::YearNotOpen, fn () => $this->undo($matched));
-        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $this->reopenYear($this->year->id);
         $this->matching()->enter($line, $data, null);
         $this->assertSame([], $this->pendingLines());
     }
@@ -627,7 +648,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
 
         $this->assertRefused(StatementRefusal::SettledInClosedYear, fn () => $this->undoTheImport());
         $this->assertDatabaseCount('treasury_statement_matches', 1);
-        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $this->reopenYear($this->year->id);
         $this->undoTheImport();
         $this->assertDatabaseCount('treasury_statement_lines', 0);
     }
@@ -761,7 +782,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
      */
     private function anEntryBefore(int $cents): string
     {
-        app(FiscalYearServiceInterface::class)->reopen($this->year->id);
+        $this->reopenYear($this->year->id);
         $id = $this->anEntry(cents: $cents, on: '2026-03-06', accountId: $this->bank)->id;
         $this->closed($this->year);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Support;
 
+use DateTimeImmutable;
 use Filament\Notifications\Notification;
 use Modules\Treasury\Application\DTOs\ShortfallDTO;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
@@ -16,11 +17,12 @@ use Modules\Treasury\Domain\Entities\Entry;
 final class Shortfalls
 {
     /**
+     * @param  DateTimeImmutable|null  $until  the last day that is looked at; null for every one
      * @return list<string>
      */
-    public static function all(): array
+    public static function all(?DateTimeImmutable $until = null): array
     {
-        return array_map(self::tell(...), app(TreasuryBalancesInterface::class)->shortfalls());
+        return array_map(self::tell(...), app(TreasuryBalancesInterface::class)->shortfalls($until));
     }
 
     /**
@@ -40,7 +42,7 @@ final class Shortfalls
 
     private static function tell(ShortfallDTO $shortfall): string
     {
-        return $shortfall->since instanceof \DateTimeImmutable
+        return $shortfall->since instanceof DateTimeImmutable
             ? TreasuryTexts::text('entries.shortfalls.cash', ['name' => $shortfall->name, 'amount' => TreasuryTexts::money($shortfall->amount), 'day' => $shortfall->since->format('d/m/Y')])
             : TreasuryTexts::text('entries.shortfalls.equity', ['name' => $shortfall->name, 'amount' => TreasuryTexts::money($shortfall->amount)]);
     }

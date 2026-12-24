@@ -22,6 +22,12 @@ enum ChangeAction: string
     case Approved = 'approved';
 
     case Fixed = 'fixed';
+    /** A fiscal year, with a copy of its accounts */
+    case Closed = 'closed';
+    /** A fiscal year, without that copy any more */
+    case Reopened = 'reopened';
+    /** The report of the accounts of a fiscal year */
+    case ReportWritten = 'report_written';
 
     /** Something pending was given up */
     case WrittenOff = 'written_off';

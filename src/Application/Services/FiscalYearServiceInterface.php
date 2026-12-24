@@ -10,9 +10,8 @@ use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 
 /**
- * The fiscal years after the first one (which OpeningServiceInterface opens) and how each goes from
- * open to approved. Closing keeps no copy of the figures and approving keeps no minutes yet: the
- * panel offers neither until both come with the closing of the accounts.
+ * The fiscal years after the first one (which OpeningServiceInterface opens). How each goes from open
+ * to approved is ClosingServiceInterface's.
  */
 interface FiscalYearServiceInterface
 {
@@ -33,26 +32,6 @@ interface FiscalYearServiceInterface
      * @throws FiscalYearRefusedException
      */
     public function openNext(?string $actorId): FiscalYear;
-
-    /**
-     * Years are closed in order, each once every earlier one is approved
-     *
-     * @throws FiscalYearNotFoundException
-     * @throws FiscalYearRefusedException
-     */
-    public function close(string $id): FiscalYear;
-
-    /**
-     * @throws FiscalYearNotFoundException
-     * @throws FiscalYearRefusedException
-     */
-    public function reopen(string $id): FiscalYear;
-
-    /**
-     * @throws FiscalYearNotFoundException
-     * @throws FiscalYearRefusedException
-     */
-    public function approve(string $id): FiscalYear;
 
     /**
      * Why it cannot be deleted, if it cannot: only the last one, while it is open and without
