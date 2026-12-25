@@ -90,6 +90,8 @@ final class EntryActions
                         throw $refused;
                     }
                 }, TreasuryTexts::text('vouchers.changed_meanwhile'));
+                // Its page may have read them before they were saved, and shows them again now
+                $record->unsetRelation('vouchers');
             });
     }
 
@@ -186,6 +188,7 @@ final class EntryActions
                         array_key_exists(GrantShareFields::NAME, $data) ? GrantShareFields::read($data, EntryKind::from($record->kind)) : null,
                     ), Money::fromCents((int) $text('left')), self::actor()));
                 }, self::text('reversal.changed_meanwhile'));
+                $record->unsetRelation('reversals');
             });
     }
 

@@ -434,6 +434,25 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_entries', 2);
     }
 
+    /**
+     * As the browser does, with what was written last in the same request as the button: the page is
+     * asked for its reversals before this one is entered
+     */
+    public function test_the_page_of_an_entry_shows_what_undoes_it_once_entered(): void
+    {
+        $entry = $this->anEntry(cents: 5_000, on: '2025-02-01');
+        $this->approved($this->year);
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->mountAction(EntryActions::REVERSE)
+            ->update(
+                calls: [['method' => 'callMountedAction', 'params' => [], 'path' => '']],
+                updates: ['mountedActions.0.data.amount' => '10', 'mountedActions.0.data.concept' => 'Era menos', 'mountedActions.0.data.notes' => 'De más'],
+            )
+            ->assertHasNoFormErrors()
+            ->assertSee('Era menos');
+    }
+
     public function test_a_page_left_open_undoes_nothing_and_says_when_the_year_was_closed(): void
     {
         $entry = $this->anEntry(on: '2025-02-01');

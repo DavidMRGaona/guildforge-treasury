@@ -171,6 +171,43 @@ final class VoucherFilesPanelTest extends ModuleTestCase
         $this->assertStringNotContainsString('treasury/vouchers/', $page->html());
     }
 
+    /**
+     * The list below the entry, without loading the page again
+     */
+    public function test_the_page_shows_the_vouchers_as_they_are_once_saved(): void
+    {
+        $entry = $this->anEntry(vouchers: [new Voucher(null, null, 'F-1', file: $this->aFile()), new Voucher(null, 'https://example.com/b')]);
+        $link = fn (): string => route('treasury.vouchers.file', ['voucher' => $this->vouchersOf($entry)->vouchers[0]->id]);
+        $first = $link();
+        $page = $this->changing($entry)->assertSeeHtml($first);
+
+        // One taken out
+        $page->set('mountedActions.0.data.vouchers', array_slice($page->get('mountedActions.0.data.vouchers'), 1, preserve_keys: true));
+        $this->saving($page, ['losing_files' => true])
+            ->assertDontSeeHtml($first)->assertDontSee('F-1')->assertSee('https://example.com/b');
+
+        // One added
+        $page->mountAction(EntryActions::VOUCHERS);
+        $this->saving($page, ['vouchers.new' => ['url' => 'https://example.com/c']])
+            ->assertSee(['https://example.com/b', 'https://example.com/c']);
+
+        // One with a file now
+        $page->mountAction(EntryActions::VOUCHERS)->set($this->rowPath($page).'.file', $this->uploaded($this->jpegFixture(), 'IMG_1.jpg', 'image/jpeg'));
+        $this->saving($page, ['vouchers.'.array_key_first($page->get('mountedActions.0.data.vouchers')).'.document_number' => 'F-2'])
+            ->assertSeeHtml($link())->assertSee(['JPEG, ', 'F-2']);
+    }
+
+    public function test_the_notice_of_a_grant_goes_once_the_file_is_there(): void
+    {
+        $grant = $this->aGrant();
+        $entry = $this->anEntry(vouchers: [new Voucher(null, 'https://example.com')], activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 500)]);
+        $page = $this->changing($entry)->assertSee('algún justificante es solo un enlace');
+
+        $page->set($this->rowPath($page).'.file', $this->uploaded($this->pdfFixture()));
+        $this->saving($page, ['vouchers.'.array_key_first($page->get('mountedActions.0.data.vouchers')).'.document_number' => 'F-1'])
+            ->assertDontSee('algún justificante es solo un enlace');
+    }
+
     public function test_a_file_goes_only_once_it_is_confirmed(): void
     {
         $file = $this->aFile();
@@ -345,6 +382,22 @@ final class VoucherFilesPanelTest extends ModuleTestCase
     private function changing(Entry $entry): Testable
     {
         return Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])->mountAction(EntryActions::VOUCHERS);
+    }
+
+    /**
+     * As the browser does: what was written last goes in the same request as the button, so the page
+     * is asked for its vouchers before they are saved
+     *
+     * @param  Testable<ViewTreasuryEntry>  $page
+     * @param  array<string, mixed>  $written  in the dialog
+     * @return Testable<ViewTreasuryEntry>
+     */
+    private function saving(Testable $page, array $written): Testable
+    {
+        return $page->update(
+            calls: [['method' => 'callMountedAction', 'params' => [], 'path' => '']],
+            updates: array_combine(array_map(static fn (string $name): string => 'mountedActions.0.data.'.$name, array_keys($written)), $written),
+        )->assertHasNoFormErrors();
     }
 
     /**
