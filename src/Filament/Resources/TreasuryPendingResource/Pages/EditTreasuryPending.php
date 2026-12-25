@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingM
 
 final class EditTreasuryPending extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesPending;
     use TellsWhenGone;
 
@@ -53,7 +55,7 @@ final class EditTreasuryPending extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [ChangeHistory::pending(), PendingActions::delete()];
+        return [ChangeHistory::pending(), PendingActions::delete(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.closing')])];
     }
 
     /**

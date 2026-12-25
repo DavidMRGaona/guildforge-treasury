@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages;
 
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\ManageRelatedRecords;
@@ -34,6 +35,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceC
  */
 final class ManageBalanceChecks extends ManageRelatedRecords
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
     use TellsWhenRowIsGone;
 
@@ -140,7 +142,7 @@ final class ManageBalanceChecks extends ManageRelatedRecords
      */
     protected function getHeaderActions(): array
     {
-        return [BalanceCheckActions::check(), ChangeHistory::deletedBalanceChecks()];
+        return [BalanceCheckActions::check(), ChangeHistory::deletedBalanceChecks(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.statements') ?? $this->knowledgeGuideAction('treasury.panel.treasury')])];
     }
 
     protected function goneText(): string

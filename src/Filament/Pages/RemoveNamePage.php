@@ -6,6 +6,7 @@ namespace Modules\Treasury\Filament\Pages;
 
 use App\Application\PersonalData\Services\PersonalDataRequestsInterface;
 use App\Filament\Concerns\ChecksPermissions;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\SafeModuleNavigation;
 use App\Filament\Support\PanelNavigationGroup;
 use Filament\Actions\Action;
@@ -49,6 +50,7 @@ use Modules\Treasury\Filament\Support\NameMatches;
 final class RemoveNamePage extends Page implements HasTable
 {
     use ChecksPermissions;
+    use HasKnowledgeGuideAction;
     use InteractsWithTable;
     use SafeModuleNavigation;
 
@@ -283,5 +285,13 @@ final class RemoveNamePage extends Page implements HasTable
     private static function text(string $key, array $replace = []): string
     {
         return (string) __('treasury::personal_data.removal.'.$key, $replace);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.remove-name')]);
     }
 }

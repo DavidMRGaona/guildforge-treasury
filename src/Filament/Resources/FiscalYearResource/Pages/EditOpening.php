@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -22,6 +24,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
  */
 final class EditOpening extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesOpening;
 
     protected static string $resource = FiscalYearResource::class;
@@ -92,5 +95,13 @@ final class EditOpening extends EditRecord
     protected function getRedirectUrl(): string
     {
         return FiscalYearResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')]);
     }
 }

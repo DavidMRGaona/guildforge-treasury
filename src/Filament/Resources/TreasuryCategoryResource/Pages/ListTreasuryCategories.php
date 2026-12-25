@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,8 @@ use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
 
 final class ListTreasuryCategories extends ListRecords
 {
+    use HasKnowledgeGuideAction;
+
     protected static string $resource = TreasuryCategoryResource::class;
 
     /** @var array<string, Money>|null worked out once per request */
@@ -38,6 +41,6 @@ final class ListTreasuryCategories extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [CreateAction::make(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')])];
     }
 }

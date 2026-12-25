@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\DTOs\PendingDataDTO;
@@ -16,6 +18,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingM
 
 final class CreateTreasuryPending extends CreateRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesPending;
 
     protected static string $resource = TreasuryPendingResource::class;
@@ -38,5 +41,13 @@ final class CreateTreasuryPending extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return TreasuryPendingResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.closing')]);
     }
 }

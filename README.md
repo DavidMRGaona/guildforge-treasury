@@ -104,6 +104,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Escritorio** del panel, con dos piezas que solo ve quien puede ver la tesorería (`treasury.view_any`). Cada una se quita o se ordena en *Configuración → Escritorio*.
   - **Saldos de tesorería**: lo que hay en cada cuenta y en total, y el último día en que se comprobó sin diferencia. Si la última comprobación no cuadra, dice en su lugar la diferencia y su día. Una cuenta desactivada, y la de los cobros sin clasificar, solo salen si tienen algo. Aparece al abrir el primer ejercicio.
   - **Subvenciones por justificar**: las concedidas a las que les quedan 30 días o menos de plazo, y las que lo han pasado, de las que ya no llega ningún aviso. Si no hay ninguna al cargar el escritorio, no aparece.
+- **Ayuda** en el panel, en la categoría *Asociación*: ocho guías, una por tarea, que se abren desde cada página. La de los extractos es para quien escribe en el libro, y la de quitar un nombre, para la administración.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
 Ningún rol recibe los permisos solo: `treasury.view_any` (ver, exportar e imprimir), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
