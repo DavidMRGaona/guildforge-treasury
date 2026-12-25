@@ -8,6 +8,7 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Modules\DTOs\PermissionDTO;
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Infrastructure\Media\Observers\RefreshMediaUsagesObserver;
@@ -33,6 +34,7 @@ use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
+use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\PayersInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
@@ -66,6 +68,7 @@ use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Media\VoucherMediaSource;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
+use Modules\Treasury\Infrastructure\Names\NameSearch;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
@@ -94,6 +97,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentSo
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentStatementMatchRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentStatementRepository;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories\EloquentVoucherRepository;
+use Modules\Treasury\Infrastructure\PersonalData\ActionsPersonalDataSource;
+use Modules\Treasury\Infrastructure\PersonalData\NamesPersonalDataSource;
 use Modules\Treasury\Infrastructure\Services\AccountService;
 use Modules\Treasury\Infrastructure\Services\ActivityService;
 use Modules\Treasury\Infrastructure\Services\BalanceCheckService;
@@ -187,6 +192,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(GrantFiguresInterface::class, GrantFigures::class);
         $this->app->bind(GrantRemindersInterface::class, GrantReminders::class);
         $this->app->bind(GrantServiceInterface::class, GrantService::class);
+        $this->app->bind(NameSearchInterface::class, NameSearch::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
         $this->app->bind(PayersInterface::class, Payers::class);
         $this->app->bind(PaymentFollowerInterface::class, PaymentFollower::class);
@@ -255,6 +261,14 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
     public function registerMediaSources(): array
     {
         return [VoucherMediaSource::class];
+    }
+
+    /**
+     * @return array<class-string<PersonalDataSourceInterface>>
+     */
+    public function registerPersonalDataSources(): array
+    {
+        return [ActionsPersonalDataSource::class, NamesPersonalDataSource::class];
     }
 
     /**
