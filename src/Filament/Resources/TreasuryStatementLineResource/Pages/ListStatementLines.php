@@ -8,6 +8,7 @@ use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -150,6 +151,18 @@ final class ListStatementLines extends ListRecords
             // Its import was undone meanwhile, and the page says it
             return [];
         }
+    }
+
+    /**
+     * Once a line is dealt with: the dialog may have asked for the lines and what they may be before
+     * that, and the page would show them as they were
+     */
+    #[Unexposed]
+    public function lookAgain(): void
+    {
+        $this->suggestions = null;
+        $this->offered = [];
+        $this->flushCachedTableRecords();
     }
 
     public function standingOf(string $accountId): ?StatementStandingDTO

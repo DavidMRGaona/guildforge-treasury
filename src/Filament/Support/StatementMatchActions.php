@@ -134,12 +134,13 @@ final class StatementMatchActions
             ])
             ->modalSubmitActionLabel(StatementTexts::text('enter.submit'))
             ->successNotificationTitle(StatementTexts::text('enter.done'))
-            ->action(static function (Action $action, TreasuryStatementLineModel $record, array $data): void {
+            ->action(static function (Action $action, ListStatementLines $livewire, TreasuryStatementLineModel $record, array $data): void {
                 self::attempt($action, static function () use ($record, $data): void {
                     $entry = self::service()->enter($record->id, StatementEntryForm::read($data), EntryActions::actor());
                     Shortfalls::warnAbout($entry);
                     SettleFields::warnAbout($entry, $data);
                 });
+                $livewire->lookAgain();
                 $action->success();
             });
     }
