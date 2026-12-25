@@ -2132,6 +2132,21 @@ return [
         ],
     ],
 
+    'widgets' => [
+        'balances' => [
+            'title' => 'Saldos de tesorería',
+            'total' => 'Total',
+            'squared' => 'Comprobado el :day',
+            'off' => 'No cuadra: :difference el :day',
+            'unclassified' => 'Pendiente de clasificar',
+        ],
+        'grants' => [
+            'title' => 'Subvenciones por justificar',
+            'left' => '{0} Acaba hoy|{1} Acaba mañana|[2,*] Quedan :count días',
+            'overdue' => '{1} Acabó ayer|[2,*] Acabó hace :count días',
+        ],
+    ],
+
     'settings' => [
         'navigation' => 'Tesorería',
         'title' => 'Ajustes de tesorería',

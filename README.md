@@ -101,6 +101,9 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
     - Los enlaces de los justificantes se cambian a mano en su entrada. No mira dentro de los ficheros, ni en lo que ya se imprimió o se descargó. El concepto de un cobro automático vuelve si su origen lo sigue diciendo.
   - El **historial** se borra solo cada noche, con el plazo de los registros internos de *Configuración → Privacidad*. Lo que ha pasado desde la última aprobación de cuentas se conserva siempre. Mientras no haya cuentas aprobadas, el plazo esté quitado o no se pueda leer, no se borra nada.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
+- **Escritorio** del panel, con dos piezas que solo ve quien puede ver la tesorería (`treasury.view_any`). Cada una se quita o se ordena en *Configuración → Escritorio*.
+  - **Saldos de tesorería**: lo que hay en cada cuenta y en total, y el último día en que se comprobó sin diferencia. Una cuenta desactivada, y la de los cobros sin clasificar, solo salen si tienen algo. Aparece al abrir el primer ejercicio.
+  - **Subvenciones por justificar**: las concedidas a las que les quedan 30 días o menos de plazo, y las que lo han pasado, de las que ya no llega ningún aviso. Si no hay ninguna, no aparece.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
 Ningún rol recibe los permisos solo: `treasury.view_any` (ver, exportar e imprimir), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.

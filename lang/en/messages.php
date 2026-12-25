@@ -2132,6 +2132,21 @@ return [
         ],
     ],
 
+    'widgets' => [
+        'balances' => [
+            'title' => 'Treasury balances',
+            'total' => 'Total',
+            'squared' => 'Checked on :day',
+            'off' => 'It does not square: :difference on :day',
+            'unclassified' => 'To be classified',
+        ],
+        'grants' => [
+            'title' => 'Grants to justify',
+            'left' => '{0} It ends today|{1} It ends tomorrow|[2,*] :count days left',
+            'overdue' => '{1} It ended yesterday|[2,*] It ended :count days ago',
+        ],
+    ],
+
     'settings' => [
         'navigation' => 'Treasury',
         'title' => 'Treasury settings',

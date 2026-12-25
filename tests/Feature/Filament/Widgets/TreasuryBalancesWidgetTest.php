@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Feature\Filament\Widgets;
+
+use Livewire\Livewire;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\AccountType;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\ValueObjects\StartMonth;
+use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Widgets\GrantsToJustifyWidget;
+use Modules\Treasury\Filament\Widgets\TreasuryBalancesWidget;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
+use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\TreasuryServiceProvider;
+use Tests\Support\Modules\InteractsWithModulePanel;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * What each account holds, on the dashboard
+ */
+final class TreasuryBalancesWidgetTest extends ModuleTestCase
+{
+    use ActsWithTreasuryPermissions;
+    use CreatesTreasury;
+    use InteractsWithModulePanel;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    private Account $bank;
+
+    private Account $cash;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-06-01 10:00:00');
+        $this->registerOnAdminPanel([TreasuryEntryResource::class]);
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY));
+        $this->bank = $this->anAccount('Banco', iban: 'ES9121000418450200051332');
+        $this->cash = $this->anAccount('Caja', AccountType::Cash);
+    }
+
+    public function test_the_module_offers_both_widgets(): void
+    {
+        $this->assertSame([TreasuryBalancesWidget::class, GrantsToJustifyWidget::class], (new TreasuryServiceProvider($this->app))->registerFilamentWidgets());
+    }
+
+    public function test_it_tells_what_each_account_holds_and_the_whole(): void
+    {
+        $this->open(100_000, 5_000);
+        $this->anEntry(EntryKind::Income, 25_050, '2026-03-01', $this->bank->id);
+        $this->aCheck($this->bank, 125_050, '2026-05-31');
+
+        Livewire::test(TreasuryBalancesWidget::class)
+            ->assertSeeInOrder(['Saldos de tesorería', 'Banco', '1.250,50 €', 'Comprobado el 31/05/2026', 'Caja', '50,00 €', 'Sin comprobar', 'Total', '1.300,50 €'])
+            ->assertSeeHtml(e(TreasuryEntryResource::urlOfAccount($this->bank->id)))
+            // Whoever looks over a shoulder has no use for it
+            ->assertDontSee('1332');
+    }
+
+    public function test_an_account_that_does_not_square_says_so(): void
+    {
+        $this->open(100_000, 5_000);
+        $this->aCheck($this->cash, 4_650, '2026-05-31');
+
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee('No cuadra: -3,50 € el 31/05/2026');
+    }
+
+    public function test_one_account_alone_has_no_total(): void
+    {
+        $this->editAccount($this->cash->id, new AccountDataDTO('Caja', AccountType::Cash, null, false));
+        $this->firstYear(opening: $this->opening([$this->bank->id => 100_000]));
+
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Banco', '1.000,00 €'])->assertDontSee(['Caja', 'Total']);
+    }
+
+    public function test_one_switched_off_counts_while_it_holds_something(): void
+    {
+        $this->open(100_000, 5_000);
+        $this->editAccount($this->cash->id, new AccountDataDTO('Caja', AccountType::Cash, null, false));
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Caja', '50,00 €', '1.050,00 €']);
+
+        $this->anEntry(EntryKind::Transfer, 5_000, '2026-02-01', $this->reactivated($this->cash), $this->bank->id);
+        $this->editAccount($this->cash->id, new AccountDataDTO('Caja', AccountType::Cash, null, false));
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Banco', '1.050,00 €'])->assertDontSee('Caja');
+    }
+
+    public function test_the_one_for_payments_not_classified_shows_only_with_something_in_it(): void
+    {
+        $this->open(100_000, 5_000);
+        $pile = $this->anAccount('Por clasificar');
+        $this->saveSettings(new TreasurySettings(StartMonth::of(1), [], $pile->id));
+        Livewire::test(TreasuryBalancesWidget::class)->assertDontSee('Por clasificar');
+
+        $this->anEntry(EntryKind::Income, 2_000, '2026-03-01', $pile->id);
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Por clasificar', '20,00 €', 'Pendiente de clasificar', '1.070,00 €']);
+    }
+
+    public function test_it_goes_on_with_every_year_approved(): void
+    {
+        $year = $this->open(100_000, 5_000);
+        $this->approved($year);
+
+        $this->assertTrue(TreasuryBalancesWidget::canView());
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['1.000,00 €', '50,00 €']);
+    }
+
+    public function test_only_whoever_sees_the_treasury_has_it_and_only_once_it_has_begun(): void
+    {
+        $this->assertFalse(TreasuryBalancesWidget::canView());
+
+        $this->open(100_000, 5_000);
+        $this->assertTrue(TreasuryBalancesWidget::canView());
+
+        // As with the exports: the other two permissions are for doing, not for looking
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE));
+        $this->assertFalse(TreasuryBalancesWidget::canView());
+    }
+
+    private function open(int $bank, int $cash): FiscalYear
+    {
+        return $this->firstYear(opening: $this->opening([$this->bank->id => $bank, $this->cash->id => $cash]));
+    }
+
+    private function reactivated(Account $account): string
+    {
+        return $this->editAccount($account->id, new AccountDataDTO($account->name->value, $account->type, null, true))->id;
+    }
+}
