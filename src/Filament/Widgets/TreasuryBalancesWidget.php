@@ -40,6 +40,16 @@ final class TreasuryBalancesWidget extends StatsOverviewWidget
         return self::userCan(TreasuryPermissions::VIEW_ANY) && app(FiscalYearRepositoryInterface::class)->any();
     }
 
+    /**
+     * Never four in a row, as Filament would with four of them: an amount of six figures leaves its € alone in the next line
+     *
+     * @return array<string, int>
+     */
+    protected function getColumns(): array
+    {
+        return ['@xl' => 2, '@4xl' => 3, '!@md' => 2, '!@xl' => 3];
+    }
+
     protected function getHeading(): string
     {
         return $this->text('title');

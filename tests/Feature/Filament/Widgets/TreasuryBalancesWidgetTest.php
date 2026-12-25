@@ -103,7 +103,9 @@ final class TreasuryBalancesWidgetTest extends ModuleTestCase
         Livewire::test(TreasuryBalancesWidget::class)->assertDontSee('Por clasificar');
 
         $this->anEntry(EntryKind::Income, 2_000, '2026-03-01', $pile->id);
-        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Por clasificar', '20,00 €', 'Pendiente de clasificar', '1.070,00 €']);
+        Livewire::test(TreasuryBalancesWidget::class)->assertSee(['Por clasificar', '20,00 €', 'Pendiente de clasificar', '1.070,00 €'])
+            // Four cards: in a row of four, an amount of six figures does not fit in one line
+            ->assertSeeHtml('repeat(3,')->assertDontSeeHtml('repeat(4,');
     }
 
     public function test_it_goes_on_with_every_year_approved(): void
