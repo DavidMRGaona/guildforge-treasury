@@ -14,7 +14,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Un premio de más de 250 € recuerda la retención del IRPF. No la calcula. El límite es de 300 €, pero en un premio que es un objeto cuenta lo que costó más un 20 % (artículos 75 y 105 del Real Decreto 439/2007).
   - Se **exporta** en Excel o en CSV lo que enseña la lista, con sus filtros, su búsqueda y su orden. Los importes van como números, los traspasos en su propia columna y el Excel dice además qué filtros se usaron y cuánto suman las entradas.
     - No lleva quién pagó cada cobro automático, ni las notas, ni quién apuntó cada entrada. Los conceptos y los proveedores salen tal como se escribieron.
-    - Un texto que empieza como una fórmula se escribe con una comilla delante, para que ningún programa la ejecute.
+    - Un texto que empieza como una fórmula se escribe con una comilla delante, para que ningún programa la ejecute. En el CSV, también lo que va detrás de una coma, un punto y coma, un tabulador o un salto de línea, porque hay programas que cortan ahí la columna: `Luz, -5 €` sale como `Luz, '-5 €`. Los importes son números y no llevan comilla.
 - **Cobros automáticos**, en *Asociación → Tesorería → Cobros automáticos*: lo que cobran otros módulos, como las cuotas de socios, entra solo en el libro, una entrada por cobro.
   - No entra nada hasta que alguien lo pide. Antes se ve cuántos cobros son, cuánto suman y a qué cuenta van. Llegan desde el primer día del primer ejercicio: los anteriores ya están en los saldos iniciales.
   - Cada entrada sigue a su origen: el importe, la fecha y el concepto se corrigen allí. Aquí se cambian la cuenta, la partida (menos a la de subvenciones), la actividad, las notas y los justificantes. No se borra a mano.

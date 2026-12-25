@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Infrastructure\Export;
 
+use App\Application\Spreadsheets\FormulaGuard;
 use DateTimeInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use RuntimeException;
