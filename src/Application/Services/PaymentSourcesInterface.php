@@ -33,9 +33,12 @@ interface PaymentSourcesInterface
      * Follows it from the first day of the first fiscal year: what there is comes in with the pass
      * that starts then
      *
+     * @param  string  $read  PaymentPreviewDTO::$read of what somebody saw: refused when they would go elsewhere now.
+     *                        A payment that has arrived since then changes nothing.
+     *
      * @throws PaymentRefusedException
      */
-    public function activate(string $type, ?string $actorId): void;
+    public function activate(string $type, string $read, ?string $actorId): void;
 
     /**
      * Starts a pass over every one followed once the surrounding transaction ends, if any: every

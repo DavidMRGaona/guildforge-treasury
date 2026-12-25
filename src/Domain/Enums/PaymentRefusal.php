@@ -21,6 +21,9 @@ enum PaymentRefusal: string
     /** The settings say no account for those that have none of their own */
     case NoUnclassifiedAccount = 'no_unclassified_account';
 
+    /** They would go elsewhere than somebody was told: a year or the settings have changed meanwhile */
+    case PreviewChanged = 'preview_changed';
+
     /** Its source has it again, or somebody has reviewed it meanwhile */
     case NotUnavailable = 'not_unavailable';
 

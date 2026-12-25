@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Application\Payments\DTOs\PaymentDTO;
+use App\Application\Payments\Services\PaymentSourceRegistryInterface;
 use App\Domain\Payments\PaymentMethod;
 use App\Domain\Payments\PaymentNotice;
 use Closure;
@@ -43,6 +45,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\PagedPaymentSource;
 use Modules\Treasury\Tests\Support\ReadsNotices;
 use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use Tests\Support\Modules\InteractsWithModulePanel;
@@ -127,6 +130,84 @@ final class PaymentsPanelTest extends ModuleTestCase
             ->assertActionHidden($name);
         $this->assertCount(2, $this->entered());
         $this->assertDatabaseHas('treasury_payment_sources', ['activated_by' => auth()->id()]);
+    }
+
+    public function test_it_warns_of_those_of_years_no_longer_open_and_lets_them_in(): void
+    {
+        $this->yearsNotOpen();
+        $this->paid(1_000, id: 'one');
+        $this->paid(2_000, id: 'two');
+        $this->paid(4_000, '2027-05-01', id: 'closed');
+
+        Livewire::test(ManagePayments::class)
+            ->mountAction(PaymentActions::activationOf(InMemoryPaymentSource::TYPE))
+            ->assertMountedActionModalSee([
+                '2 cobros de ejercicios aprobados, que suman 30,00 €',
+                'Se apuntarán en el ejercicio 2028, con fecha del 01/01/2028.',
+                'después hay que hacer un contraasiento de cada uno',
+                '1 cobro del ejercicio 2027, cerrado sin aprobar, por 40,00 €',
+                'reabrirlo y volver a cerrarlo',
+                'salvo los de ejercicios aprobados',
+            ])
+            ->assertMountedActionModalDontSee('Al menos')
+            ->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertCount(3, $this->entered());
+    }
+
+    public function test_it_warns_of_none_while_every_year_is_open(): void
+    {
+        $this->paid();
+
+        Livewire::test(ManagePayments::class)
+            ->mountAction(PaymentActions::activationOf(InMemoryPaymentSource::TYPE))
+            ->assertMountedActionModalDontSee(['ejercicios aprobados', 'cerrado sin aprobar', 'contraasiento']);
+    }
+
+    public function test_with_no_year_open_it_says_when_those_of_the_approved_ones_come_in(): void
+    {
+        $this->approved($this->year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $this->paid();
+
+        Livewire::test(ManagePayments::class)
+            ->mountAction(PaymentActions::activationOf(InMemoryPaymentSource::TYPE))
+            ->assertMountedActionModalSee(['1 cobro de un ejercicio aprobado, por 30,00 €', 'cuando haya un ejercicio abierto, con fecha de su primer día']);
+    }
+
+    public function test_a_part_counted_never_looks_like_all_of_them(): void
+    {
+        $this->yearsNotOpen();
+        app(PaymentSourceRegistryInterface::class)->register(PagedPaymentSource::class);
+        PagedPaymentSource::$payment = new PaymentDTO(self::FEE, 3_000, '2026-03-10', PaymentMethod::Cash, 'Cuota 2026');
+        PagedPaymentSource::$neverEnds = true;
+
+        try {
+            Livewire::test(ManagePayments::class)
+                ->mountAction(PaymentActions::activationOf(PagedPaymentSource::TYPE))
+                ->assertMountedActionModalSee([
+                    'Al menos 1 cobro de un ejercicio aprobado, por 30,00 €',
+                    'Entre los que faltan puede haber más de ejercicios aprobados o cerrados.',
+                ]);
+        } finally {
+            PagedPaymentSource::$neverEnds = false;
+        }
+    }
+
+    public function test_a_year_approved_while_it_was_being_read_brings_nothing_in(): void
+    {
+        $this->closed($this->year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $this->paid();
+        $page = Livewire::test(ManagePayments::class)->mountAction(PaymentActions::activationOf(InMemoryPaymentSource::TYPE));
+        $this->approveYear($this->year->id);
+
+        $page->setActionData(['confirmation' => true])->callMountedAction();
+
+        $this->assertSame([PaymentActions::refusal(PaymentRefusal::PreviewChanged)], $this->notices());
+        $this->assertDatabaseCount('treasury_payment_sources', 0);
     }
 
     public function test_what_keeps_them_from_coming_in_is_told_instead_of_the_dialog(): void
@@ -499,5 +580,17 @@ final class PaymentsPanelTest extends ModuleTestCase
         $this->announce(PaymentNotice::Changed);
 
         return $this->theEntry();
+    }
+
+    /**
+     * 2026 approved, 2027 closed and 2028 open, on a day of 2028
+     */
+    private function yearsNotOpen(): void
+    {
+        $this->travelTo('2028-06-15 10:00:00');
+        $second = app(FiscalYearServiceInterface::class)->openNext(null);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->approved($this->year);
+        $this->closed($second);
     }
 }

@@ -11,10 +11,13 @@ use App\Application\Payments\Services\PaymentReaderInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\DTOs\PaymentPreviewDTO;
 use Modules\Treasury\Application\DTOs\PaymentSourceDTO;
+use Modules\Treasury\Application\DTOs\PreviewedPaymentsDTO;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
+use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -71,8 +74,11 @@ final readonly class PaymentSources implements PaymentSourcesInterface
     public function preview(string $type): PaymentPreviewDTO
     {
         $this->refuse($this->refusal($type));
+        // Before the first page: what changes while they are read is noticed too
+        $fingerprint = $this->placement->fingerprint();
         $since = ($this->years->first() ?? throw PaymentRefusedException::because(PaymentRefusal::NotStarted))->startsOn;
         [$cursor, $count, $cents, $accounts, $waiting, $rejected, $isLast] = [null, 0, 0, [], 0, 0, false];
+        [$approved, $closed] = [null, null];
 
         for ($page = 0; $page < self::PREVIEW_PAGES && ! $isLast; $page++) {
             $read = $this->reader->history($type, $since->format('Y-m-d'), $cursor, PaymentHistoryPageDTO::MAX_LIMIT);
@@ -81,6 +87,12 @@ final readonly class PaymentSources implements PaymentSourcesInterface
 
             foreach ($read->payments as $payment) {
                 $place = $this->placement->of(PaymentPlacement::termsOf($payment));
+
+                if ($place->isMoved || $place->waitsFor === WaitReason::OpenYear) {
+                    $approved = PreviewedPaymentsDTO::adding($approved, $payment->amountCents, $place->year);
+                } elseif ($place->year?->status === FiscalYearStatus::Closed) {
+                    $closed = PreviewedPaymentsDTO::adding($closed, $payment->amountCents, $place->year);
+                }
 
                 if (! $place->year instanceof FiscalYear || $place->accountId === null) {
                     $waiting++;
@@ -105,14 +117,18 @@ final readonly class PaymentSources implements PaymentSourcesInterface
             $waiting,
             $rejected,
             $isLast,
+            $approved,
+            $closed,
+            array_any($this->years->all(), static fn (FiscalYear $year): bool => ! $year->isOpen()),
+            $fingerprint,
         );
     }
 
-    public function activate(string $type, ?string $actorId): void
+    public function activate(string $type, string $read, ?string $actorId): void
     {
-        DB::transaction(function () use ($type, $actorId): void {
+        DB::transaction(function () use ($type, $read, $actorId): void {
             $this->lock->acquire();
-            $this->refuse($this->refusal($type));
+            $this->refuse($this->refusal($type) ?? (hash_equals($this->placement->fingerprint(), $read) ? null : PaymentRefusal::PreviewChanged));
             TreasuryPaymentSourceModel::query()->create([
                 'type' => $type,
                 'label' => $this->offered($type)->label ?? $type,

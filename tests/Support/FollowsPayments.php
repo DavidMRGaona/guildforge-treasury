@@ -85,7 +85,8 @@ trait FollowsPayments
      */
     protected function followPayments(): void
     {
-        app(PaymentSourcesInterface::class)->activate(InMemoryPaymentSource::TYPE, null);
+        $sources = app(PaymentSourcesInterface::class);
+        $sources->activate(InMemoryPaymentSource::TYPE, $sources->preview(InMemoryPaymentSource::TYPE)->read, null);
     }
 
     /**

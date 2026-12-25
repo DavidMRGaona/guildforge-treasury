@@ -77,6 +77,18 @@ final readonly class PaymentPlacement
     }
 
     /**
+     * What of() goes by now, whatever the payment: the same one, the same places
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', json_encode([
+            array_map(static fn (FiscalYear $year): array => [$year->id, $year->status->value], $this->years->all()),
+            $this->openYear()?->id,
+            array_map($this->accountFor(...), PaidBy::cases()),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * The account the settings give to its method, or the one of those not looked at yet
      */
     public function accountFor(PaidBy $method): ?string
