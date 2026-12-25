@@ -22,8 +22,13 @@ final readonly class GrantAccountDTO
     /** The article 75.1 leaves the simplified account for grants below 60.000 € */
     public const int SIMPLIFIED_BELOW_CENTS = 6_000_000;
 
-    /** A prize above 300 € is subject to withholding of the income tax */
-    public const int PRIZE_NOTICE_CENTS = 30_000;
+    /**
+     * Prizes are left out of the withholding of the income tax up to 300 € (article 75.3.f of the RD
+     * 439/2007). The payment on account of one that is a thing is worked out over what it cost and a
+     * fifth more (article 105.1). No rule says that the limit is looked at over that larger amount: it
+     * is only in case it is, so it is told from 250 € on.
+     */
+    public const int PRIZE_NOTICE_CENTS = 25_000;
 
     /**
      * @param  list<GrantExpenseDTO>  $expenses  of the activity, and what of others is of the grant, by category and day

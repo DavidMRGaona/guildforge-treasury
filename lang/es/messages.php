@@ -520,7 +520,7 @@ return [
         'helpers' => [
             'equity_name' => 'No escribas nombres de personas: el historial los guarda.',
             'model_line' => 'Dónde saldrá en las cuentas que se presentan a la asamblea, según el modelo oficial para entidades sin fines lucrativos.',
-            'is_prize' => 'Al apuntar un premio de más de 300 € se avisará de la retención del IRPF.',
+            'is_prize' => 'Al apuntar un premio de más de 250 € se avisará de la retención del IRPF.',
             'is_active' => 'Una partida que ya no se usa se desactiva: conserva su historia y deja de ofrecerse.',
         ],
         'fixed' => [
@@ -893,8 +893,8 @@ return [
                     'text' => 'Algún justificante es solo un enlace a otro sitio, donde se puede perder. Adjunta también el fichero: te lo pueden pedir durante años.',
                 ],
                 'big_prize' => [
-                    'title' => 'Premios de más de 300 €',
-                    'text' => 'Están sujetos a retención o ingreso a cuenta del IRPF. Consúltalo con la gestoría.',
+                    'title' => 'Premios de más de 250 €',
+                    'text' => 'En dinero, desde más de 300 €, y en objetos, desde más de 250 € de coste, pueden llevar retención o ingreso a cuenta del IRPF. Consúltalo con la gestoría.',
                 ],
             ],
         ],
@@ -1035,7 +1035,7 @@ return [
         'validation' => [
             'same_account' => 'Elige otra cuenta: el dinero ya está en esta.',
         ],
-        'prize_notice' => 'Los premios de más de 300 € están sujetos a retención o ingreso a cuenta del IRPF. Consúltalo con la gestoría.',
+        'prize_notice' => 'Un premio en dinero de más de 300 €, o un objeto que costó más de 250 €, puede llevar retención o ingreso a cuenta del IRPF. Consúltalo con la gestoría.',
         'matched' => 'Esta entrada casa con una línea del banco. Para cambiarle el tipo, el importe o la cuenta, deshaz antes la pareja en Extractos.',
         'statement_line' => 'Casa con el banco: :account, :day',
         'automatic' => [
@@ -1068,7 +1068,7 @@ return [
             'notices' => [
                 'unclassified' => 'Pendiente de clasificar',
                 'source_unavailable' => 'Origen no disponible',
-                'big_prize' => 'Premio de más de 300 €',
+                'big_prize' => 'Premio de más de 250 €',
                 'grant_unshared' => 'Cobro de subvención sin imputar',
                 'no_bank_line' => 'Sin línea del banco',
             ],
@@ -2129,6 +2129,22 @@ return [
             'both_ways' => 'Has marcado cobros y pagos a la vez. Apúntalos por separado.',
             'too_many' => 'Son demasiadas líneas de una vez. Marca 200 como máximo.',
             'entry_stays' => 'La entrada ":name", que se apuntó desde este extracto, no se puede borrar: su ejercicio no está abierto o una subvención no la suelta. No se ha deshecho nada.',
+        ],
+    ],
+
+    'widgets' => [
+        'balances' => [
+            'title' => 'Saldos de tesorería',
+            'total' => 'Total',
+            'squared' => 'Comprobado el :day',
+            'off' => 'No cuadra: :difference el :day',
+            'unclassified' => 'Pendiente de clasificar',
+        ],
+        'grants' => [
+            'title' => 'Subvenciones por justificar',
+            'empty' => 'No queda ninguna por justificar',
+            'left' => '{0} Acaba hoy|{1} Acaba mañana|[2,*] Quedan :count días',
+            'overdue' => '{1} Acabó ayer|[2,*] Acabó hace :count días',
         ],
     ],
 

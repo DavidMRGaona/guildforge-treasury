@@ -14,6 +14,7 @@ use App\Domain\Payments\Events\PaymentAnnounced;
 use App\Infrastructure\Media\Observers\RefreshMediaUsagesObserver;
 use App\Modules\ModuleServiceProvider;
 use Filament\Pages\Page;
+use Filament\Widgets\Widget;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
@@ -71,6 +72,8 @@ use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Media\VoucherMediaSource;
 use Modules\Treasury\Filament\Pages\RemoveNamePage;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
+use Modules\Treasury\Filament\Widgets\GrantsToJustifyWidget;
+use Modules\Treasury\Filament\Widgets\TreasuryBalancesWidget;
 use Modules\Treasury\Infrastructure\Names\NameRemoval;
 use Modules\Treasury\Infrastructure\Names\NameSearch;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -306,6 +309,14 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
     public function registerFilamentPages(): array
     {
         return [TreasurySettingsPage::class, RemoveNamePage::class];
+    }
+
+    /**
+     * @return array<class-string<Widget>>
+     */
+    public function registerFilamentWidgets(): array
+    {
+        return [TreasuryBalancesWidget::class, GrantsToJustifyWidget::class];
     }
 
     public function getSettingsPage(): string
