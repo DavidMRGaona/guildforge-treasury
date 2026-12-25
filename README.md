@@ -90,8 +90,9 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Partidas** (en qué se ingresa y se gasta), en *Catálogos*. Cada una va a una línea de la cuenta de resultados del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos (Resolución del ICAC de 26 de marzo de 2013). El módulo trae las habituales, y todas se pueden cambiar o borrar menos dos que usa por su cuenta: la de las cuotas y la de las subvenciones, que solo se renombran.
 - **Datos personales**, para la copia de los datos de una persona y para borrar su cuenta:
   - De quien usa la tesorería se guarda quién hizo cada cosa. Su copia dice cuántas, de qué tipo y cuándo, sin lo que ponían, que puede hablar de otros. Al borrar su cuenta nada de las cuentas cambia: se lee el nombre que la web da a las cuentas borradas.
-  - Los conceptos, las notas, los justificantes, el historial y las cuentas cerradas pueden nombrar a alguien. La web busca ahí el nombre completo de la cuenta y su correo verificado. Si aparecen, ni los entrega ni los borra, porque puede haber dos personas con el mismo nombre: avisa de que alguien tiene que mirarlos.
-  - No reconoce un nombre suelto, un apodo ni lo que hay dentro de los ficheros. Quién pagó una cuota lo responde el módulo de socios.
+  - Los conceptos, las notas, los justificantes, el historial y las cuentas cerradas pueden nombrar a alguien. La web busca ahí el correo verificado de la persona. Si aparece, ni entrega ni borra esos textos: avisa de que alguien tiene que mirarlos.
+  - **Los nombres no los busca sola.** Cada persona elige el suyo, y con la respuesta se podría averiguar qué dice la tesorería de otra. A todo el mundo se le dice lo mismo: que la tesorería puede nombrarle y que se lo pida a la administración. Quien atienda una petición tiene que buscar el nombre a mano, y si es una baja, antes de que se borre la cuenta: después la web ya no dice cómo se llamaba.
+  - Tampoco mira dentro de los ficheros. Quién pagó una cuota lo responde el módulo de socios.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 

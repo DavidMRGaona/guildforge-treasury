@@ -12,17 +12,19 @@ use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
-use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 
 /**
  * The texts of the treasury that may name somebody (treasury#13): concepts, notes, vouchers, the
- * history and the copies of the closed years. Nothing says whose a name is, so what is found by the
- * whole name of the account or by its address is neither handed over nor touched: it is told to be
- * looked at, and somebody decides in «Quitar un nombre». A name of one word is of too many people to
- * look for.
+ * history and the copies of the closed years. Only the address of the person is looked for, since they
+ * proved it is theirs. Everybody chooses their public name: an answer that depended on it would tell
+ * anybody what the treasury says of others. So of names the same is told to everybody: to ask the
+ * administration, who looks for them in «Quitar un nombre».
+ *
+ * Nothing says that a text with the address is about its owner alone, so what is found is neither
+ * handed over nor touched: it is told to be looked at.
  */
 final readonly class NamesPersonalDataSource implements PersonalDataSourceInterface
 {
@@ -52,13 +54,16 @@ final readonly class NamesPersonalDataSource implements PersonalDataSourceInterf
 
     public function exportFor(PersonalDataSubject $subject): PersonalDataExportDTO
     {
-        if (! $this->isNamed($subject)) {
-            return PersonalDataExportDTO::nothing();
+        if ($this->isNamed($subject)) {
+            $notice = (string) __(self::TEXTS.'copy');
+
+            return PersonalDataExportDTO::needsReview($notice, $this->record([(string) __(self::TEXTS.'notice') => $notice]));
         }
 
-        $notice = (string) __(self::TEXTS.'copy');
-
-        return PersonalDataExportDTO::needsReview($notice, new PersonalDataRecordDTO(__(self::TEXTS.'record'), [(string) __(self::TEXTS.'notice') => $notice]));
+        // An address with no account gets nothing, as the contract asks: what describe() says is above it
+        return $subject->isAccount()
+            ? new PersonalDataExportDTO(['names' => (string) __(self::TEXTS.'by_name')], [$this->record([])])
+            : PersonalDataExportDTO::nothing();
     }
 
     public function eraseFor(PersonalDataSubject $subject): PersonalDataErasureDTO
@@ -70,30 +75,18 @@ final readonly class NamesPersonalDataSource implements PersonalDataSourceInterf
     }
 
     /**
-     * Neither where nor how many times: everybody chooses the name of their account, and the answer
-     * would tell what the treasury says of anybody else. Whoever looks at it sees it all.
+     * Neither where nor how many times: whoever looks at it sees it all
      */
     private function isNamed(PersonalDataSubject $subject): bool
     {
-        return $this->search->find($this->namesOf($subject)) !== [];
+        return $subject->email() !== null && $this->search->find([SearchedName::address($subject->email())]) !== [];
     }
 
     /**
-     * One that cannot be looked for fails the whole call: never as if there was nothing
-     *
-     * @return list<SearchedName>
+     * @param  array<string, string>  $fields  before what is told to everybody
      */
-    private function namesOf(PersonalDataSubject $subject): array
+    private function record(array $fields): PersonalDataRecordDTO
     {
-        $account = $subject->isAccount() ? UserModel::query()->withTrashed()->find($subject->userId()) : null;
-        $names = $account instanceof UserModel && $account->anonymized_at === null
-            ? array_filter([(string) $account->display_name, (string) $account->name], SearchedName::isWhole(...))
-            : [];
-
-        if ($subject->email() !== null) {
-            $names[] = $subject->email();
-        }
-
-        return array_map(SearchedName::fromString(...), array_values(array_unique($names)));
+        return new PersonalDataRecordDTO(__(self::TEXTS.'record'), [...$fields, (string) __(self::TEXTS.'your_name') => (string) __(self::TEXTS.'by_name')]);
     }
 }

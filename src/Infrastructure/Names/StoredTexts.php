@@ -13,7 +13,7 @@ use Modules\Treasury\Domain\Enums\TextPlace;
 final class StoredTexts
 {
     /** What the copy of a closed year calls things */
-    private const array NAMES_OF_FIGURES = ['name', 'granter', 'reference', 'activity', 'minutes'];
+    public const array NAMES_OF_FIGURES = ['name', 'granter', 'reference', 'activity', 'minutes'];
 
     /** The fields of the history that hold what somebody wrote, or the name of something */
     public const array FIELDS_OF_HISTORY = [

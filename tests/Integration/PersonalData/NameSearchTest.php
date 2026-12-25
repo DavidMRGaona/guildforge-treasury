@@ -17,6 +17,7 @@ use Modules\Treasury\Domain\Enums\DiscardReason;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\TextPlace;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
@@ -62,6 +63,16 @@ final class NameSearchTest extends ModuleTestCase
         'treasury_write_offs.created_by',
     ];
 
+    /** What points to something, or says which record it is */
+    private const array IDS = [
+        'id', 'account_id', 'activity_id', 'actor_id', 'budget_id', 'category_id', 'entry_id', 'fiscal_year_id', 'grant_id', 'import_id',
+        'left_entry_id', 'line_id', 'link_id', 'payment_id', 'pending_id', 'repeats_line_id', 'reverses_entry_id', 'settled_pending_id',
+        'settles_pending_id', 'source_id', 'subject_id', 'to_account_id',
+    ];
+
+    /** What the copy of a closed year holds that nobody wrote: ids, stored values, days and years */
+    private const array NOT_TEXTS_OF_FIGURES = ['account_id', 'activity_id', 'assembly_on', 'category_id', 'detail', 'ends_on', 'grant_id', 'granted_on', 'id', 'label', 'line', 'section', 'starts_on', 'status', 'type'];
+
     /** Fields of the history that hold figures, dates, ids and stored values */
     private const array NOT_TEXTS_OF_HISTORY = [
         'surplus', 'net_worth', 'inventory_value', 'balance', 'equity_kind', 'equity_amount', 'pending_direction', 'pending_amount',
@@ -103,7 +114,7 @@ final class NameSearchTest extends ModuleTestCase
 
             foreach (Schema::getColumns($table) as $column) {
                 $name = $table.'.'.$column['name'];
-                $isOther = $column['name'] === 'id' || str_ends_with($column['name'], '_id') || preg_match('/int|bool|date|time|numeric/', $column['type_name']) === 1;
+                $isOther = in_array($column['name'], self::IDS, true) || preg_match('/int|bool|date|time|numeric/', $column['type_name']) === 1;
 
                 if (! $isOther && ! in_array($name, [...$looked, ...self::NOT_TEXTS], true)) {
                     $unknown[] = $name;
@@ -120,6 +131,26 @@ final class NameSearchTest extends ModuleTestCase
         $this->assertIsArray($fields);
 
         $this->assertEqualsCanonicalizing(array_keys($fields), [...StoredTexts::FIELDS_OF_HISTORY, ...self::NOT_TEXTS_OF_HISTORY]);
+    }
+
+    public function test_every_text_of_the_copy_of_a_closed_year_is_looked_into_or_said_not_to_be_one(): void
+    {
+        $this->aLoan();
+        $this->approveBudget($this->year);
+        $grant = $this->aGrant();
+        $this->anEntry(cents: 4_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 3_000)]);
+        $this->aPending($this->year);
+        $this->approved($this->year);
+        $keys = [];
+        $figures = json_decode((string) DB::table('treasury_annual_accounts')->value('figures'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($figures);
+        array_walk_recursive($figures, static function (mixed $value, int|string $key) use (&$keys): void {
+            if (is_string($value)) {
+                $keys[$key] = $key;
+            }
+        });
+
+        $this->assertEqualsCanonicalizing([...StoredTexts::NAMES_OF_FIGURES, ...self::NOT_TEXTS_OF_FIGURES], array_values($keys));
     }
 
     public function test_it_finds_a_name_in_every_plain_column(): void

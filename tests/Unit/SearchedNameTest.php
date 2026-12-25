@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 final class SearchedNameTest extends TestCase
 {
@@ -33,6 +34,17 @@ final class SearchedNameTest extends TestCase
             'an address with many digits' => ['ana_garcia123456@example.org', 'Factura de ana_garcia123456@example.org'],
             'an address of digits' => ['600123456@example.org', 'Escribir a 600123456@example.org'],
             'a number with its country' => ['+34 600 123 456', 'Llamar al +34600123456'],
+            'many spaces, as banks write them' => ['Ana García', 'BIZUM DE ANA          GARCIA'],
+            'between bars' => ['Ana García', 'DEVOLUCION|ANA|GARCIA|30'],
+            'accents escaped in a link' => ['Ana García', 'https://example.org/Ana%20Garc%C3%ADa.pdf'],
+            'accents apart and escaped in a link' => ['Ana García', 'https://example.org/ana-garci%CC%81a'],
+            'after an escaped space' => ['Ana García', 'https://example.org/factura%20ana%20garcia'],
+            'an address in a link' => ['ana@example.org', 'https://example.org/?de=ana%40example.org'],
+            'an address after an escaped space' => ['ana@example.org', 'https://example.org/de%20ana@example.org'],
+            'an address between signs' => ['ana@example.org', 'Ana <ana@example.org>, pagado'],
+            'an address almost without letters' => ['_@x', 'Escribir a _@x.'],
+            'an accent for an apostrophe' => ["Pat O'Brien", "Pat O\u{00B4}Brien"],
+            'a grave accent for an apostrophe' => ["Pat O'Brien", 'Pat O`Brien'],
             'with an apostrophe' => ["O'Brien", "Señor O'Brien"],
         ];
     }
@@ -54,6 +66,14 @@ final class SearchedNameTest extends TestCase
             'the beginning, with an accent after it' => ['Jos', 'Pago a José'],
             'only a part' => ['Ana García', 'Pago a Ana Gómez'],
             'the words in another order' => ['Ana García', 'García Ana'],
+            'the surname first' => ['Ana García López', 'García López, Ana'],
+            'the beginning, with an escaped accent after it' => ['Garc', 'https://example.org/garc%C3%ADa'],
+            'after an escaped letter' => ['Ana', 'https://example.org/%C3%B1ana'],
+            'too many signs between' => ['Ana García', 'Ana .... García'],
+            'the end of a longer address' => ['ana@example.org', 'jose.ana@example.org'],
+            'an address of a longer domain' => ['ana@example.org', 'ana@example.org.uk'],
+            'an address of another domain' => ['ana@example.org', 'ana@example.org-uk.com'],
+            'an address with something else after its name' => ['ana@example.org', 'ana.perez@example.org'],
             'a longer number' => ['12345678', '123456789'],
             'other signs of a pattern' => ['a.c', 'abc'],
         ];
@@ -96,15 +116,14 @@ final class SearchedNameTest extends TestCase
         SearchedName::fromString(str_repeat('a', SearchedName::MAX_LENGTH + 1));
     }
 
+    public function test_a_text_it_cannot_read_is_never_taken_for_one_without_the_name(): void
+    {
+        $this->expectException(RuntimeException::class);
+        SearchedName::fromString('Ana')->isIn("Ana \xB1");
+    }
+
     public function test_it_hides_when_dumped(): void
     {
         $this->assertStringNotContainsString('García', print_r(SearchedName::fromString('Ana García'), true));
-    }
-
-    public function test_a_whole_name_has_two_words_or_more(): void
-    {
-        $this->assertTrue(SearchedName::isWhole('Ana García'));
-        $this->assertFalse(SearchedName::isWhole(' Ana '));
-        $this->assertFalse(SearchedName::isWhole('Ana -'));
     }
 }

@@ -29,10 +29,12 @@ return [
     'names' => [
         'label' => 'Treasury texts that may name you',
         'category' => 'Names in concepts, notes, vouchers and accounts',
-        'purpose' => 'Keeping the accounts of the association. The site only recognises your full name and your email. If a text names you some other way, or a voucher holds your details, tell the association',
-        'record' => 'Texts to be reviewed',
+        'purpose' => 'Keeping the accounts of the association. The site only looks for your verified email here. If a text or a voucher holds your name or other details of yours, it cannot recognise them. Ask the administration to look at it',
+        'record' => 'Treasury texts',
+        'your_name' => 'Your name',
+        'by_name' => 'The treasury may name you in concepts, notes or vouchers. The site does not check it, because two people may have the same name. If you want to know, or your name to be removed, ask the administration.',
         'notice' => 'Notice',
-        'copy' => 'There are texts with your full name or your email. The site cannot tell whether they are about you or about somebody else with the same name, so they are not included. Ask the association to look at them.',
-        'erasure' => 'There are texts with the full name or the email of this account. The site cannot tell whether they are about this person, so it does not change them. The administration can look at them and remove the name in Association → Treasury → Remove a name. It is better to do it before deleting the account, because afterwards the site no longer knows which name to look for. The date is the last day to answer.',
+        'copy' => 'There are texts with your email. The site cannot tell whether they are only about you, so they are not included. Ask the administration to look at them.',
+        'erasure' => 'There are treasury texts with the email of this account. The site cannot tell whether they are only about the same person, so it does not change them on its own. The administration looks at them and removes what it should on the "Remove a name" page of the Treasury. The date is the last day to answer.',
     ],
 ];

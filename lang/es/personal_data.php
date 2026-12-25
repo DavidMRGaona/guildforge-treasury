@@ -29,10 +29,12 @@ return [
     'names' => [
         'label' => 'Textos de la tesorería que pueden nombrarte',
         'category' => 'Nombres en conceptos, notas, justificantes y cuentas',
-        'purpose' => 'Llevar las cuentas de la asociación. La web solo reconoce tu nombre completo y tu correo. Si un texto te nombra de otra forma, o un justificante lleva tus datos, díselo a la asociación',
-        'record' => 'Textos por revisar',
+        'purpose' => 'Llevar las cuentas de la asociación. La web solo busca aquí tu correo verificado. Si un texto o un justificante lleva tu nombre u otros datos tuyos, no puede reconocerlos. Pide a la administración que lo mire',
+        'record' => 'Textos de la tesorería',
+        'your_name' => 'Tu nombre',
+        'by_name' => 'La tesorería puede nombrarte en conceptos, notas o justificantes. La web no lo comprueba, porque puede haber dos personas con el mismo nombre. Si quieres saberlo o que se quite tu nombre, pídeselo a la administración.',
         'notice' => 'Aviso',
-        'copy' => 'Hay textos con tu nombre completo o tu correo. La web no puede saber si hablan de ti o de otra persona que se llama igual, así que no los incluye. Pide a la asociación que los mire.',
-        'erasure' => 'Hay textos con el nombre completo o el correo de esta cuenta. La web no puede saber si hablan de esta persona, así que no los cambia. La administración puede mirarlos y quitar el nombre en Asociación → Tesorería → Quitar un nombre. Conviene hacerlo antes de borrar la cuenta, porque después la web ya no sabe qué nombre buscar. La fecha es la que hay para contestar.',
+        'copy' => 'Hay textos con tu correo. La web no puede saber si hablan solo de ti, así que no los incluye. Pide a la administración que los mire.',
+        'erasure' => 'Hay textos de la tesorería con el correo de esta cuenta. La web no puede saber si hablan solo de la misma persona, así que no los cambia sola. La administración los mira y quita lo que corresponda en la página "Quitar un nombre" de Tesorería. La fecha es la que hay para contestar.',
     ],
 ];

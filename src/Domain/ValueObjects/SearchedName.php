@@ -6,11 +6,13 @@ namespace Modules\Treasury\Domain\ValueObjects;
 
 use InvalidArgumentException;
 use Normalizer;
+use RuntimeException;
 
 /**
  * What somebody is looked for by in the texts of the treasury: a name, a tax number, a phone or an
- * address. Whole words only, whatever their capitals and accents, and with any space or sign between
- * them. Never logged, nor shown when dumped.
+ * address. Whole words only and in their order, whatever their capitals and accents, with any space
+ * or sign between them and also as a link writes them. An address is looked for as it is, and never
+ * inside a longer one. Never logged, nor shown when dumped.
  */
 final readonly class SearchedName
 {
@@ -22,8 +24,19 @@ final readonly class SearchedName
     /** With this many digits, and more of them than letters, it is a number: people write those with dots, hyphens and spaces inside */
     private const int DIGITS_OF_A_NUMBER = 6;
 
-    /** What there may be between two words */
-    private const string SIGNS = '(?:[\s\p{Z}\p{P}+]|%20)';
+    /** A space or a sign as a link writes it */
+    private const string ESCAPED = '%(?:2[0-9A-F]|3[A-F]|40|5[B-F]|7[B-E])';
+
+    /** What there may be between two words: any space, and up to three signs */
+    private const string BETWEEN = '(?:[\s\p{Z}]|%20)*(?:(?:'.self::ESCAPED.'|[\p{P}\p{S}])(?:[\s\p{Z}]|%20)*){0,3}';
+
+    /** Where a word starts, and where it ends: the next letter may have an accent a link escapes */
+    private const string START = '(?:(?<![\p{L}\p{M}\p{N}])|(?<='.self::ESCAPED.'))';
+
+    private const string END = '(?![\p{L}\p{M}\p{N}]|%C[3-9A-F]|%D)';
+
+    /** With an accent, the letters of Latin alphabets go from the first of these to the last */
+    private const array ACCENTED = [0xC0, 0x17F];
 
     private function __construct(
         #[\SensitiveParameter] private string $pattern,
@@ -34,6 +47,10 @@ final readonly class SearchedName
      */
     public static function fromString(#[\SensitiveParameter] string $name): self
     {
+        if (preg_match('/^[^\s@]+@[^\s@]+$/u', trim($name)) === 1 && mb_strlen($name) <= self::MAX_LENGTH) {
+            return self::address($name);
+        }
+
         $words = self::words($name);
 
         if (mb_strlen(implode('', $words)) < self::MIN_CHARACTERS || mb_strlen($name) > self::MAX_LENGTH) {
@@ -42,26 +59,29 @@ final readonly class SearchedName
 
         $digits = (int) preg_match_all('/\d/', $name);
         $isNumber = $digits >= self::DIGITS_OF_A_NUMBER && $digits > preg_match_all('/\p{L}/u', $name);
-        $between = $isNumber ? '[\s\p{Z}.\/-]*' : '';
-        $patterns = array_map(
-            static fn (string $word): string => implode($between, array_map(static fn (string $letter): string => preg_quote($letter, '/').'\p{M}*', mb_str_split($word))),
-            $words,
-        );
+        $inside = $isNumber ? '[\s\p{Z}.\/-]*' : '';
+        // Something at least between two words, but for the groups of a number
+        $between = ($isNumber ? '' : '(?=[^\p{L}\p{M}\p{N}])').self::BETWEEN;
+        $patterns = array_map(static fn (string $word): string => implode($inside, array_map(self::letter(...), mb_str_split($word))), $words);
 
-        return new self('/(?<![\p{L}\p{M}\p{N}])'.implode(self::SIGNS.($isNumber ? '{0,3}' : '{1,3}'), $patterns).'(?![\p{L}\p{M}\p{N}])/iu');
+        return new self('/'.self::START.implode($between, $patterns).self::END.'/iu');
     }
 
     /**
-     * Whether it is more than one word: a single one is of too many people to tell anything by itself
+     * Any address an account or a request may have, however few letters there are in it
      */
-    public static function isWhole(#[\SensitiveParameter] string $name): bool
+    public static function address(#[\SensitiveParameter] string $address): self
     {
-        return count(self::words($name)) > 1;
+        $written = str_replace('@', '(?:@|%40)', preg_quote(self::decomposed(trim($address)), '/'));
+
+        return new self('/(?:(?<![\p{L}\p{M}\p{N}._%+-])|(?<='.self::ESCAPED.'))'.$written.'(?![\p{L}\p{M}\p{N}_]|[.-][\p{L}\p{N}])/iu');
     }
 
     public function isIn(#[\SensitiveParameter] string $text): bool
     {
-        return preg_match($this->pattern, self::decomposed($text)) === 1;
+        $found = preg_match($this->pattern, self::decomposed($text));
+
+        return $found === false ? throw $this->unreadable() : $found === 1;
     }
 
     /**
@@ -71,7 +91,11 @@ final readonly class SearchedName
     {
         $replaced = preg_replace_callback($this->pattern, static fn (): string => $by, self::decomposed($text), count: $times);
 
-        return $times > 0 && is_string($replaced) ? $this->composed($replaced) : $text;
+        if ($replaced === null) {
+            throw $this->unreadable();
+        }
+
+        return $times > 0 ? $this->composed($replaced) : $text;
     }
 
     /**
@@ -80,6 +104,34 @@ final readonly class SearchedName
     public function __debugInfo(): array
     {
         return ['pattern' => '(hidden)'];
+    }
+
+    /**
+     * A text that cannot be looked into is never taken for one that does not say the name
+     */
+    private function unreadable(): RuntimeException
+    {
+        return new RuntimeException('A text of the treasury could not be looked into: '.preg_last_error_msg());
+    }
+
+    /**
+     * A letter with any accent or none, also as a link writes it
+     */
+    private static function letter(string $letter): string
+    {
+        $escaped = [];
+
+        foreach (preg_match('/^[a-z]$/i', $letter) === 1 ? range(...self::ACCENTED) : [] as $code) {
+            $accented = mb_chr($code, 'UTF-8');
+
+            if (mb_strtolower(mb_substr(self::decomposed($accented), 0, 1)) === mb_strtolower($letter)) {
+                $escaped[] = rawurlencode($accented);
+            }
+        }
+
+        $plain = preg_quote($letter, '/').'(?:\p{M}|%CC%[89AB][0-9A-F])*';
+
+        return $escaped === [] ? $plain : '(?:'.$plain.'|'.implode('|', $escaped).')';
     }
 
     /**
