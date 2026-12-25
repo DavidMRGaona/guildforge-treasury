@@ -6,6 +6,7 @@ namespace Modules\Treasury\Tests\Feature\Filament\Widgets;
 
 use App\Application\Services\DashboardWidgetConfigServiceInterface;
 use DateTimeImmutable;
+use Filament\Tables\Columns\TextColumn;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
@@ -13,6 +14,7 @@ use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Widgets\GrantsToJustifyWidget;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -68,6 +70,51 @@ final class GrantsToJustifyWidgetTest extends ModuleTestCase
                 ->assertSee(['Subvenciones por justificar', 'Ayuntamiento', '2026/14', (new DateTimeImmutable($justifyBy))->format('d/m/Y'), $told])
                 ->assertSeeHtml(TreasuryGrantResource::getUrl('view', ['record' => $grant->id]));
         }
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function urgencies(): array
+    {
+        return [
+            'over' => ['2026-05-31', 'danger'],
+            'today' => ['2026-06-01', 'warning'],
+            'in a week' => ['2026-06-08', 'warning'],
+            'further' => ['2026-06-09', 'gray'],
+        ];
+    }
+
+    #[DataProvider('urgencies')]
+    public function test_its_colour_tells_how_urgent_it_is(string $justifyBy, string $colour): void
+    {
+        $grant = TreasuryGrantModel::query()->findOrFail($this->aGrantUntil($justifyBy)->id);
+
+        Livewire::test(GrantsToJustifyWidget::class)
+            ->assertTableColumnExists('justify_by', static fn (TextColumn $column): bool => $column->getColor($column->getState()) === $colour, $grant);
+    }
+
+    public function test_the_last_one_justified_while_it_is_open_leaves_it_empty(): void
+    {
+        $grant = $this->aGrantUntil('2026-06-05');
+        $widget = Livewire::test(GrantsToJustifyWidget::class)->assertCountTableRecords(1);
+
+        TreasuryGrantModel::query()->whereKey($grant->id)->update(['status' => GrantStatus::Justified->value]);
+
+        $widget->call('$refresh')->assertOk()->assertCountTableRecords(0)->assertSee('No queda ninguna por justificar');
+        // And the dashboard, once loaded again, leaves it out
+        $this->assertFalse(GrantsToJustifyWidget::canView());
+    }
+
+    public function test_whoever_loses_the_permission_gets_nothing_more_of_it(): void
+    {
+        $this->aGrantUntil('2026-06-05');
+        $widget = Livewire::test(GrantsToJustifyWidget::class);
+
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::CLOSE));
+
+        $widget->call('$refresh')->assertForbidden();
+        Livewire::test(GrantsToJustifyWidget::class)->assertForbidden();
     }
 
     public function test_today_is_the_one_people_see(): void

@@ -79,7 +79,7 @@ Hay entradas que no se corrigen igual:
 
 ## Premios
 
-Al apuntar un premio de más de 250 € sale un aviso, porque puede llevar retención o ingreso a cuenta del IRPF (artículo 75 del Real Decreto 439/2007). El límite es de 300 €. En un premio que es un objeto cuenta lo que costó más un 20 % (artículo 105), así que uno de más de 250 € ya puede pasarlo. La tesorería solo avisa: consúltalo con la gestoría antes de entregarlo.
+Al apuntar un premio de más de 250 € sale un aviso, porque puede llevar retención o ingreso a cuenta del IRPF (artículo 75 del Real Decreto 439/2007). Hasta 300 € no la hay. Si el premio es un objeto, el ingreso a cuenta se calcula sobre lo que costó más un 20 % (artículo 105), y la norma no aclara si el límite se mira sobre esa cantidad: por eso el aviso sale antes. La tesorería solo avisa: consúltalo con la gestoría antes de entregarlo.
 
 El aviso sale en las partidas marcadas como **Premios**.
 

@@ -2142,6 +2142,7 @@ return [
         ],
         'grants' => [
             'title' => 'Subvenciones por justificar',
+            'empty' => 'No queda ninguna por justificar',
             'left' => '{0} Acaba hoy|{1} Acaba mañana|[2,*] Quedan :count días',
             'overdue' => '{1} Acabó ayer|[2,*] Acabó hace :count días',
         ],

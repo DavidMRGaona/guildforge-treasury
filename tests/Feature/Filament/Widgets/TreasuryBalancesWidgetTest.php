@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament\Widgets;
 
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
+use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\ValueObjects\StartMonth;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
 use Modules\Treasury\Filament\Widgets\GrantsToJustifyWidget;
 use Modules\Treasury\Filament\Widgets\TreasuryBalancesWidget;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\TreasuryServiceProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -74,6 +80,74 @@ final class TreasuryBalancesWidgetTest extends ModuleTestCase
         $this->aCheck($this->cash, 4_650, '2026-05-31');
 
         Livewire::test(TreasuryBalancesWidget::class)->assertSee('No cuadra: -3,50 € el 31/05/2026');
+    }
+
+    /**
+     * @return array<string, array{int, int|null, bool}>
+     */
+    public static function standings(): array
+    {
+        return [
+            'nobody checked it' => [5_000, null, false],
+            'squares' => [5_000, 5_000, false],
+            'does not square' => [5_000, 4_650, true],
+            'below zero' => [-5_000, -5_000, true],
+        ];
+    }
+
+    #[DataProvider('standings')]
+    public function test_what_has_to_be_looked_at_stands_out(int $bank, ?int $real, bool $standsOut): void
+    {
+        $this->open($bank, 5_000);
+        if ($real !== null) {
+            $this->aCheck($this->bank, $real, '2026-05-31');
+        }
+
+        $widget = Livewire::test(TreasuryBalancesWidget::class);
+
+        $standsOut ? $widget->assertSeeHtml('fi-color-warning') : $widget->assertDontSeeHtml('fi-color-warning');
+    }
+
+    public function test_an_account_in_use_shows_with_nothing_in_it(): void
+    {
+        $this->open(100_000, 0);
+
+        Livewire::test(TreasuryBalancesWidget::class)->assertSeeInOrder(['Banco', '1.000,00 €', 'Caja', '0,00 €', 'Sin comprobar', 'Total', '1.000,00 €']);
+    }
+
+    public function test_an_overdraft_takes_away_from_the_whole(): void
+    {
+        $this->open(-20_000, 5_000);
+
+        Livewire::test(TreasuryBalancesWidget::class)->assertSeeInOrder(['Banco', '-200,00 €', 'Caja', '50,00 €', 'Total', '-150,00 €']);
+    }
+
+    public function test_each_card_opens_the_entries_of_its_account_of_any_year(): void
+    {
+        $this->open(100_000, 5_000);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->travelTo('2027-03-01 10:00:00');
+        $entries = [
+            $this->anEntry(EntryKind::Income, 1_000, '2026-02-01', $this->bank->id),
+            $this->anEntry(EntryKind::Income, 2_000, '2027-02-01', $this->bank->id),
+        ];
+        $other = $this->anEntry(EntryKind::Income, 3_000, '2026-03-01', $this->cash->id);
+        $this->assertNotSame($entries[0]->fiscalYearId, $entries[1]->fiscalYearId);
+
+        $this->assertSame(1, preg_match('/<a[^>]+href="([^"]+)"[^>]*>(?:(?!<\/a>).)*Banco/s', Livewire::test(TreasuryBalancesWidget::class)->html(), $card));
+        parse_str((string) parse_url(html_entity_decode($card[1]), PHP_URL_QUERY), $query);
+
+        $rows = static fn (Entry ...$entries): Collection => TreasuryEntryModel::query()->findMany(array_map(static fn (Entry $entry): string => $entry->id, $entries));
+        Livewire::withQueryParams($query)->test(ListTreasuryEntries::class)
+            ->assertCanSeeTableRecords($rows(...$entries))
+            ->assertCanNotSeeTableRecords($rows($other));
+    }
+
+    public function test_it_does_not_ask_again_by_itself(): void
+    {
+        $this->open(100_000, 5_000);
+
+        Livewire::test(TreasuryBalancesWidget::class)->assertDontSeeHtml('wire:poll');
     }
 
     public function test_one_account_alone_has_no_total(): void

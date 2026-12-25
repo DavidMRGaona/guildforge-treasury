@@ -8,6 +8,7 @@ use App\Application\Services\DashboardWidgetConfigServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Concerns\ChecksPermissions;
 use DateTimeImmutable;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -31,9 +32,22 @@ final class GrantsToJustifyWidget extends TableWidget
 
     protected int|string|array $columnSpan = 'full';
 
+    /**
+     * Whether the dashboard has it when it is loaded: with none due there is nothing to show
+     */
     public static function canView(): bool
     {
         return self::userCan(TreasuryPermissions::VIEW_ANY) && self::due()->exists();
+    }
+
+    /**
+     * Filament asks canView() again at every request of the widget. Once it is on the page only the
+     * permission counts: when the last grant is justified meanwhile, the table is empty, not forbidden.
+     */
+    #[Unexposed]
+    public function bootCanAuthorizeAccess(): void
+    {
+        abort_unless(self::userCan(TreasuryPermissions::VIEW_ANY), 403);
     }
 
     public function table(Table $table): Table
@@ -42,6 +56,7 @@ final class GrantsToJustifyWidget extends TableWidget
 
         return $table
             ->heading($this->text('title'))
+            ->emptyStateHeading($this->text('empty'))
             ->query(static fn (): Builder => self::due())
             ->columns([
                 TextColumn::make('granter')

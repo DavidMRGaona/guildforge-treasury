@@ -23,8 +23,10 @@ final readonly class GrantAccountDTO
     public const int SIMPLIFIED_BELOW_CENTS = 6_000_000;
 
     /**
-     * Prizes are subject to withholding of the income tax above 300 €. Of one that is a thing it counts
-     * what it cost and a fifth more, so one of more than 250 € may be past it already.
+     * Prizes are left out of the withholding of the income tax up to 300 € (article 75.3.f of the RD
+     * 439/2007). The payment on account of one that is a thing is worked out over what it cost and a
+     * fifth more (article 105.1). No rule says that the limit is looked at over that larger amount: it
+     * is only in case it is, so it is told from 250 € on.
      */
     public const int PRIZE_NOTICE_CENTS = 25_000;
 
