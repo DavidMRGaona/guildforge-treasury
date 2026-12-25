@@ -95,6 +95,15 @@ final class SearchedNameTest extends TestCase
         $this->assertSame('$1 \0', SearchedName::fromString('Ana')->replacedIn('Ana', '$1 \0'));
     }
 
+    public function test_a_long_text_is_shown_around_the_name(): void
+    {
+        $name = SearchedName::fromString('ana garcia');
+
+        $this->assertSame('…ñó Ana García, y…', $name->excerptOf(str_repeat('ñó', 40).' Ana García, y '.str_repeat('más ', 40), 3));
+        $this->assertSame('A Ana García', $name->excerptOf('A Ana García', 20));
+        $this->assertSame('Nada', $name->excerptOf('Nada', 2));
+    }
+
     /**
      * @return array<string, array{string}>
      */

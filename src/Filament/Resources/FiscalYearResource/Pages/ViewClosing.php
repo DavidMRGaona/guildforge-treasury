@@ -27,6 +27,7 @@ use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Support\AnnualAccountsTexts;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\ClosingActions;
 use Modules\Treasury\Filament\Support\ClosingExport;
@@ -114,6 +115,9 @@ final class ViewClosing extends Page
             Callout::make(TreasuryTexts::text('years.outdated.explained'))
                 ->warning()
                 ->visible(fn (): bool => $this->year()->outdated_since !== null),
+            Callout::make(fn (): string => (string) AnnualAccountsTexts::nameRemoved($this->year()->annualAccounts))
+                ->info()
+                ->visible(fn (): bool => AnnualAccountsTexts::nameRemoved($this->year()->annualAccounts) !== null),
             Callout::make(fn (): string => (string) ClosingActions::refusalOf($this->year()))
                 ->description($this->text('preview'))
                 ->info()

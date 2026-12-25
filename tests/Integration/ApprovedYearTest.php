@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\DTOs\AccountDataDTO;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
+use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\DTOs\VoucherDraftDTO;
@@ -22,6 +23,8 @@ use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
+use Modules\Treasury\Application\Services\NameRemovalInterface;
+use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\StatementLineServiceInterface;
@@ -47,6 +50,7 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\AnnualReport;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
@@ -245,6 +249,21 @@ final class ApprovedYearTest extends ModuleTestCase
         $this->assertSame(1, app(StatementLineServiceInterface::class)->discard([$this->waiting], DiscardReason::Repeated, null, null));
 
         $this->assertSame($before, $this->stored());
+    }
+
+    public function test_a_name_may_go_and_nothing_else_of_it_changes(): void
+    {
+        $before = $this->stored();
+        $name = SearchedName::fromString('Rifa');
+
+        $removed = app(NameRemovalInterface::class)->remove($name, array_map(static fn (NameMatchDTO $match): string => $match->key(), app(NameSearchInterface::class)->find([$name])), null);
+
+        $this->assertGreaterThan(1, $removed->texts);
+        $this->assertStringNotContainsString('Rifa', $this->stored());
+        $this->assertDatabaseHas('treasury_fiscal_years', ['id' => $this->year->id, 'status' => 'approved', 'outdated_since' => null]);
+        // The word itself, and the day the accounts say it
+        $said = json_encode((string) DB::table('treasury_annual_accounts')->value('names_removed_at'));
+        $this->assertSame(str_replace('Rifa', '[nombre retirado]', $before), str_replace('"names_removed_at":'.$said, '"names_removed_at":null', $this->stored()));
     }
 
     public function test_its_vouchers_may_change_and_its_accounts_do_not(): void

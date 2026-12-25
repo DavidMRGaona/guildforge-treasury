@@ -85,6 +85,26 @@ final readonly class SearchedName
     }
 
     /**
+     * The text around the first time it says the name, for one too long to be shown whole
+     */
+    public function excerptOf(#[\SensitiveParameter] string $text, int $around): string
+    {
+        $decomposed = self::decomposed($text);
+
+        if (preg_match($this->pattern, $decomposed, $found, PREG_OFFSET_CAPTURE) !== 1) {
+            return $text;
+        }
+
+        [$said, $at] = $found[0];
+        $before = self::composed(substr($decomposed, 0, $at));
+        $after = self::composed(substr($decomposed, $at + strlen($said)));
+
+        return (mb_strlen($before) > $around ? '…'.mb_substr($before, -$around) : $before)
+            .self::composed($said)
+            .(mb_strlen($after) > $around ? mb_substr($after, 0, $around).'…' : $after);
+    }
+
+    /**
      * The text with something else every time it said the name; as it was when it did not
      */
     public function replacedIn(#[\SensitiveParameter] string $text, string $by): string

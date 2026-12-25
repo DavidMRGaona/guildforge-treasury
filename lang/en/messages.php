@@ -1585,23 +1585,26 @@ return [
         'automatic' => 'Automatic',
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
-        'empty' => 'There are no changes to tell. What comes from the opening is changed there, and its history tells it.',
+        'empty' => 'There are no changes to tell. What comes from the opening is changed there, and its history tells it. Old changes are deleted on their own, with the period of the internal records in Privacy.',
         'nothing' => 'nothing',
         'from' => 'Before',
         'to' => 'After',
         'actions' => [
             'opening' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Opening saved for the first time',
                 'updated' => 'Opening corrected',
                 'deleted' => 'Fiscal year deleted with its opening',
             ],
             'fiscal_year' => [
+                'name_removed' => 'A name was removed',
                 'report_written' => 'Report changed',
                 'closed' => 'Fiscal year closed',
                 'reopened' => 'Fiscal year reopened',
                 'approved' => 'Accounts approved',
             ],
             'entry' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Entry made',
                 'updated' => 'Entry changed',
                 'deleted' => 'Entry deleted',
@@ -1621,6 +1624,7 @@ return [
                 'reversal_deleted' => 'Reversal deleted',
             ],
             'activity' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Activity added',
                 'updated' => 'Activity changed',
                 'archived' => 'Activity archived',
@@ -1628,11 +1632,13 @@ return [
                 'deleted' => 'Activity deleted',
             ],
             'grant' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Grant added',
                 'updated' => 'Grant changed',
                 'deleted' => 'Grant deleted',
             ],
             'pending' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Pending item added',
                 'updated' => 'Pending item changed',
                 'deleted' => 'Pending item deleted',
@@ -1640,13 +1646,16 @@ return [
                 'write_off_undone' => 'Write-off undone',
             ],
             'balance_check' => [
+                'name_removed' => 'A name was removed',
                 'deleted' => 'Check deleted',
             ],
             'statement' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Statement imported',
                 'deleted' => 'Import undone',
             ],
             'budget' => [
+                'name_removed' => 'A name was removed',
                 'created' => 'Draft prepared',
                 'updated' => 'Draft changed',
                 'approved' => 'Budget approved',

@@ -20,4 +20,12 @@ final readonly class NameMatchDTO
         #[\SensitiveParameter] public string $text,
         public array $path = [],
     ) {}
+
+    /**
+     * What tells it from the others, and from itself once it says something else
+     */
+    public function key(): string
+    {
+        return hash('sha256', serialize([$this->place->value, $this->recordId, $this->path, $this->text]));
+    }
 }

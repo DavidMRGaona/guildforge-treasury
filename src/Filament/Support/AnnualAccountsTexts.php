@@ -76,9 +76,20 @@ final class AnnualAccountsTexts
             [self::text('facts.closed_on'), $isKept && $kept?->closed_at !== null ? app(TimezoneServiceInterface::class)->toDisplay($kept->closed_at)->setTime(0, 0) : null],
             [self::text('facts.assembly_on'), $isApproved ? $kept?->assembly_on : null],
             [self::text('facts.minutes'), $isApproved ? $kept?->minutes : null],
+            [(string) __('treasury::personal_data.removal.accounts_fact'), $isKept ? self::nameRemoved($kept) : null],
         ];
 
         return array_values(array_filter($facts, static fn (array $fact): bool => $fact[1] !== null));
+    }
+
+    /**
+     * That they do not read as they did, since somebody asked for their name to go; null while they do
+     */
+    public static function nameRemoved(?TreasuryAnnualAccountsModel $kept): ?string
+    {
+        return $kept?->names_removed_at === null
+            ? null
+            : (string) __('treasury::personal_data.removal.accounts_notice', ['day' => app(TimezoneServiceInterface::class)->format($kept->names_removed_at, 'd/m/Y')]);
     }
 
     /**

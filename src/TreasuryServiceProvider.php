@@ -34,6 +34,7 @@ use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
+use Modules\Treasury\Application\Services\NameRemovalInterface;
 use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\OpeningServiceInterface;
 use Modules\Treasury\Application\Services\PayersInterface;
@@ -67,7 +68,9 @@ use Modules\Treasury\Domain\Repositories\StatementMatchRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\StatementRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Media\VoucherMediaSource;
+use Modules\Treasury\Filament\Pages\RemoveNamePage;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
+use Modules\Treasury\Infrastructure\Names\NameRemoval;
 use Modules\Treasury\Infrastructure\Names\NameSearch;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
@@ -192,6 +195,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(GrantFiguresInterface::class, GrantFigures::class);
         $this->app->bind(GrantRemindersInterface::class, GrantReminders::class);
         $this->app->bind(GrantServiceInterface::class, GrantService::class);
+        $this->app->bind(NameRemovalInterface::class, NameRemoval::class);
         $this->app->bind(NameSearchInterface::class, NameSearch::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
         $this->app->bind(PayersInterface::class, Payers::class);
@@ -296,7 +300,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
      */
     public function registerFilamentPages(): array
     {
-        return [TreasurySettingsPage::class];
+        return [TreasurySettingsPage::class, RemoveNamePage::class];
     }
 
     public function getSettingsPage(): string

@@ -58,7 +58,7 @@ final readonly class EloquentAnnualAccountsRepository implements AnnualAccountsR
 
     public function reopen(string $fiscalYearId): void
     {
-        $this->write($fiscalYearId, ['figures' => null, 'closed_by' => null, 'closed_at' => null]);
+        $this->write($fiscalYearId, ['figures' => null, 'closed_by' => null, 'closed_at' => null, 'names_removed_at' => null]);
     }
 
     public function approve(string $fiscalYearId, DateTimeImmutable $assemblyOn, string $minutes, ?string $actorId): void
