@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
@@ -18,6 +20,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 
 final class CreateTreasuryEntry extends CreateRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesEntry;
 
     protected static string $resource = TreasuryEntryResource::class;
@@ -48,5 +51,13 @@ final class CreateTreasuryEntry extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return TreasuryEntryResource::getUrl();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.ledger')]);
     }
 }

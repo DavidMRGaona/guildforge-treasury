@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -32,6 +33,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 final class ListStatementLines extends ListRecords
 {
     use ForgetsStatement;
+    use HasKnowledgeGuideAction;
     use TellsWhenRowIsGone;
 
     /** Of the text of another line, told in a notice */
@@ -170,6 +172,7 @@ final class ListStatementLines extends ListRecords
                 ->icon('heroicon-o-inbox-stack')
                 ->color('gray')
                 ->url(TreasuryStatementLineResource::getUrl('imports')),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.statements')]),
         ];
     }
 

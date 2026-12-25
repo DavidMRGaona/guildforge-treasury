@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -20,6 +21,7 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ViewTreasuryActivity extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
 
     protected static string $resource = TreasuryActivityResource::class;
@@ -61,6 +63,7 @@ final class ViewTreasuryActivity extends ViewRecord
             ActivityActions::recover(),
             ChangeHistory::activity(),
             ActivityActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.budgets')]),
         ];
     }
 

@@ -1,0 +1,90 @@
+---
+id: treasury.panel.grants
+title: Llevar una subvención
+summary: Qué gastos cuentan, qué plazos hay, qué hay que anunciar y cómo sale la cuenta justificativa, desde que se pide hasta que se justifica.
+category: association
+audience: panel
+order: 55
+keywords: [subvención, subvencion, subvenciones, ayuda, ayudas, ayuntamiento, convocatoria, bases, justificar, justificación, cuenta justificativa, memoria de actuación, plazo, prórroga, imputar, remanente, reintegro, devolver, publicidad, logotipo, cartel, premio, nif, factura]
+related: [treasury.panel.budgets, treasury.panel.ledger, treasury.panel.closing, treasury.panel.treasury]
+conditions:
+  permissions:
+    any: ['treasury:treasury.view_any', 'treasury:treasury.manage', 'treasury:treasury.close']
+---
+Una subvención paga una actividad concreta, dentro de unos plazos, y hay que demostrar en qué se gastó. La tesorería guarda sus datos, suma lo que se le imputa y prepara la cuenta justificativa. Lo que manda siempre son **las bases de la convocatoria**: léelas antes de gastar.
+
+Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descargar la cuenta justificativa, **Ver la tesorería**.
+
+## Los pasos
+
+1. **Al pedirla**: crea la actividad y pulsa **Añadir una subvención** en **Subvenciones**. Escribe el organismo, la convocatoria y lo solicitado, en estado **Solicitada**.
+2. **Al concederla**: pásala a **Concedida**, con el importe, la fecha y los plazos. Fija el presupuesto de la actividad con el que presentaste.
+3. **Al cobrarla**: apunta el ingreso en la partida de subvenciones y di en la entrada de cuál es.
+4. **Al gastar**: apunta cada gasto con su actividad, adjunta el justificante e impútalo a la subvención.
+5. **Al justificar**: escribe la **Memoria de actuación**, revisa los **Avisos**, descarga la **Cuenta justificativa** y preséntala. Después pásala a **Justificada**.
+6. **Al terminar**: cuando no se espere nada más, pásala a **Cerrada**.
+
+## Qué se puede hacer en cada estado
+
+| Estado | Qué admite |
+|---|---|
+| **Solicitada** | Nada todavía |
+| **Concedida** | Cobros, gastos y reintegros |
+| **Justificada** | Cobros y reintegros. Sus gastos ya no cambian |
+| **Cerrada** | Nada |
+| **Denegada** | Nada |
+
+El estado se puede volver atrás para corregir algo.
+
+## Imputar un gasto
+
+Imputar es decir qué parte de un gasto paga la subvención. Puede ser todo, una parte, o repartirse entre varias, sin pasar del importe.
+
+- **En la entrada**: en **Subvenciones**, pulsa **Imputar a una subvención** y escribe el importe.
+- **Varios a la vez**: en la ficha de la subvención, pulsa **Imputar gastos**. Salen los de su actividad que aún no están imputados.
+
+Las cuotas y los demás cobros automáticos no se imputan a ninguna.
+
+## Los plazos
+
+Hay dos, y los dos están en las bases o en la resolución:
+
+- **El de ejecución**: cuándo tiene que hacerse la actividad.
+- **El de justificación**: el último día para presentar la cuenta. Salvo que las bases digan otra cosa, solo cuentan los gastos pagados antes de que acabe (artículo 31.2 de la Ley 38/2003, General de Subvenciones).
+
+A 30 y a 7 días del final, quien gestiona la tesorería recibe un aviso y un correo. Si os dan una prórroga, cambia la fecha en la ficha. Pasado el plazo no llega ningún aviso más, pero la subvención sigue en el **Escritorio** hasta que la marques como **Justificada**.
+
+## Lo que se cobra no puede superar lo que cuesta
+
+La suma de las subvenciones y los demás ingresos de la actividad no puede pasar de su coste (artículo 19.3 de la misma ley). Si pasa, puede tocar devolver la diferencia. La ficha lo avisa.
+
+## Anunciar quién la paga
+
+Si el dinero es público, los carteles, la web y el material de la actividad tienen que decirlo (artículo 18.4). Las bases explican cómo, por ejemplo con un logotipo. Guarda una muestra o una foto: te la pueden pedir.
+
+## La cuenta justificativa
+
+Es la **simplificada** (artículo 75 del Real Decreto 887/2006). Vale para subvenciones de menos de 60.000 € y solo si las bases la admiten. Si piden otra cosa, los datos del Excel te sirven de partida.
+
+Lleva la memoria, la relación de todos los gastos de la actividad, las desviaciones frente al presupuesto, los demás ingresos y los cobros con lo que ha sobrado. Para que salga completa, cada gasto necesita proveedor, y cada justificante su número, su fecha de emisión y el NIF.
+
+En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: descárgalos uno a uno desde cada entrada si os los piden.
+
+## Si sobra dinero
+
+El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. La Administración puede pedir además intereses.
+
+## Los avisos
+
+La ficha avisa de lo que conviene mirar antes de justificar: gastos fuera de plazo, facturas emitidas fuera de la ejecución, datos que faltan, justificantes que son solo un enlace, premios de más de 250 €… No impiden guardar nada.
+
+## Si algo no sale bien
+
+- **No puedes elegir la subvención en una entrada**: tiene que estar **Concedida**, o **Justificada** para un cobro o un reintegro. Un ingreso, además, tiene que estar en la partida de subvenciones.
+- **"Cobros de subvenciones sin imputar"**: hay un ingreso que no dice de cuál es. Ábrelo en el libro y dilo.
+- **No sale un gasto en Imputar gastos**: comprueba que tenga puesta la actividad y que su ejercicio esté abierto.
+- **No puedes borrarla**: tiene cobros, gastos o pendientes imputados. Quítaselos antes o déjala en **Cerrada**.
+- **No puedes cambiar su actividad**: tiene entradas de un ejercicio aprobado.
+
+[[action:filament.admin.resources.subvenciones.index|Ver las subvenciones]]
+[[action:filament.admin.resources.subvenciones.create|Añadir una subvención|if=treasury:treasury.manage]]

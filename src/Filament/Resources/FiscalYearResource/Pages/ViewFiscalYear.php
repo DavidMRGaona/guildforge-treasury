@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
@@ -15,6 +16,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
 
 final class ViewFiscalYear extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
+
     protected static string $resource = FiscalYearResource::class;
 
     public function getTitle(): string
@@ -35,6 +38,7 @@ final class ViewFiscalYear extends ViewRecord
             ChangeHistory::opening()
                 ->hidden(static fn (TreasuryFiscalYearModel $record): bool => ! $record->isFirst()),
             FiscalYearActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')]),
         ];
     }
 }

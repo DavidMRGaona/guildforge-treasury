@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantMod
 
 final class EditTreasuryGrant extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesGrant;
     use TellsWhenGone;
 
@@ -53,7 +55,7 @@ final class EditTreasuryGrant extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [ChangeHistory::grant(), GrantActions::delete()];
+        return [ChangeHistory::grant(), GrantActions::delete(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.grants')])];
     }
 
     /**

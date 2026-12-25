@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryAccountResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -20,6 +21,7 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryAccounts extends ListRecords
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryAccountResource::class;
@@ -81,7 +83,7 @@ final class ListTreasuryAccounts extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make(), ChangeHistory::deletedBalanceChecks()];
+        return [CreateAction::make(), ChangeHistory::deletedBalanceChecks(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')])];
     }
 
     protected function goneText(): string

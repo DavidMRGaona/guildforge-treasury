@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -19,6 +20,7 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ViewTreasuryGrant extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
 
     protected static string $resource = TreasuryGrantResource::class;
@@ -44,6 +46,7 @@ final class ViewTreasuryGrant extends ViewRecord
                 ->url(fn (): string => TreasuryEntryResource::urlOfGrant((string) $this->getRecord()->getKey())),
             ChangeHistory::grant(),
             GrantActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.grants')]),
         ];
     }
 

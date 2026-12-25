@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryActivityResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivity
 
 final class EditTreasuryActivity extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesActivity;
     use TellsWhenGone;
 
@@ -57,7 +59,7 @@ final class EditTreasuryActivity extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [ChangeHistory::activity(), ActivityActions::delete()];
+        return [ChangeHistory::activity(), ActivityActions::delete(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.budgets')])];
     }
 
     /**

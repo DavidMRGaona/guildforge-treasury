@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryBudgetResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
@@ -16,6 +17,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
 
 final class ViewTreasuryBudget extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
 
     protected static string $resource = TreasuryBudgetResource::class;
@@ -42,6 +44,7 @@ final class ViewTreasuryBudget extends ViewRecord
             BudgetExport::action(),
             ChangeHistory::budget(),
             BudgetActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.budgets')]),
         ];
     }
 
