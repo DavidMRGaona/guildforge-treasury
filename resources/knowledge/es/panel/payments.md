@@ -32,8 +32,8 @@ Las cuotas que se cobran en el módulo de socios se pueden apuntar solas en el l
 1. En **Cobros automáticos**, pulsa **Traer los cobros** del origen que quieras.
 2. Lee el resumen: cuántos entran, cuánto suman y a qué cuenta va cada parte. Compáralo con lo que dice el módulo de socios. Si los hay, avisa aparte de dos grupos:
    - **Cobros de ejercicios aprobados**: "Los que ya estén apuntados a mano no se pueden borrar de un ejercicio aprobado, así que contarán dos veces: después hay que hacer un contraasiento de cada uno."
-   - **Cobros del ejercicio cerrado sin aprobar**: "Se apuntan en él y sus cuentas dejan de estar al día. Para aprobarlo habrá que reabrirlo y volver a cerrarlo."
-3. Marca **He revisado las cuentas y no hay cobros apuntados a mano que se repitan**. Con cobros de ejercicios aprobados, la casilla añade "salvo los de ejercicios aprobados".
+   - **Cobros del ejercicio cerrado sin aprobar**: "Se apuntan en él y sus cuentas dejan de estar al día. Para aprobarlo habrá que reabrirlo y volver a cerrarlo. Si alguno ya está apuntado a mano, reabre antes el ejercicio y bórralo."
+3. Marca **He revisado las cuentas y no hay cobros apuntados a mano que se repitan**. Si hay cobros de ejercicios aprobados, o puede haberlos entre los que no se han contado, la casilla añade "salvo los de ejercicios aprobados".
 4. Pulsa **Traer los cobros**.
 
 Se apuntan en segundo plano, así que puedes cerrar la página. Desde entonces, cada cobro nuevo entra solo. Además, todas las noches se compara el libro con el origen. Con **Actualizar ahora** se compara en el momento.

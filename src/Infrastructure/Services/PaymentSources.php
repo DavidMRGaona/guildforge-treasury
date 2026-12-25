@@ -109,6 +109,8 @@ final readonly class PaymentSources implements PaymentSourcesInterface
             $isLast = $read->isLast();
         }
 
+        $years = $this->years->all();
+
         return new PaymentPreviewDTO(
             $since,
             $count,
@@ -119,7 +121,8 @@ final readonly class PaymentSources implements PaymentSourcesInterface
             $isLast,
             $approved,
             $closed,
-            array_any($this->years->all(), static fn (FiscalYear $year): bool => ! $year->isOpen()),
+            array_any($years, static fn (FiscalYear $year): bool => ! $year->isOpen()),
+            array_any($years, static fn (FiscalYear $year): bool => $year->status === FiscalYearStatus::Approved),
             $fingerprint,
         );
     }

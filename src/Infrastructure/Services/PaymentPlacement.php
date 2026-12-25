@@ -77,7 +77,8 @@ final readonly class PaymentPlacement
     }
 
     /**
-     * What of() goes by now, whatever the payment: the same one, the same places
+     * What of() goes by now, whatever the payment: while it is the same one, a payment that has a
+     * place goes to the same. Not the day: one of tomorrow waits today and is entered tomorrow.
      */
     public function fingerprint(): string
     {

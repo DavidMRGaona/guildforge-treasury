@@ -189,6 +189,7 @@ final class PaymentSourcesTest extends ModuleTestCase
 
         $this->assertFalse($preview->isWhole);
         $this->assertTrue($preview->hasYearsNotOpen);
+        $this->assertTrue($preview->hasYearsApproved);
         $this->assertSame(1, $preview->approved?->count);
     }
 
@@ -222,6 +223,15 @@ final class PaymentSourcesTest extends ModuleTestCase
             'a year reopened' => [static fn (self $test, FiscalYear $first): FiscalYear => $test->reopenYear($first->id)],
             'another account for a way of paying' => [static fn (self $test) => $test->saveSettings(new TreasurySettings(StartMonth::of(1), ['transfer' => $test->accounts['cash']], $test->accounts['unclassified']))],
         ];
+    }
+
+    public function test_whoever_does_not_say_what_they_saw_brings_nothing_in(): void
+    {
+        $this->start();
+
+        foreach (['', 'x', hash('sha256', '')] as $read) {
+            $this->assertRefused(PaymentRefusal::PreviewChanged, fn () => $this->sources->activate(InMemoryPaymentSource::TYPE, $read, null));
+        }
     }
 
     public function test_a_payment_that_arrives_meanwhile_keeps_nobody_from_bringing_them_in(): void
