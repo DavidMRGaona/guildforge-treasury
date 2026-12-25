@@ -211,18 +211,19 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_entries', 0);
     }
 
-    public function test_a_prize_above_300_euros_is_told_about_and_not_refused(): void
+    public function test_a_prize_above_250_euros_is_told_about_and_not_refused(): void
     {
-        $notice = 'Los premios de más de 300 € están sujetos a retención';
+        // Of a thing it counts what it cost and a fifth more, so 300 € are passed from 250 €
+        $notice = 'Un premio en dinero de más de 300 €, o un objeto que costó más de 250 €, puede llevar retención o ingreso a cuenta del IRPF.';
         $page = Livewire::test(CreateTreasuryEntry::class)
-            ->fillForm(['category_id' => $this->usual('Premios en metálico'), 'amount' => '300', 'account_id' => $this->bank->id, 'concept' => 'Primer premio'])
+            ->fillForm(['category_id' => $this->usual('Premios en metálico'), 'amount' => '250', 'account_id' => $this->bank->id, 'concept' => 'Primer premio'])
             ->assertDontSee($notice)
-            ->fillForm(['amount' => '300,01'])
+            ->fillForm(['amount' => '250,01'])
             ->assertSee($notice)
             ->call('create')
             ->assertHasNoFormErrors();
         $page->assertHasNoErrors();
-        $this->assertDatabaseHas('treasury_entries', ['amount_cents' => 30_001]);
+        $this->assertDatabaseHas('treasury_entries', ['amount_cents' => 25_001]);
 
         Livewire::test(CreateTreasuryEntry::class)
             ->fillForm(['category_id' => $this->usual('Seguros'), 'amount' => '900'])
@@ -306,8 +307,8 @@ final class TreasuryEntryResourceTest extends ModuleTestCase
 
     public function test_the_notices_find_what_is_to_be_looked_at(): void
     {
-        $prize = $this->model($this->anEntry(cents: 30_001, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
-        $small = $this->model($this->anEntry(cents: 30_000, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
+        $prize = $this->model($this->anEntry(cents: 25_001, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
+        $small = $this->model($this->anEntry(cents: 25_000, on: '2026-02-01', categoryId: $this->usual('Premios en metálico')));
         $rent = $this->model($this->anEntry(cents: 90_000, on: '2026-02-01'));
 
         $page = Livewire::test(ListTreasuryEntries::class)->filterTable('notice', 'big_prize')->assertCanSeeTableRecords([$prize])->assertCanNotSeeTableRecords([$small, $rent]);

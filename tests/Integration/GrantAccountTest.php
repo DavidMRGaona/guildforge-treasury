@@ -225,8 +225,8 @@ final class GrantAccountTest extends ModuleTestCase
             'no tax number' => [['vouchers' => [self::voucher(['issuerTaxId' => null])]], [GrantNotice::Incomplete, $link]],
             'no document number' => [['vouchers' => [self::voucher(['documentNumber' => null])]], [GrantNotice::Incomplete, $link]],
             'no day' => [['vouchers' => [self::voucher(['issuedOn' => null])]], [GrantNotice::Incomplete, $link]],
-            'a big prize' => [['cents' => 30_001, 'category' => 'Premios en especie'], [$link, GrantNotice::BigPrize]],
-            'a prize of 300 euros' => [['cents' => 30_000, 'category' => 'Premios en especie'], [$link]],
+            'a big prize' => [['cents' => 25_001, 'category' => 'Premios en especie'], [$link, GrantNotice::BigPrize]],
+            'a prize of 250 euros' => [['cents' => 25_000, 'category' => 'Premios en especie'], [$link]],
             'of another activity' => [['ofActivity' => false], [GrantNotice::OtherActivity, $link]],
         ];
     }

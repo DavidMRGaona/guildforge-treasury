@@ -107,7 +107,7 @@ final class GrantAccountTest extends ModuleTestCase
         $this->spent($grant, 35_000, 20_000, 'Trofeo de cristal', []);
 
         Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])
-            ->assertSeeInOrder(['Premios de más de 300 €', 'Trofeo de cristal, del 01/03/2026 (350,00 €)']);
+            ->assertSeeInOrder(['Premios de más de 250 €', 'Trofeo de cristal, del 01/03/2026 (350,00 €)']);
     }
 
     public function test_the_sheet_has_the_four_parts_the_regulation_asks_for(): void
