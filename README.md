@@ -100,6 +100,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
     - Si una subvención se llamaba así, se borran sus avisos y los correos guardados para el resumen diario, y el del plazo se vuelve a mandar sin el nombre. Quien la tenía silenciada tiene que silenciarla otra vez.
     - Los enlaces de los justificantes se cambian a mano en su entrada. No mira dentro de los ficheros, ni en lo que ya se imprimió o se descargó. El concepto de un cobro automático vuelve si su origen lo sigue diciendo.
   - El **historial** se borra solo cada noche, con el plazo de los registros internos de *Configuración → Privacidad*. Lo que ha pasado desde la última aprobación de cuentas se conserva siempre. Mientras no haya cuentas aprobadas, el plazo esté quitado o no se pueda leer, no se borra nada.
+  - La **política de privacidad** de la web lleva un texto sobre la tesorería, que viene con el módulo y solo está en castellano: qué se anota, cuánto se guarda, quién lo recibe y qué pasa al darse de baja. Dice que las cuentas pueden nombrar a alguien y que hay que escribir a la asociación para saberlo. No da un número de años para los libros y los justificantes, porque nada los borra solo.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 

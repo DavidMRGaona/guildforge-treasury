@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Modules\DTOs\PermissionDTO;
@@ -71,6 +72,7 @@ use Modules\Treasury\Domain\Repositories\VoucherRepositoryInterface;
 use Modules\Treasury\Filament\Media\VoucherMediaSource;
 use Modules\Treasury\Filament\Pages\RemoveNamePage;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
+use Modules\Treasury\Infrastructure\Legal\TreasuryPolicyPieces;
 use Modules\Treasury\Infrastructure\Names\NameRemoval;
 use Modules\Treasury\Infrastructure\Names\NameSearch;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -278,6 +280,14 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
     public function registerPersonalDataSources(): array
     {
         return [ActionsPersonalDataSource::class, NamesPersonalDataSource::class];
+    }
+
+    /**
+     * @return array<class-string<PrivacyPolicyPiecesInterface>>
+     */
+    public function registerPrivacyPolicyPieces(): array
+    {
+        return [TreasuryPolicyPieces::class];
     }
 
     /**
