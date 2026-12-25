@@ -43,4 +43,39 @@ enum TextPlace: string
 
     /** What the history says anything was, and became */
     case History = 'changes.changes';
+
+    public function treatment(): NameTreatment
+    {
+        return match ($this) {
+            self::VoucherUrl => NameTreatment::ByHand,
+            self::VoucherIssuerTaxId, self::AccountIban => NameTreatment::Emptied,
+            default => NameTreatment::Replaced,
+        };
+    }
+
+    /**
+     * How long it may be, for one that grows when the name goes; null when nothing stops it
+     */
+    public function maxLength(): ?int
+    {
+        return match ($this) {
+            self::AccountName, self::CategoryName, self::ActivityName, self::BudgetLineName => 80,
+            self::VoucherDocumentNumber => 60,
+            self::GrantReference => 120,
+            self::EntryCounterparty, self::GrantGranter => 150,
+            self::EntryConcept, self::PaymentConcept, self::PendingConcept, self::BudgetMinutes, self::AnnualInventoryReference, self::AnnualMinutes, self::StatementNote => 200,
+            self::BalanceCheckNote, self::StatementText => 500,
+            self::ActivityDescription, self::EntryNotes, self::WriteOffReason, self::GrantPurpose, self::GrantNotes => 1_000,
+            self::GrantReport, self::AnnualReport => 20_000,
+            self::VoucherUrl, self::VoucherIssuerTaxId, self::AccountIban, self::AnnualFigures, self::History => null,
+        };
+    }
+
+    /**
+     * Whether no two may be called the same, whatever their capitals
+     */
+    public function isUnique(): bool
+    {
+        return in_array($this, [self::AccountName, self::CategoryName, self::ActivityName], true);
+    }
 }

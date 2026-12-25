@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $minutes
  * @property string|null $approved_by
  * @property Carbon|null $approved_at
+ * @property Carbon|null $names_removed_at when a name was last taken out of them, which changes no figure
  * @property-read UserModel|null $closer
  * @property-read UserModel|null $approver
  */
@@ -45,7 +46,7 @@ final class TreasuryAnnualAccountsModel extends Model
      */
     protected $fillable = [
         'fiscal_year_id', 'report', 'inventory_cents', 'inventory_reference', 'figures', 'closed_by', 'closed_at',
-        'assembly_on', 'minutes', 'approved_by', 'approved_at',
+        'assembly_on', 'minutes', 'approved_by', 'approved_at', 'names_removed_at',
     ];
 
     /**
@@ -59,6 +60,7 @@ final class TreasuryAnnualAccountsModel extends Model
             // A calendar day: it keeps its day whatever the zones
             'assembly_on' => 'date',
             'approved_at' => 'datetime',
+            'names_removed_at' => 'datetime',
         ];
     }
 

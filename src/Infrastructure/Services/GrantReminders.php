@@ -73,6 +73,12 @@ final readonly class GrantReminders implements GrantRemindersInterface
         });
     }
 
+    public function tellAgain(string $grantId): void
+    {
+        DB::table('treasury_grant_reminders')->where('grant_id', $grantId)->delete();
+        $this->forget($grantId);
+    }
+
     /**
      * Written down and sent together: when it cannot be sent, it is not written down either
      */

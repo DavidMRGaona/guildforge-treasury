@@ -64,17 +64,21 @@ final readonly class StatementLineService implements StatementLineServiceInterfa
     {
         return DB::transaction(function (): int {
             $this->lock->share();
+            $approved = TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Approved->value);
+            $last = (clone $approved)->max('starts_on');
             $forgotten = 0;
 
-            foreach (TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Approved->value)->get() as $year) {
+            foreach ($approved->get() as $year) {
                 $forgotten += TreasuryStatementLineModel::query()
-                    ->whereNotNull('text')
+                    ->whereNot(static fn (Builder $silent): Builder => $silent->whereNull('text')->whereNull('discard_note'))
                     ->whereDate('occurred_on', '>=', $year->starts_on->format('Y-m-d'))
                     ->whereDate('occurred_on', '<=', $year->ends_on->format('Y-m-d'))
                     ->where(static fn (Builder $done): Builder => $done
                         ->whereNotNull('discard_reason')
-                        ->orWhere('amount_cents', TreasuryStatementLineModel::matchedCents()))
-                    ->update(['text' => null]);
+                        ->orWhere('amount_cents', TreasuryStatementLineModel::matchedCents())
+                        // Those nobody has dealt with wait one more year: somebody may still have to look at them
+                        ->orWhereDate('occurred_on', '<', substr((string) $last, 0, 10)))
+                    ->update(['text' => null, 'discard_note' => null]);
             }
 
             return $forgotten;

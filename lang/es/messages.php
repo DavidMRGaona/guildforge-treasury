@@ -1585,23 +1585,26 @@ return [
         'automatic' => 'Automático',
         'by' => ':who · :when',
         'change' => ':field: :from → :to',
-        'empty' => 'No hay cambios que contar. Lo que viene de la apertura se cambia allí, y su historial lo cuenta.',
+        'empty' => 'No hay cambios que contar. Lo que viene de la apertura se cambia allí, y su historial lo cuenta. Los cambios antiguos se borran solos, con el plazo de los registros internos de Privacidad.',
         'nothing' => 'nada',
         'from' => 'Antes',
         'to' => 'Después',
         'actions' => [
             'opening' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Apertura guardada por primera vez',
                 'updated' => 'Apertura corregida',
                 'deleted' => 'Ejercicio eliminado con su apertura',
             ],
             'fiscal_year' => [
+                'name_removed' => 'Se retiró un nombre',
                 'report_written' => 'Memoria modificada',
                 'closed' => 'Ejercicio cerrado',
                 'reopened' => 'Ejercicio reabierto',
                 'approved' => 'Cuentas aprobadas',
             ],
             'entry' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Entrada apuntada',
                 'updated' => 'Entrada modificada',
                 'deleted' => 'Entrada borrada',
@@ -1621,6 +1624,7 @@ return [
                 'reversal_deleted' => 'Contraasiento borrado',
             ],
             'activity' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Actividad añadida',
                 'updated' => 'Actividad modificada',
                 'archived' => 'Actividad archivada',
@@ -1628,11 +1632,13 @@ return [
                 'deleted' => 'Actividad borrada',
             ],
             'grant' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Subvención añadida',
                 'updated' => 'Subvención modificada',
                 'deleted' => 'Subvención borrada',
             ],
             'pending' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Pendiente añadido',
                 'updated' => 'Pendiente modificado',
                 'deleted' => 'Pendiente borrado',
@@ -1640,13 +1646,16 @@ return [
                 'write_off_undone' => 'Baja deshecha',
             ],
             'balance_check' => [
+                'name_removed' => 'Se retiró un nombre',
                 'deleted' => 'Comprobación borrada',
             ],
             'statement' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Extracto importado',
                 'deleted' => 'Importación deshecha',
             ],
             'budget' => [
+                'name_removed' => 'Se retiró un nombre',
                 'created' => 'Borrador preparado',
                 'updated' => 'Borrador modificado',
                 'approved' => 'Presupuesto aprobado',

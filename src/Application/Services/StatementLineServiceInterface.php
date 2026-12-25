@@ -31,8 +31,9 @@ interface StatementLineServiceInterface
     public function recover(array $ids): int;
 
     /**
-     * What the bank wrote of the lines nobody has anything to do with any more, in the years already
-     * approved: it names people, and says nothing the ledger does not
+     * What the bank wrote of the lines nobody has anything to do with any more, and the note of those
+     * discarded, in the years already approved: it names people, and says nothing the ledger does not.
+     * That of the lines nobody dealt with goes once the next year is approved too.
      *
      * @return int of how many
      */

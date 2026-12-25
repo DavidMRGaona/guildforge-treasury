@@ -29,6 +29,9 @@ enum ChangeAction: string
     /** The report of the accounts of a fiscal year */
     case ReportWritten = 'report_written';
 
+    /** Somebody took a name out of what it says, or of what its history said */
+    case NameRemoved = 'name_removed';
+
     /** Something pending was given up */
     case WrittenOff = 'written_off';
 

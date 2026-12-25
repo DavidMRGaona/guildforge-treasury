@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Treasury\Domain\ValueObjects;
 
 use InvalidArgumentException;
+use Modules\Treasury\Domain\Exceptions\UnreadableTextException;
 use Normalizer;
-use RuntimeException;
 
 /**
  * What somebody is looked for by in the texts of the treasury: a name, a tax number, a phone or an
@@ -27,13 +27,21 @@ final readonly class SearchedName
     /** A space or a sign as a link writes it */
     private const string ESCAPED = '%(?:2[0-9A-F]|3[A-F]|40|5[B-F]|7[B-E])';
 
-    /** What there may be between two words: any space, and up to three signs */
-    private const string BETWEEN = '(?:[\s\p{Z}]|%20)*(?:(?:'.self::ESCAPED.'|[\p{P}\p{S}])(?:[\s\p{Z}]|%20)*){0,3}';
+    /** How a letter with an accent starts, or an accent apart */
+    private const string ESCAPED_LETTER = '%(?:C[3-9A-F]|D)';
+
+    private const string SPACES = '(?:[\s\p{Z}]++|%20)*+';
+
+    /**
+     * What there may be between two words: any space, and up to three signs. Nothing fits it in two
+     * ways, nor is given back once taken, or a text full of spaces could not be looked into
+     */
+    private const string BETWEEN = self::SPACES.'(?:(?:(?!%20)'.self::ESCAPED.'|(?!'.self::ESCAPED.'|'.self::ESCAPED_LETTER.')[\p{P}\p{S}])'.self::SPACES.'){0,3}+';
 
     /** Where a word starts, and where it ends: the next letter may have an accent a link escapes */
     private const string START = '(?:(?<![\p{L}\p{M}\p{N}])|(?<='.self::ESCAPED.'))';
 
-    private const string END = '(?![\p{L}\p{M}\p{N}]|%C[3-9A-F]|%D)';
+    private const string END = '(?![\p{L}\p{M}\p{N}]|'.self::ESCAPED_LETTER.')';
 
     /** With an accent, the letters of Latin alphabets go from the first of these to the last */
     private const array ACCENTED = [0xC0, 0x17F];
@@ -59,7 +67,7 @@ final readonly class SearchedName
 
         $digits = (int) preg_match_all('/\d/', $name);
         $isNumber = $digits >= self::DIGITS_OF_A_NUMBER && $digits > preg_match_all('/\p{L}/u', $name);
-        $inside = $isNumber ? '[\s\p{Z}.\/-]*' : '';
+        $inside = $isNumber ? '[\s\p{Z}.\/-]*+' : '';
         // Something at least between two words, but for the groups of a number
         $between = ($isNumber ? '' : '(?=[^\p{L}\p{M}\p{N}])').self::BETWEEN;
         $patterns = array_map(static fn (string $word): string => implode($inside, array_map(self::letter(...), mb_str_split($word))), $words);
@@ -85,6 +93,26 @@ final readonly class SearchedName
     }
 
     /**
+     * The text around the first time it says the name, for one too long to be shown whole
+     */
+    public function excerptOf(#[\SensitiveParameter] string $text, int $around): string
+    {
+        $decomposed = self::decomposed($text);
+
+        if (preg_match($this->pattern, $decomposed, $found, PREG_OFFSET_CAPTURE) !== 1) {
+            return $text;
+        }
+
+        [$said, $at] = $found[0];
+        $before = self::composed(substr($decomposed, 0, $at));
+        $after = self::composed(substr($decomposed, $at + strlen($said)));
+
+        return (mb_strlen($before) > $around ? '…'.mb_substr($before, -$around) : $before)
+            .self::composed($said)
+            .(mb_strlen($after) > $around ? mb_substr($after, 0, $around).'…' : $after);
+    }
+
+    /**
      * The text with something else every time it said the name; as it was when it did not
      */
     public function replacedIn(#[\SensitiveParameter] string $text, string $by): string
@@ -106,12 +134,9 @@ final readonly class SearchedName
         return ['pattern' => '(hidden)'];
     }
 
-    /**
-     * A text that cannot be looked into is never taken for one that does not say the name
-     */
-    private function unreadable(): RuntimeException
+    private function unreadable(): UnreadableTextException
     {
-        return new RuntimeException('A text of the treasury could not be looked into: '.preg_last_error_msg());
+        return UnreadableTextException::because(preg_last_error_msg());
     }
 
     /**
@@ -129,7 +154,7 @@ final readonly class SearchedName
             }
         }
 
-        $plain = preg_quote($letter, '/').'(?:\p{M}|%CC%[89AB][0-9A-F])*';
+        $plain = preg_quote($letter, '/').'(?:\p{M}++|%CC%[89AB][0-9A-F])*+';
 
         return $escaped === [] ? $plain : '(?:'.$plain.'|'.implode('|', $escaped).')';
     }

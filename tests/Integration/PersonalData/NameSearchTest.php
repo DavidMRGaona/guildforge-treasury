@@ -240,6 +240,26 @@ final class NameSearchTest extends ModuleTestCase
         }
     }
 
+    /** Nobody knows whether it says the name, so it is never taken for one that does not */
+    public function test_a_text_that_cannot_be_read_is_told_and_leaves_the_others_to_be_found(): void
+    {
+        $this->firstYear();
+        $this->anEntry(concept: 'Regalo a Ana García');
+        $name = SearchedName::fromString('Ana García');
+        $limits = [ini_set('pcre.backtrack_limit', '1'), ini_set('pcre.jit', '0')];
+
+        try {
+            $found = app(NameSearchInterface::class)->find([$name]);
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limits[0]);
+            ini_set('pcre.jit', (string) $limits[1]);
+        }
+
+        $concept = array_find($found, static fn (NameMatchDTO $match): bool => $match->place === TextPlace::EntryConcept);
+        $this->assertTrue($concept?->isUnreadable);
+        $this->assertFalse($this->find('Ana García')[0]->isUnreadable);
+    }
+
     public function test_without_a_name_there_is_nothing_to_find(): void
     {
         $this->aLoan();

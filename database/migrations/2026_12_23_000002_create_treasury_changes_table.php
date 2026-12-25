@@ -7,8 +7,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Who changed what of the treasury, and when: written in the same transaction as the change, never
- * edited nor deleted. `subject_id` has no foreign key on purpose, so what was deleted leaves its
+ * Who changed what of the treasury, and when: written in the same transaction as the change and
+ * kept as long as the site keeps its internal records. `subject_id` has no foreign key on purpose, so what was deleted leaves its
  * trace. `changes` is a list of fields with what they said before and after, names as they were.
  */
 return new class extends Migration

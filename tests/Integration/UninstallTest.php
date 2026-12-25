@@ -10,8 +10,12 @@ use App\Infrastructure\Modules\Services\ModuleMigrationRunner;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\NameRemovalInterface;
+use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
+use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
@@ -64,6 +68,19 @@ final class UninstallTest extends ModuleTestCase
         app(VoucherServiceInterface::class)->save($this->theEntry()->id, new VoucherList([new Voucher(null, null, file: $this->aFile())]), new VoucherList()->fingerprint(), null);
         app(FiscalYearServiceInterface::class)->delete($year->id, null);
         $this->assertDatabaseHas('treasury_vouchers', ['entry_id' => null]);
+
+        $this->uninstalled();
+    }
+
+    public function test_it_goes_whole_with_a_name_taken_out_of_its_accounts(): void
+    {
+        $this->travelTo('2027-02-10 10:00:00');
+        $year = $this->firstYear();
+        $this->aPending($year, concept: 'Cena de Ana García');
+        $this->approved($year);
+        $name = SearchedName::fromString('Ana García');
+        app(NameRemovalInterface::class)->remove($name, array_map(static fn (NameMatchDTO $match): string => $match->key(), app(NameSearchInterface::class)->find([$name])), null);
+        $this->assertDatabaseMissing('treasury_annual_accounts', ['names_removed_at' => null]);
 
         $this->uninstalled();
     }

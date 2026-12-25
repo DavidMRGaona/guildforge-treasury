@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Unit;
 
 use InvalidArgumentException;
+use Modules\Treasury\Domain\Exceptions\UnreadableTextException;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
 final class SearchedNameTest extends TestCase
 {
@@ -38,6 +38,9 @@ final class SearchedNameTest extends TestCase
             'between bars' => ['Ana García', 'DEVOLUCION|ANA|GARCIA|30'],
             'accents escaped in a link' => ['Ana García', 'https://example.org/Ana%20Garc%C3%ADa.pdf'],
             'accents apart and escaped in a link' => ['Ana García', 'https://example.org/ana-garci%CC%81a'],
+            'a word that starts with an escaped accent' => ['Ana Álvarez', 'https://example.org/Ana%20%C3%81lvarez'],
+            'a word that starts with an escaped accent, after a hyphen' => ['Ana Álvarez', 'https://example.org/ana-%C3%A1lvarez.pdf'],
+            'a first word that starts with an escaped accent' => ['Álvaro Íñiguez', 'https://example.org/de%20%C3%81lvaro_%C3%8D%C3%B1iguez'],
             'after an escaped space' => ['Ana García', 'https://example.org/factura%20ana%20garcia'],
             'an address in a link' => ['ana@example.org', 'https://example.org/?de=ana%40example.org'],
             'an address after an escaped space' => ['ana@example.org', 'https://example.org/de%20ana@example.org'],
@@ -53,6 +56,33 @@ final class SearchedNameTest extends TestCase
     public function test_it_is_found_however_it_is_written(string $name, string $text): void
     {
         $this->assertTrue(SearchedName::fromString($name)->isIn($text));
+    }
+
+    /**
+     * The longest text there may be, full of whatever goes between two words or after a letter
+     *
+     * @return array<string, array{string}>
+     */
+    public static function full(): array
+    {
+        return array_map(static fn (string $of): array => [str_repeat($of, intdiv(20_000, mb_strlen($of)))], [
+            'escaped spaces' => '%20', 'spaces' => ' ', 'other spaces' => "\u{00A0}", 'both spaces' => ' %20', 'escaped signs' => '%2F', 'signs' => '.',
+            'signs and spaces' => '. ', 'percent signs' => '%', 'accents' => "\u{0301}", 'escaped accents' => '%CC%81', 'letters' => 'a', 'the name itself' => 'Ana ', 'a part of the number' => '6 ',
+        ]);
+    }
+
+    #[DataProvider('full')]
+    public function test_a_text_full_of_anything_is_read(string $much): void
+    {
+        foreach (['Ana García', 'ana@example.org', '600 123 456'] as $name) {
+            $searched = SearchedName::fromString($name);
+
+            foreach (['Ana'.$much, 'Ana'.$much.'García', 'ana@example.org'.$much, '600'.$much.'12'] as $text) {
+                $this->assertSame($searched->isIn($text), str_contains($searched->replacedIn($text, '[X]'), '[X]'));
+            }
+
+            $this->assertTrue($searched->isIn($much.' '.$name));
+        }
     }
 
     /**
@@ -95,6 +125,15 @@ final class SearchedNameTest extends TestCase
         $this->assertSame('$1 \0', SearchedName::fromString('Ana')->replacedIn('Ana', '$1 \0'));
     }
 
+    public function test_a_long_text_is_shown_around_the_name(): void
+    {
+        $name = SearchedName::fromString('ana garcia');
+
+        $this->assertSame('…ñó Ana García, y…', $name->excerptOf(str_repeat('ñó', 40).' Ana García, y '.str_repeat('más ', 40), 3));
+        $this->assertSame('A Ana García', $name->excerptOf('A Ana García', 20));
+        $this->assertSame('Nada', $name->excerptOf('Nada', 2));
+    }
+
     /**
      * @return array<string, array{string}>
      */
@@ -118,7 +157,7 @@ final class SearchedNameTest extends TestCase
 
     public function test_a_text_it_cannot_read_is_never_taken_for_one_without_the_name(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(UnreadableTextException::class);
         SearchedName::fromString('Ana')->isIn("Ana \xB1");
     }
 

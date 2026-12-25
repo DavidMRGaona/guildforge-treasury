@@ -9,7 +9,8 @@ use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
 
 /**
- * The history of the treasury. It only grows: nothing in it is edited or deleted.
+ * The history of the treasury. Nothing in it is edited, but for a name somebody asked to take out
+ * (NameRemovalInterface), and the old is deleted every night (HistoryRetentionInterface).
  */
 interface ChangeLogInterface
 {
