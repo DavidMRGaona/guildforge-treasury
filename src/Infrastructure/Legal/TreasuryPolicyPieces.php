@@ -30,7 +30,7 @@ final class TreasuryPolicyPieces extends AbstractPrivacyPolicyPieces
             new PolicyUseDTO(
                 key: 'treasury.accounting',
                 title: 'Contabilidad de la asociación',
-                data: 'Las anotaciones de los ingresos y gastos de la asociación, para llevar sus cuentas y presentarlas a la asamblea. Pueden llevar el nombre de quien paga, cobra o presta dinero, y lo que haga falta explicar en el concepto o en las notas. De las facturas y los tiques guardamos el número, la fecha, la identificación fiscal de quien los emite y el propio documento, con los datos que lleve. Cuando importamos los movimientos del banco, guardamos también el texto que escribe el banco, que puede llevar su nombre. Tapamos los números de cuenta y de tarjeta que reconocemos. De los pagos que otras partes de la web pasan a la contabilidad no guardamos en ella quién pagó.',
+                data: 'Las anotaciones de los ingresos y gastos de la asociación, para llevar sus cuentas y presentarlas a la asamblea. Pueden llevar el nombre de quien paga, cobra o presta dinero, y lo que haga falta explicar en el concepto, en las notas o en la memoria de las cuentas. De las facturas y los tiques guardamos el número, la fecha, la identificación fiscal de quien los emite y el propio documento, o un enlace a él, con los datos que lleve. Cuando importamos los movimientos del banco, guardamos también el texto que escribe el banco, que puede llevar su nombre y otros datos. Tapamos los números de cuenta y de tarjeta que reconocemos. De los pagos que otras partes de la web pasan a la contabilidad no guardamos en ella quién pagó.',
                 legalBasis: 'Cumplimiento de obligaciones legales. Las asociaciones deben llevar una contabilidad y someter sus cuentas a la asamblea (art. 6.1.c RGPD y art. 14 de la Ley Orgánica 1/2002).',
                 legalBases: [PersonalDataLegalBasis::LegalObligation],
                 mandatory: 'Los datos de una factura o de un tique, sí. Sin ellos no podemos justificar el pago. El resto se anota solo cuando hace falta para explicar un movimiento.',
@@ -52,24 +52,25 @@ final class TreasuryPolicyPieces extends AbstractPrivacyPolicyPieces
     public function retention(): array
     {
         return [
-            new PolicyLineDTO('<strong>Contabilidad:</strong> Las anotaciones, los justificantes y las cuentas aprobadas no se borran solos. Se conservan mientras la asociación pueda tener que explicar o justificar sus cuentas.'),
+            new PolicyLineDTO('<strong>Contabilidad:</strong> Las anotaciones, los justificantes y las cuentas aprobadas no se borran con el paso del tiempo. Se conservan mientras la asociación pueda tener que explicar o justificar sus cuentas.'),
             new PolicyLineDTO('<strong>Movimientos del banco:</strong> El texto que escribe el banco se borra cuando la asamblea aprueba las cuentas de ese ejercicio, o las del siguiente si el movimiento quedó sin resolver. Lo que se haya pasado a una anotación sigue en ella. Queda una huella que no permite recuperar el texto, para no importar dos veces lo mismo.'),
-            new PolicyLineDTO('<strong>Historial de la contabilidad:</strong> Quién cambió qué y qué decía antes, {{plazo_registros}}. Lo posterior a la última aprobación de las cuentas se conserva hasta que se aprueben las siguientes.'),
+            new PolicyLineDTO('<strong>Historial de la contabilidad:</strong> Quién cambió qué y qué decía antes, {{plazo_registros}}. Aunque pase ese plazo, no se borra nada posterior a la última aprobación de las cuentas, ni antes de que se aprueben las primeras.'),
         ];
     }
 
     public function recipients(): array
     {
         return [
-            new PolicyLineDTO('Quien concede una subvención a la asociación, que recibe la lista de gastos de la actividad con el proveedor, su identificación fiscal y los datos de cada factura.'),
+            new PolicyLineDTO('Los socios, que reciben las cuentas de cada año para aprobarlas en la asamblea y pueden pedir ver la contabilidad. Si la asociación publica sus cuentas, también quien las consulte.'),
+            new PolicyLineDTO('Quien concede una subvención a la asociación, que recibe la lista de gastos de la actividad, con el concepto, quién cobró, su identificación fiscal y los datos de cada factura, y la memoria de lo que se hizo.'),
         ];
     }
 
     public function leaving(): array
     {
         return [
-            new PolicyLineDTO('La contabilidad no cambia al darse de baja. Puede seguir llevando su nombre, a la vista de quien lleva las cuentas de la asociación. Si usted hizo alguna anotación, deja de aparecer su nombre en ella.'),
-            new PolicyLineDTO('La web no puede reconocer sola si la contabilidad le nombra, porque puede haber dos personas con el mismo nombre. Si quiere saberlo, o que se retire su nombre, escriba a la asociación.'),
+            new PolicyLineDTO('La contabilidad no cambia al darse de baja. Puede seguir llevando su nombre, a la vista de quien lleva las cuentas y de los socios que pidan verlas. Si usted hizo alguna anotación, su nombre deja de aparecer en ella cuando se borra su cuenta.'),
+            new PolicyLineDTO('La web solo busca en la contabilidad su correo verificado. No puede reconocer su nombre, porque puede haber dos personas con el mismo. Si quiere saber si aparece, o que se retire, escriba a la asociación.'),
         ];
     }
 
