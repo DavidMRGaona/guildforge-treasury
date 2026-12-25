@@ -37,7 +37,7 @@ El fichero se borra al terminar. Si una sola fila no se entiende, o el fichero n
 En **Por resolver** están las que faltan. Con cada una puedes:
 
 - **Emparejar**: ya está en el libro. Elige la entrada, o varias si suman lo mismo. Se sugieren las del mismo importe a 15 días como mucho.
-- **Apuntar en el libro**: no estaba. El día, el importe y la cuenta los pone el banco. Tú eliges la partida y escribes el concepto. Si lo has apuntado antes desde otra línea igual, se propone lo mismo.
+- **Apuntar en el libro**: no estaba. El día, el importe y la cuenta los pone el banco. Tú eliges la partida y escribes el concepto. Si lo has apuntado antes desde otra línea igual, se propone lo mismo mientras esa línea conserve su texto.
 - **Descartar**: no hace falta apuntarla. Pide un motivo y se puede recuperar.
 
 Si marcas varias, puedes apuntarlas de una vez o **Aceptar sugerencias**. Las que pueden estar ya en el libro se dejan aparte para que las mires.

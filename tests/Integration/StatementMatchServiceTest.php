@@ -306,6 +306,18 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->assertSame(['Luz', null, null], [$said?->concept, $said?->categoryId, $said?->activityId]);
     }
 
+    public function test_a_line_whose_text_is_gone_proposes_nothing_to_another(): void
+    {
+        [$march, $april] = $this->bankSays(['260304', -1_250, 'RECIBO LUZ'], ['260404', -1_400, 'RECIBO LUZ']);
+        $this->matching()->enter($march, new StatementEntryDTO(EntryKind::Expense, 'Luz', $this->usual('Suministros')), null);
+        $this->assertSame('Luz', $this->matching()->lastTime($april)?->concept);
+
+        // What is left of it only keeps the same line from being imported twice
+        TreasuryStatementLineModel::query()->whereKey($march)->update(['text' => null]);
+
+        $this->assertNull($this->matching()->lastTime($april));
+    }
+
     public function test_only_lines_of_an_open_year_are_dealt_with(): void
     {
         $entry = $this->anEntry(cents: 1_000, on: '2026-03-04', accountId: $this->bank);

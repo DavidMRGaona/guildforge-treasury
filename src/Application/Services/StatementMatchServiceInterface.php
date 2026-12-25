@@ -121,8 +121,8 @@ interface StatementMatchServiceInterface
     public function enterMany(array $lineIds, StatementEntryDTO $data, ?string $actorId): int;
 
     /**
-     * What was said of the last line that said the same, when it was written in the ledger: what can
-     * still be used, and never who paid or was paid
+     * What was said of the last line that said the same and still has its text, when it was written
+     * in the ledger: what can still be used, and never who paid or was paid
      *
      * @phpstan-impure
      *
