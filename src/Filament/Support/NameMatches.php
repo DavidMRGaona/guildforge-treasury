@@ -22,9 +22,12 @@ use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
+use Modules\Treasury\Infrastructure\Names\NameRewriter;
 use Modules\Treasury\Infrastructure\Names\StoredTexts;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
@@ -52,6 +55,7 @@ final class NameMatches
         'treasury_pendings' => TreasuryPendingModel::class,
         'treasury_write_offs' => TreasuryWriteOffModel::class,
         'treasury_budgets' => TreasuryBudgetModel::class,
+        'treasury_budget_lines' => TreasuryBudgetLineModel::class,
         'treasury_balance_checks' => TreasuryBalanceCheckModel::class,
         'treasury_annual_accounts' => TreasuryAnnualAccountsModel::class,
         'treasury_statement_lines' => TreasuryStatementLineModel::class,
@@ -63,6 +67,9 @@ final class NameMatches
 
     /** @var array<string, string> label of each fiscal year, by id */
     private array $years = [];
+
+    /** @var array<string, string> name of each activity with a budget among them, by id */
+    private array $activities = [];
 
     /** @var array<string, Money>|null what is left of each loan, deposit or money of others */
     private ?array $owed = null;
@@ -77,19 +84,32 @@ final class NameMatches
     {
         $shown = new self;
         $shown->read($matches);
+        $rewriter = app(NameRewriter::class);
         $rows = [];
 
         foreach ($matches as $match) {
+            $treatment = $match->place->treatment();
+            $byHand = match (true) {
+                $match->isUnreadable => 'unreadable',
+                $treatment === NameTreatment::ByHand => 'by_hand',
+                $treatment === NameTreatment::Replaced && $rewriter->rewritten($match, $name) === null => 'does_not_fit',
+                default => null,
+            };
             $rows[$match->key()] = [
-                'text' => $name->excerptOf($match->text, self::AROUND),
-                'place' => implode(' · ', array_filter([(string) __('treasury::personal_data.removal.places.'.$match->place->value), $shown->detailOf($match)])),
-                'warning' => $shown->warningOf($match),
+                'text' => $match->isUnreadable ? mb_substr($match->text, 0, 2 * self::AROUND) : $name->excerptOf($match->text, self::AROUND),
+                'place' => implode(' · ', array_filter([self::placeOf($match->place), $shown->detailOf($match)])),
+                'warning' => $byHand === null ? $shown->warningOf($match) : $shown->text('warnings.'.$byHand),
                 'url' => $shown->urlOf($match),
-                'is_by_hand' => $match->place->treatment() === NameTreatment::ByHand,
+                'is_by_hand' => $byHand !== null,
             ];
         }
 
         return $rows;
+    }
+
+    public static function placeOf(TextPlace $place): string
+    {
+        return (string) __('treasury::personal_data.removal.places.'.$place->value);
     }
 
     /**
@@ -110,11 +130,30 @@ final class NameMatches
         }
 
         $this->years = TreasuryFiscalYearModel::query()->pluck('label', 'id')->all();
+        $this->readBudgets();
+    }
+
+    /**
+     * A line is of its budget, and a budget is of a year or of an activity
+     */
+    private function readBudgets(): void
+    {
+        $lines = array_filter($this->rows['treasury_budget_lines'] ?? [], static fn (Model $line): bool => $line instanceof TreasuryBudgetLineModel);
+        $ids = array_unique(array_map(static fn (TreasuryBudgetLineModel $line): string => $line->budget_id, $lines));
+
+        foreach ($ids === [] ? [] : TreasuryBudgetModel::query()->findMany($ids) as $budget) {
+            $this->rows['treasury_budgets'][$budget->id] = $budget;
+        }
+
+        $activities = array_filter(array_map(static fn (Model $budget): ?string => $budget instanceof TreasuryBudgetModel ? $budget->activity_id : null, $this->rows['treasury_budgets'] ?? []));
+        $this->activities = $activities === [] ? [] : TreasuryActivityModel::query()->whereKey(array_values($activities))->pluck('name', 'id')->all();
     }
 
     private function rowOf(NameMatchDTO $match): ?Model
     {
-        return $this->rows[StoredTexts::table($match->place)][$match->recordId] ?? null;
+        $row = $this->rows[StoredTexts::table($match->place)][$match->recordId] ?? null;
+
+        return $row instanceof TreasuryBudgetLineModel ? $this->rows['treasury_budgets'][$row->budget_id] ?? null : $row;
     }
 
     /**
@@ -129,7 +168,11 @@ final class NameMatches
             $row instanceof TreasuryVoucherModel => $row->entry?->occurred_on->format('d/m/Y') ?? $this->text('waiting_voucher'),
             $row instanceof TreasuryPaymentModel => $row->paid_on?->format('d/m/Y'),
             $row instanceof TreasuryBalanceCheckModel => $row->checked_on->format('d/m/Y'),
-            $row instanceof TreasuryPendingModel, $row instanceof TreasuryWriteOffModel, $row instanceof TreasuryBudgetModel => $this->years[$row->fiscal_year_id ?? ''] ?? null,
+            $row instanceof TreasuryPendingModel, $row instanceof TreasuryWriteOffModel => $this->years[$row->fiscal_year_id ?? ''] ?? null,
+            $row instanceof TreasuryBudgetModel => implode(', ', array_filter([
+                $this->years[$row->fiscal_year_id ?? ''] ?? $this->activities[$row->activity_id ?? ''] ?? null,
+                $this->text('version', ['number' => (string) $row->version]),
+            ])),
             $row instanceof TreasuryAnnualAccountsModel => implode(', ', array_filter([
                 $this->years[$row->fiscal_year_id] ?? null,
                 $row->assembly_on === null ? null : $this->text('approved', ['day' => $row->assembly_on->format('d/m/Y')]),
@@ -147,7 +190,6 @@ final class NameMatches
         $row = $this->rowOf($match);
 
         $warning = match (true) {
-            $match->place === TextPlace::VoucherUrl => 'by_hand',
             $match->place === TextPlace::PaymentConcept, $match->place === TextPlace::EntryConcept && $row instanceof TreasuryEntryModel && $row->payment_id !== null => 'source',
             $row instanceof TreasuryPendingModel && $row->left()->isPositive() => 'unsettled',
             $match->place === TextPlace::CategoryName && $this->isOwed($match->recordId) => 'owed',
@@ -178,6 +220,7 @@ final class NameMatches
             $row instanceof TreasuryPendingModel => TreasuryPendingResource::getUrl('view', ['record' => $row->id]),
             $row instanceof TreasuryWriteOffModel => TreasuryPendingResource::getUrl('view', ['record' => $row->pending_id]),
             $row instanceof TreasuryBudgetModel && $row->fiscal_year_id !== null => TreasuryBudgetResource::getUrl('view', ['record' => $row->fiscal_year_id]),
+            $row instanceof TreasuryBudgetModel && $row->activity_id !== null => TreasuryActivityResource::getUrl('view', ['record' => $row->activity_id]),
             $row instanceof TreasuryBalanceCheckModel => TreasuryAccountResource::getUrl('checks', ['record' => $row->account_id]),
             $row instanceof TreasuryAnnualAccountsModel => FiscalYearResource::getUrl('closing', ['record' => $row->fiscal_year_id]),
             $row instanceof TreasuryStatementLineModel => TreasuryStatementLineResource::getUrl(),

@@ -7,20 +7,26 @@ namespace Modules\Treasury\Tests\Integration\PersonalData;
 use App\Domain\Payments\PaymentNotice;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\DTOs\NameRemovalDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantRemindersInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\NameRemovalInterface;
 use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
+use Modules\Treasury\Application\Services\StatementLineServiceInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
+use Modules\Treasury\Domain\Enums\DiscardReason;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\GrantStatus;
@@ -29,6 +35,7 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\TextPlace;
 use Modules\Treasury\Domain\Exceptions\NameRemovalRefusedException;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
@@ -36,13 +43,17 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAc
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 use Modules\Treasury\Notifications\GrantDeadlineNotification;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\ImportsStatements;
 use Modules\Treasury\Tests\Support\MeanwhileWriteLock;
+use Modules\Treasury\TreasuryServiceProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -52,6 +63,7 @@ final class NameRemovalTest extends ModuleTestCase
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
     use FollowsPayments;
+    use ImportsStatements;
     use InteractsWithModulePanel;
 
     private const string NAME = 'Ana García';
@@ -66,6 +78,12 @@ final class NameRemovalTest extends ModuleTestCase
     {
         parent::setUp();
         $this->travelTo('2026-06-15 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->forgetStatementFiles();
+        parent::tearDown();
     }
 
     public function test_it_goes_from_the_texts_from_the_history_and_from_the_accounts_approved(): void
@@ -188,23 +206,33 @@ final class NameRemovalTest extends ModuleTestCase
         $this->firstYear();
         $this->anActivity('Fiesta de Ana García');
         $this->anActivity('Fiesta de ANA GARCIA');
+
+        $this->removeAll();
+
+        $this->assertSame(['Fiesta de '.self::GONE, 'Fiesta de '.self::GONE.' 2'], DB::table('treasury_activities')->pluck('name')->sort()->values()->all());
+    }
+
+    /** Where the mark does not fit a shorter one does: whoever wrote the rest wrote it for something */
+    public function test_nothing_but_the_name_is_lost_where_there_is_no_room(): void
+    {
+        $this->firstYear();
+        $entry = $this->anEntry(concept: 'Ana García '.str_repeat('x', 189));
         $this->anActivity(str_repeat('x', 69).' Ana García');
 
         $this->removeAll();
 
-        $names = DB::table('treasury_activities')->pluck('name')->sort()->values()->all();
-        $this->assertSame(['Fiesta de '.self::GONE, 'Fiesta de '.self::GONE.' 2'], array_slice($names, 0, 2));
-        $this->assertSame(80, mb_strlen((string) $names[2]));
+        $this->assertDatabaseHas('treasury_entries', ['id' => $entry->id, 'concept' => '[…] '.str_repeat('x', 189)]);
+        $this->assertDatabaseHas('treasury_activities', ['name' => str_repeat('x', 69).' […]']);
     }
 
-    public function test_a_text_that_would_not_fit_is_cut(): void
+    public function test_where_no_mark_fits_nothing_goes(): void
     {
         $this->firstYear();
-        $entry = $this->anEntry(concept: 'Ana García '.str_repeat('x', 189));
+        $this->anEntry(concept: 'Al '.str_repeat('x', 197));
+        $this->anEntry(concept: 'Cena con Al');
 
-        $this->removeAll();
-
-        $this->assertSame(200, mb_strlen(TreasuryEntryModel::query()->findOrFail($entry->id)->concept));
+        $this->assertRefused(NameRemovalRefusal::DoesNotFit, fn (): NameRemovalDTO => $this->removeAll(name: 'Al'));
+        $this->assertDatabaseHas('treasury_entries', ['concept' => 'Cena con Al']);
     }
 
     public function test_a_tax_number_goes_whole_and_its_voucher_stays(): void
@@ -256,19 +284,156 @@ final class NameRemovalTest extends ModuleTestCase
         app(NameRemovalInterface::class)->remove(SearchedName::fromString(self::NAME), [], null);
     }
 
-    public function test_the_notices_of_a_grant_that_said_it_go(): void
+    public function test_an_iban_goes_whole(): void
     {
-        $this->registerOnAdminPanel([TreasuryGrantResource::class]);
-        $this->firstYear();
-        $grant = $this->aGrant(status: GrantStatus::Granted, reference: 'Beca Ana García');
-        $user = $this->userWith(TreasuryPermissions::MANAGE);
-        TreasuryGrantModel::query()->whereKey($grant->id)->update(['justify_by' => '2026-06-20']);
-        $user->notify(new GrantDeadlineNotification($grant->id, '2026-06-20'));
-        $this->assertDatabaseHas('site_notifications', ['user_id' => $user->id]);
+        $this->anAccount('Banco', iban: 'ES9121000418450200051332');
+
+        $this->removeAll(name: 'ES91 2100 0418 4502 0005 1332');
+
+        $this->assertDatabaseHas('treasury_accounts', ['name' => 'Banco', 'iban' => null]);
+    }
+
+    public function test_it_goes_from_what_the_bank_wrote_and_from_why_a_line_was_discarded(): void
+    {
+        $bank = $this->anAccount();
+        $this->firstYear('2026-01-01', $this->opening([$bank->id => 100_000]));
+        $this->importFile($bank->id, $this->csv([['02/03/2026', 'BIZUM DE ANA GARCIA', '30,00', '1.030,00'], ['03/03/2026', 'COMISION', '-1,00', '1.029,00']]), $this->columns());
+        app(StatementLineServiceInterface::class)->discard([TreasuryStatementLineModel::query()->where('amount_cents', -100)->sole()->id], DiscardReason::Other, 'La puso Ana García', null);
 
         $this->removeAll();
 
-        $this->assertDatabaseMissing('site_notifications', ['user_id' => $user->id]);
+        $this->assertDatabaseHas('treasury_statement_lines', ['text' => 'BIZUM DE '.self::GONE]);
+        $this->assertDatabaseHas('treasury_statement_lines', ['text' => 'COMISION', 'discard_note' => 'La puso '.self::GONE]);
+        $this->assertContains(['name_removed', null, []], $this->history(ChangeSubject::Statement, $bank->id));
+    }
+
+    /**
+     * What has no history of its own tells it in the one of what it is of
+     */
+    public function test_each_thing_tells_it_in_its_history(): void
+    {
+        $bank = $this->anAccount();
+        $year = $this->firstYear('2026-01-01', $this->opening([$bank->id => 100_000], pendings: [$this->pending(PendingDirection::Receivable, 'Rifa', 2_000)]));
+        $pending = (string) TreasuryPendingModel::query()->sole()->id;
+        $this->writeOff($pending, $year);
+        $this->aCheck($bank, 100_000, note: 'La contó Ana García');
+        $activity = $this->anActivity();
+        $this->aDraft(BudgetOwner::activity($activity->id));
+        $this->aDraft(BudgetOwner::fiscalYear($year->id));
+        DB::table('treasury_write_offs')->update(['reason' => 'Lo dijo Ana García']);
+        DB::table('treasury_budgets')->where('fiscal_year_id', $year->id)->update(['minutes' => 'Acta de Ana García']);
+        $draft = DB::table('treasury_budgets')->where('activity_id', $activity->id)->value('id');
+        DB::table('treasury_budget_lines')->where('budget_id', $draft)->limit(1)->update(['category_name' => 'Premio Ana García']);
+
+        $this->assertSame(4, $this->removeAll()->texts);
+
+        foreach ([[ChangeSubject::Pending, $pending], [ChangeSubject::BalanceCheck, $bank->id], [ChangeSubject::Budget, $year->id], [ChangeSubject::Budget, $activity->id]] as [$subject, $id]) {
+            $this->assertContains(['name_removed', null, []], $this->history($subject, $id), $subject->value);
+        }
+    }
+
+    public function test_the_report_of_a_year_still_open_says_nothing_of_it(): void
+    {
+        $year = $this->aYearWithALoan();
+        $this->closed($year);
+        $this->reopenYear($year->id);
+        DB::table('treasury_annual_accounts')->update(['report' => 'Gracias a Ana García']);
+
+        $this->assertSame(0, $this->removeAll()->years);
+
+        $this->assertDatabaseHas('treasury_annual_accounts', ['report' => 'Gracias a '.self::GONE, 'names_removed_at' => null]);
+    }
+
+    /** The old history is deleted at night without waiting for anybody */
+    public function test_nothing_goes_when_the_history_found_was_deleted_meanwhile(): void
+    {
+        $this->firstYear();
+        $this->deleteEntry($this->anEntry(concept: 'Regalo a Ana García')->id);
+        $this->anEntry(concept: 'Cena con Ana García');
+        $chosen = array_map(static fn (NameMatchDTO $match): string => $match->key(), $this->found());
+        $this->app->instance(NameSearchInterface::class, new class(app(NameSearchInterface::class)) implements NameSearchInterface
+        {
+            private int $times = 0;
+
+            public function __construct(private readonly NameSearchInterface $search) {}
+
+            public function find(array $names): array
+            {
+                $found = $this->search->find($names);
+
+                // The last time is with everything held
+                if (++$this->times === 2) {
+                    DB::table('treasury_changes')->where('action', 'deleted')->delete();
+                }
+
+                return $found;
+            }
+        });
+
+        $this->assertRefused(NameRemovalRefusal::ChangedMeanwhile, static fn (): NameRemovalDTO => app(NameRemovalInterface::class)->remove(SearchedName::fromString(self::NAME), $chosen, null));
+        $this->assertDatabaseHas('treasury_entries', ['concept' => 'Cena con Ana García']);
+    }
+
+    /**
+     * @return array<string, array{array{granter?: string, reference?: string}, array{granter?: string, reference?: string}}>
+     */
+    public static function namedGrants(): array
+    {
+        return [
+            'by its reference' => [['reference' => 'Beca Ana García'], []],
+            'by whoever grants it' => [['granter' => 'Fundación Ana García'], []],
+            // Only the history says it, and the notices
+            'and corrected by hand since' => [['reference' => 'Beca Ana García'], ['reference' => 'Beca 2026']],
+        ];
+    }
+
+    /**
+     * @param  array{granter?: string, reference?: string}  $as
+     * @param  array{granter?: string, reference?: string}  $corrected
+     */
+    #[DataProvider('namedGrants')]
+    public function test_the_notices_of_a_grant_called_so_go_and_it_is_reminded_of_again(array $as, array $corrected): void
+    {
+        $this->registerOnAdminPanel([TreasuryGrantResource::class]);
+        $this->firstYear();
+        $user = $this->userWith(TreasuryPermissions::MANAGE);
+        $until = ['justifyBy' => new DateTimeImmutable('2026-06-20')];
+        $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, GrantStatus::Granted, [...$as, ...$until]), null);
+        $this->assertSame(0, app(GrantRemindersInterface::class)->send());
+        DB::table('user_mail_digest_items')->insert(['id' => (string) Str::uuid7(), 'user_id' => $user->id, 'category' => TreasuryServiceProvider::MAIL_GRANTS, 'line' => 'Beca Ana García', 'subject_type' => GrantDeadlineNotification::SUBJECT_TYPE, 'subject_id' => $grant->id, 'created_at' => now()]);
+        $this->assertStringContainsString('Ana García', $this->bellOf($user));
+
+        if ($corrected !== []) {
+            $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, [...$corrected, ...$until]));
+            $this->assertSame([TextPlace::History], array_map(static fn (NameMatchDTO $match): TextPlace => $match->place, $this->found()));
+        }
+
+        $this->removeAll();
+
+        $this->assertSame('', $this->bellOf($user));
+        $this->assertDatabaseCount('user_mail_digest_items', 0);
+
+        $this->assertSame(0, app(GrantRemindersInterface::class)->send());
+        $this->assertStringNotContainsString('Ana García', $this->bellOf($user));
+        $this->assertNotSame('', $this->bellOf($user));
+    }
+
+    public function test_the_notices_of_a_grant_that_never_said_it_stay(): void
+    {
+        $this->registerOnAdminPanel([TreasuryGrantResource::class]);
+        $this->firstYear();
+        $user = $this->userWith(TreasuryPermissions::MANAGE);
+        $until = ['justifyBy' => new DateTimeImmutable('2026-06-20')];
+        $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, GrantStatus::Granted, ['purpose' => 'La lleva Ana García', ...$until]), null);
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Granted, ['purpose' => 'Para Ana García', ...$until]));
+        app(GrantRemindersInterface::class)->send();
+        $before = $this->bellOf($user);
+
+        $this->removeAll();
+
+        $this->assertNotSame('', $before);
+        $this->assertSame($before, $this->bellOf($user));
+        $this->assertDatabaseCount('treasury_grant_reminders', 1);
     }
 
     public function test_an_automatic_entry_keeps_its_figures_when_its_source_still_says_the_name(): void
@@ -278,6 +443,10 @@ final class NameRemovalTest extends ModuleTestCase
         $this->followPayments();
         $this->paid(concept: 'Cuota de Ana García');
         $this->announce(PaymentNotice::Recorded);
+
+        // What the payment itself says is told in its entry
+        $this->remove(static fn (NameMatchDTO $match): bool => $match->place === TextPlace::PaymentConcept);
+        $this->assertContains(['name_removed', null, []], $this->history(ChangeSubject::Entry, $this->theEntry()->id));
 
         $this->removeAll();
         $this->assertSame([['2026-03-10', 3_000, 'Banco', 'Cuota de '.self::GONE]], $this->entered());
@@ -317,6 +486,11 @@ final class NameRemovalTest extends ModuleTestCase
         $chosen = array_values(array_map(static fn (NameMatchDTO $match): string => $match->key(), array_filter($this->found($name), $which)));
 
         return app(NameRemovalInterface::class)->remove(SearchedName::fromString($name), $chosen, $actorId);
+    }
+
+    private function bellOf(UserModel $user): string
+    {
+        return DB::table('site_notifications')->where('user_id', $user->id)->get()->map(static fn (object $notice): string => $notice->title.' '.$notice->body)->implode(', ');
     }
 
     private function saidOn(FiscalYear $year): ?string

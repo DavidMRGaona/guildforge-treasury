@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Domain\Enums\TextPlace;
+use Modules\Treasury\Domain\Exceptions\UnreadableTextException;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 
 /**
@@ -40,8 +41,13 @@ final class NameSearch implements NameSearchInterface
 
         foreach (DB::table(StoredTexts::table($place))->select(['id', $column])->whereNotNull($column)->lazyById(self::AT_ONCE) as $row) {
             foreach (StoredTexts::in($place, (string) $row->{$column}) as ['text' => $text, 'path' => $path]) {
-                if (array_any($names, static fn (SearchedName $name): bool => $name->isIn($text))) {
-                    $found[] = new NameMatchDTO($place, (string) $row->id, $text, $path);
+                try {
+                    if (array_any($names, static fn (SearchedName $name): bool => $name->isIn($text))) {
+                        $found[] = new NameMatchDTO($place, (string) $row->id, $text, $path);
+                    }
+                } catch (UnreadableTextException) {
+                    // One that cannot be looked into leaves the others to be found, and is told to be looked at
+                    $found[] = new NameMatchDTO($place, (string) $row->id, $text, $path, isUnreadable: true);
                 }
             }
         }

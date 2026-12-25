@@ -34,6 +34,7 @@ final readonly class NameRemoval implements NameRemovalInterface
         private ChangeLogInterface $changes,
         private GrantRemindersInterface $reminders,
         private TreasuryWriteLock $lock,
+        private NameRewriter $rewriter,
     ) {}
 
     public function remove(SearchedName $name, array $chosen, ?string $actorId): NameRemovalDTO
@@ -104,7 +105,7 @@ final readonly class NameRemoval implements NameRemovalInterface
             $matches[] = $found[$key] ?? throw NameRemovalRefusedException::because(NameRemovalRefusal::ChangedMeanwhile);
         }
 
-        if (array_any($matches, static fn (NameMatchDTO $match): bool => $match->place->treatment() === NameTreatment::ByHand)) {
+        if (array_any($matches, static fn (NameMatchDTO $match): bool => $match->isUnreadable || $match->place->treatment() === NameTreatment::ByHand)) {
             throw NameRemovalRefusedException::because(NameRemovalRefusal::ByHand);
         }
 
@@ -117,15 +118,15 @@ final readonly class NameRemoval implements NameRemovalInterface
     private function write(TextPlace $place, string $id, array $matches, SearchedName $name): void
     {
         $column = StoredTexts::column($place);
-        $row = DB::table(StoredTexts::table($place))->where('id', $id);
+        // The old history is deleted without waiting for whoever writes: what was found may be gone
+        $row = DB::table(StoredTexts::table($place))->where('id', $id)->lockForUpdate()->first([$column])
+            ?? throw NameRemovalRefusedException::because(NameRemovalRefusal::ChangedMeanwhile);
 
-        if ($matches[0]->path !== []) {
-            $row->update([$column => $this->rewritten((string) $row->value($column), $matches, $name)]);
-
-            return;
-        }
-
-        $row->update([$column => $place->treatment() === NameTreatment::Emptied ? null : $this->without($place, $id, $matches[0]->text, $name)]);
+        DB::table(StoredTexts::table($place))->where('id', $id)->update([$column => match (true) {
+            $matches[0]->path !== [] => $this->inside((string) $row->{$column}, $matches, $name),
+            $place->treatment() === NameTreatment::Emptied => null,
+            default => $this->without($matches[0], $name),
+        }]);
     }
 
     /**
@@ -135,16 +136,21 @@ final readonly class NameRemoval implements NameRemovalInterface
      *
      * @throws JsonException
      */
-    private function rewritten(string $stored, array $matches, SearchedName $name): string
+    private function inside(string $stored, array $matches, SearchedName $name): string
     {
         /** @var array<array-key, mixed> $data */
         $data = json_decode($stored, true, 512, JSON_THROW_ON_ERROR);
 
         foreach ($matches as $match) {
-            $data = $match->path === [] ? $data : $this->put($data, $match->path, $name->replacedIn($match->text, $this->placeholder()));
+            $data = $match->path === [] ? $data : $this->put($data, $match->path, $this->without($match, $name));
         }
 
         return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function without(NameMatchDTO $match, SearchedName $name): string
+    {
+        return $this->rewriter->rewritten($match, $name) ?? throw NameRemovalRefusedException::because(NameRemovalRefusal::DoesNotFit);
     }
 
     /**
@@ -160,31 +166,6 @@ final readonly class NameRemoval implements NameRemovalInterface
         $data[$key] = $deeper === [] || ! is_array($inside) ? $text : $this->put($inside, $deeper, $text);
 
         return $data;
-    }
-
-    /**
-     * As long as it may be, and called like no other where names tell things apart
-     */
-    private function without(TextPlace $place, string $id, string $text, SearchedName $name): string
-    {
-        $written = $name->replacedIn($text, $this->placeholder());
-        $max = $place->maxLength();
-        $short = static fn (string $text, int $less): string => $max === null ? $text : rtrim(mb_substr($text, 0, $max - $less));
-
-        if (! $place->isUnique()) {
-            return $short($written, 0);
-        }
-
-        $taken = DB::table(StoredTexts::table($place))->where('id', '!=', $id)->pluck(StoredTexts::column($place))
-            ->map(static fn (mixed $other): string => mb_strtolower((string) $other))
-            ->all();
-        $unique = $short($written, 0);
-
-        for ($number = 2; in_array(mb_strtolower($unique), $taken, true); $number++) {
-            $unique = $short($written, mb_strlen(' '.$number)).' '.$number;
-        }
-
-        return $unique;
     }
 
     /**
@@ -208,13 +189,14 @@ final readonly class NameRemoval implements NameRemovalInterface
 
     /**
      * Each thing says in its history that a name was taken out, once and without saying which. The
-     * notices of a grant had its name written already.
+     * notices of a grant had its name written already, also when somebody has corrected it since.
      *
      * @param  list<NameMatchDTO>  $matches
      */
     private function tell(array $matches, ?string $actorId): void
     {
         $told = [];
+        $renamed = [];
 
         foreach ($matches as $match) {
             [$subject, $id] = $this->subjectOf($match);
@@ -224,14 +206,29 @@ final readonly class NameRemoval implements NameRemovalInterface
                 $this->changes->add($subject, $id, ChangeAction::NameRemoved, [], $actorId);
             }
 
-            if ($match->place === TextPlace::GrantGranter || $match->place === TextPlace::GrantReference) {
-                $this->reminders->forget($match->recordId);
+            if ($subject === ChangeSubject::Grant && $id !== null && $this->isWhatAGrantIsCalled($match)) {
+                $renamed[$id] = $id;
             }
+        }
+
+        foreach ($renamed as $grantId) {
+            $this->reminders->tellAgain($grantId);
         }
     }
 
+    private function isWhatAGrantIsCalled(NameMatchDTO $match): bool
+    {
+        if ($match->place !== TextPlace::History) {
+            return $match->place === TextPlace::GrantGranter || $match->place === TextPlace::GrantReference;
+        }
+
+        $changes = json_decode((string) DB::table('treasury_changes')->where('id', $match->recordId)->value('changes'), true);
+
+        return in_array(data_get($changes, ($match->path[0] ?? '').'.field'), ['granter', 'reference'], true);
+    }
+
     /**
-     * @return array{ChangeSubject|null, string|null} none for the catalogues and the payments, which have no history
+     * @return array{ChangeSubject|null, string|null} none for the accounts and the categories, which have no history
      */
     private function subjectOf(NameMatchDTO $match): array
     {
@@ -247,6 +244,8 @@ final readonly class NameRemoval implements NameRemovalInterface
             'treasury_entries' => [ChangeSubject::Entry, $match->recordId],
             // One that waits with its payment tells it in the entry it left
             'treasury_vouchers' => [ChangeSubject::Entry, $of('entry_id', 'left_entry_id')],
+            // While it waits it has no entry yet
+            'treasury_payments' => [ChangeSubject::Entry, $this->entryOf($match->recordId)],
             'treasury_pendings' => [ChangeSubject::Pending, $match->recordId],
             'treasury_write_offs' => [ChangeSubject::Pending, $of('pending_id')],
             'treasury_activities' => [ChangeSubject::Activity, $match->recordId],
@@ -261,8 +260,10 @@ final readonly class NameRemoval implements NameRemovalInterface
         };
     }
 
-    private function placeholder(): string
+    private function entryOf(string $paymentId): ?string
     {
-        return (string) __('treasury::personal_data.removal.placeholder');
+        $id = DB::table('treasury_entries')->where('payment_id', $paymentId)->oldest()->value('id');
+
+        return is_string($id) ? $id : null;
     }
 }

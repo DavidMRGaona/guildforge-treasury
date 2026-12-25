@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Domain\Payments\PaymentNotice;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
-use Illuminate\Support\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\NameMatchDTO;
+use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Enums\TextPlace;
+use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Filament\Pages\RemoveNamePage;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -31,8 +37,10 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeMo
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Modules\Treasury\Tests\Support\FollowsPayments;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Payments\InMemoryPaymentSource;
 
 /**
  * «Tesorería → Quitar un nombre»
@@ -41,6 +49,7 @@ final class RemoveNamePageTest extends ModuleTestCase
 {
     use ActsWithTreasuryPermissions;
     use CreatesTreasury;
+    use FollowsPayments;
     use InteractsWithModulePanel;
 
     protected ?string $moduleName = 'treasury';
@@ -117,6 +126,104 @@ final class RemoveNamePageTest extends ModuleTestCase
         }
     }
 
+    public function test_everything_found_is_within_reach_without_changing_anything(): void
+    {
+        $year = $this->firstYear();
+        foreach (range(1, 27) as $number) {
+            $this->anEntry(concept: "Cuota {$number} de otra Ana García");
+        }
+        $this->aPending($year, concept: 'Cena de Ana García');
+
+        $page = $this->searchFor('Ana García')->assertDontSee('Cena de Ana García');
+        $first = $this->keys($page);
+        $this->assertCount(25, $first);
+
+        $page->call('gotoPage', 2)->assertSee('Cena de Ana García');
+        $this->assertCount(3, $this->keys($page));
+        $this->assertSame([], array_intersect($first, $this->keys($page)));
+
+        $page->filterTable(RemoveNamePage::PLACE, 'pendings.concept')->assertSee('Cena de Ana García')->assertSee('Pendiente (1)');
+        $keys = $this->keys($page);
+        $this->assertCount(1, $keys);
+
+        // What is left elsewhere is shown again
+        $this->remove($page, $keys)->assertNotified();
+        $this->assertCount(25, $this->keys($page));
+        $this->assertDatabaseHas('treasury_pendings', ['concept' => 'Cena de [nombre retirado]']);
+        $this->assertSame(27, TreasuryEntryModel::query()->where('concept', 'like', '%Ana García')->count());
+    }
+
+    public function test_what_is_ticked_in_another_page_goes_too(): void
+    {
+        $this->firstYear();
+        foreach (range(1, 26) as $number) {
+            $this->anEntry(concept: "Cuota {$number} de Ana García");
+        }
+        $page = $this->searchFor('Ana García');
+        $first = $this->keys($page);
+        $page->call('gotoPage', 2);
+
+        $this->remove($page, [$first[0], ...$this->keys($page)])->assertNotified('Se ha quitado el nombre de 2 textos');
+    }
+
+    public function test_a_category_of_a_budget_says_which_one(): void
+    {
+        $year = $this->firstYear();
+        $activity = $this->anActivity('Jornadas');
+        $this->aDraft(BudgetOwner::fiscalYear($year->id));
+        $this->aDraft(BudgetOwner::activity($activity->id));
+        DB::table('treasury_budget_lines')->update(['category_name' => 'Premio Ana García']);
+
+        $page = $this->searchFor('Ana García')
+            ->assertSee('Partida de un presupuesto · 2026, versión 1')
+            ->assertSee('Partida de un presupuesto · Jornadas, versión 1');
+        $this->assertContains(TreasuryActivityResource::getUrl('view', ['record' => $activity->id]), array_column($this->rows($page), 'url'));
+    }
+
+    public function test_what_another_module_says_may_come_back(): void
+    {
+        InMemoryPaymentSource::install($this->app);
+        $this->firstYear('2026-01-01', $this->opening(array_fill_keys($this->accountsForPayments(), 0)));
+        $this->followPayments();
+        $this->paid(concept: 'Cuota de Ana García');
+        $this->announce(PaymentNotice::Recorded);
+
+        $rows = $this->rows($this->searchFor('Ana García'));
+
+        $this->assertSame(array_fill(0, 2, 'Viene de otro módulo: si allí sigue igual, volverá a entrar'), array_column($rows, 'warning'));
+    }
+
+    public function test_a_text_where_no_mark_fits_cannot_be_ticked(): void
+    {
+        $this->firstYear();
+        $this->anEntry(concept: 'Al '.str_repeat('x', 197));
+
+        $page = $this->searchFor('Al')->assertSee('No cabe ninguna marca en lugar del nombre');
+
+        [$row] = array_values($this->rows($page));
+        $this->assertFalse($page->instance()->getTable()->isRecordSelectable($row));
+    }
+
+    /** It is shown, and the page goes on working */
+    public function test_a_text_that_cannot_be_read_is_told(): void
+    {
+        $this->firstYear();
+        $id = $this->anEntry(concept: 'Lo que sea')->id;
+        $this->app->instance(NameSearchInterface::class, new readonly class($id) implements NameSearchInterface
+        {
+            public function __construct(private string $id) {}
+
+            public function find(array $names): array
+            {
+                return [new NameMatchDTO(TextPlace::EntryConcept, $this->id, 'Lo que sea', isUnreadable: true)];
+            }
+        });
+
+        $page = $this->searchFor('Ana García')->assertSee('Lo que sea')->assertSee('Concepto de una entrada · 01/03/2026. La web no ha podido leer este texto');
+
+        $this->remove($page, $this->keys($page))->assertNotified('Alguno de los textos elegidos solo se cambia a mano, donde está escrito. No se ha quitado nada.');
+    }
+
     public function test_the_name_goes_from_what_is_ticked(): void
     {
         $this->firstYear();
@@ -166,7 +273,7 @@ final class RemoveNamePageTest extends ModuleTestCase
 
         [$row] = array_values($this->rows($page));
         $this->assertFalse($page->instance()->getTable()->isRecordSelectable($row));
-        $this->remove($page, $this->keys($page))->assertNotified('Los enlaces se cambian en su entrada. No se ha quitado nada.');
+        $this->remove($page, $this->keys($page))->assertNotified('Alguno de los textos elegidos solo se cambia a mano, donde está escrito. No se ha quitado nada.');
     }
 
     public function test_whoever_stops_being_of_the_administration_removes_nothing(): void
@@ -242,9 +349,9 @@ final class RemoveNamePageTest extends ModuleTestCase
     private function rows(Testable $page): array
     {
         $rows = $page->instance()->getTableRecords();
-        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertInstanceOf(LengthAwarePaginator::class, $rows);
 
-        return $rows->all();
+        return $rows->getCollection()->all();
     }
 
     /**

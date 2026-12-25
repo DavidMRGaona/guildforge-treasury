@@ -24,13 +24,16 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\Services\NameRemovalInterface;
 use Modules\Treasury\Application\Services\NameSearchInterface;
+use Modules\Treasury\Domain\Enums\TextPlace;
 use Modules\Treasury\Domain\Exceptions\NameRemovalRefusedException;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
@@ -51,8 +54,7 @@ final class RemoveNamePage extends Page implements HasTable
 
     public const string REMOVE = 'removeName';
 
-    /** Shown, and so changed, at once */
-    public const int MAX_SHOWN = 200;
+    public const string PLACE = 'place';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-user-minus';
 
@@ -154,7 +156,6 @@ final class RemoveNamePage extends Page implements HasTable
             ->records($this->rows(...))
             ->modelLabel(self::text('model.singular'))
             ->pluralModelLabel(self::text('model.plural'))
-            ->description(fn (): ?string => count($this->matches()) > self::MAX_SHOWN ? self::text('more', ['count' => (string) self::MAX_SHOWN]) : null)
             ->columns([
                 TextColumn::make('text')
                     ->label(self::text('columns.text'))
@@ -166,7 +167,13 @@ final class RemoveNamePage extends Page implements HasTable
             ->recordUrl(static fn (array $record): ?string => $record['url'], shouldOpenInNewTab: true)
             ->checkIfRecordIsSelectableUsing(static fn (array $record): bool => ! $record['is_by_hand'])
             ->toolbarActions([$this->remove()])
-            ->paginated(false)
+            // Nothing is out of reach: every page, and one place alone
+            ->paginated([25, 50, 100])
+            ->filters([
+                SelectFilter::make(self::PLACE)
+                    ->label(self::text('place'))
+                    ->options($this->places(...)),
+            ])
             ->emptyStateIcon('heroicon-o-magnifying-glass')
             ->emptyStateHeading(fn (): string => self::text($this->searched === null ? 'empty.waiting' : 'empty.none'))
             ->emptyStateDescription(fn (): string => self::text($this->searched === null ? 'empty.waiting_help' : 'empty.none_help'));
@@ -223,15 +230,43 @@ final class RemoveNamePage extends Page implements HasTable
     {
         $this->matches = null;
         $this->deselectAllTableRecords();
+        // The place looked at may have nothing left, which is not that nothing says the name
+        $this->removeTableFilters();
+        $this->resetPage();
         $this->flushCachedTableRecords();
     }
 
     /**
-     * @return array<string, array{text: string, place: string, warning: string|null, url: string|null, is_by_hand: bool}>
+     * @param  array<string, array{value?: string|null}>|null  $filters
+     * @return LengthAwarePaginator<string, array{text: string, place: string, warning: string|null, url: string|null, is_by_hand: bool}>
      */
-    private function rows(): array
+    private function rows(int $page, int $recordsPerPage, ?array $filters): LengthAwarePaginator
     {
-        return $this->searched === null ? [] : NameMatches::rows(array_slice($this->matches(), 0, self::MAX_SHOWN), SearchedName::fromString($this->searched));
+        $place = $filters[self::PLACE]['value'] ?? null;
+        $matches = array_values(array_filter($this->matches(), static fn (NameMatchDTO $match): bool => in_array($place, [null, '', $match->place->value], true)));
+        $shown = array_slice($matches, ($page - 1) * $recordsPerPage, $recordsPerPage);
+
+        return new LengthAwarePaginator(
+            $this->searched === null ? [] : NameMatches::rows($shown, SearchedName::fromString($this->searched)),
+            count($matches),
+            $recordsPerPage,
+            $page,
+        );
+    }
+
+    /**
+     * Those where there is something, with how much
+     *
+     * @return array<string, string>
+     */
+    private function places(): array
+    {
+        $places = array_count_values(array_map(static fn (NameMatchDTO $match): string => $match->place->value, $this->matches()));
+        array_walk($places, static function (int|string &$count, string $place): void {
+            $count = NameMatches::placeOf(TextPlace::from($place)).' ('.$count.')';
+        });
+
+        return $places;
     }
 
     /**

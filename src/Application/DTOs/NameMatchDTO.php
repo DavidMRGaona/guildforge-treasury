@@ -13,12 +13,14 @@ final readonly class NameMatchDTO
 {
     /**
      * @param  list<int|string>  $path  where it is inside a stored list; empty for a column of its own
+     * @param  bool  $isUnreadable  it could not be looked into, so nobody knows whether it says the name
      */
     public function __construct(
         public TextPlace $place,
         public string $recordId,
         #[\SensitiveParameter] public string $text,
         public array $path = [],
+        public bool $isUnreadable = false,
     ) {}
 
     /**

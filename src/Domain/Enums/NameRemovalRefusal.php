@@ -11,4 +11,7 @@ enum NameRemovalRefusal: string
 
     /** Some text chosen is only changed where it is written */
     case ByHand = 'by_hand';
+
+    /** Not even the shortest mark fits in some text chosen where the name was */
+    case DoesNotFit = 'does_not_fit';
 }

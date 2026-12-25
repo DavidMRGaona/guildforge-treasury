@@ -16,12 +16,12 @@ use Modules\Treasury\Domain\ValueObjects\SearchedName;
 interface NameRemovalInterface
 {
     /**
-     * All that was chosen or nothing. The history of each thing tells that a name was taken out, and
-     * neither it nor the log tells which.
+     * All that was chosen or nothing. The history of each thing that has one tells that a name was
+     * taken out, and neither it nor the log tells which.
      *
      * @param  list<string>  $chosen  NameMatchDTO::key() of each text as it was shown
      *
-     * @throws NameRemovalRefusedException when any is not there, says something else or is changed by hand
+     * @throws NameRemovalRefusedException when any is not there, says something else, is changed by hand or has no room
      */
     public function remove(SearchedName $name, array $chosen, ?string $actorId): NameRemovalDTO;
 }

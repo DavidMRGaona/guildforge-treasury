@@ -29,4 +29,10 @@ interface GrantRemindersInterface
      * The grant is not there any more: neither are its notices, once the change is saved
      */
     public function forget(string $grantId): void;
+
+    /**
+     * It is not called as its notices say any more: they go once the change is saved, and what is
+     * still to be reminded of is told again, as it is called now
+     */
+    public function tellAgain(string $grantId): void;
 }
