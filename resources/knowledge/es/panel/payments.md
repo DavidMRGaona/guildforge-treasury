@@ -25,13 +25,15 @@ Las cuotas que se cobran en el módulo de socios se pueden apuntar solas en el l
 5. **Los cobros que no están en euros.** No llegan, y la tesorería no puede decirte cuáles son. Búscalos en el módulo de socios.
 
 > [!WARNING]
-> **Tráelos antes de aprobar un ejercicio.** Los cobros de uno ya aprobado también entran: se apuntan el primer día del ejercicio abierto más antiguo y cuentan como ingresos de ese año. Si ya los habías apuntado a mano, el dinero queda dos veces, y esas entradas ya no se pueden borrar: haz un **Contraasiento** de cada una. El resumen que sale antes de confirmar no dice cuáles son.
+> **Tráelos antes de aprobar un ejercicio.** Los cobros de uno ya aprobado también entran: se apuntan el primer día del ejercicio abierto más antiguo y cuentan como ingresos de ese año. Si ya los habías apuntado a mano, el dinero queda dos veces, y esas entradas ya no se pueden borrar: haz un **Contraasiento** de cada una. El resumen que sale antes de confirmar dice cuántos son, cuánto suman, y en qué ejercicio y con qué fecha se apuntan.
 
 ## Traerlos
 
 1. En **Cobros automáticos**, pulsa **Traer los cobros** del origen que quieras.
-2. Lee el resumen: cuántos entran, cuánto suman y a qué cuenta va cada parte. Compáralo con lo que dice el módulo de socios.
-3. Marca **He revisado las cuentas y no hay cobros apuntados a mano que se repitan**.
+2. Lee el resumen: cuántos entran, cuánto suman y a qué cuenta va cada parte. Compáralo con lo que dice el módulo de socios. Si los hay, avisa aparte de dos grupos:
+   - **Cobros de ejercicios aprobados**: "Los que ya estén apuntados a mano no se pueden borrar de un ejercicio aprobado, así que contarán dos veces: después hay que hacer un contraasiento de cada uno."
+   - **Cobros del ejercicio cerrado sin aprobar**: "Se apuntan en él y sus cuentas dejan de estar al día. Para aprobarlo habrá que reabrirlo y volver a cerrarlo."
+3. Marca **He revisado las cuentas y no hay cobros apuntados a mano que se repitan**. Con cobros de ejercicios aprobados, la casilla añade "salvo los de ejercicios aprobados".
 4. Pulsa **Traer los cobros**.
 
 Se apuntan en segundo plano, así que puedes cerrar la página. Desde entonces, cada cobro nuevo entra solo. Además, todas las noches se compara el libro con el origen. Con **Actualizar ahora** se compara en el momento.
@@ -82,6 +84,8 @@ La tesorería no guarda el nombre. Lo pide al módulo de socios cada vez, y solo
 
 - **No ves el botón Cobros automáticos**: ningún módulo activo ofrece cobros. Comprueba que el de socios lo esté.
 - **No aparece Traer los cobros**: ya están activados, o te falta **Gestionar la tesorería**.
+- **Un aviso empieza por "Al menos"**: hay tantos cobros que el resumen no los cuenta todos. Entran igual.
+- **Dice que los ejercicios o los ajustes han cambiado**: alguien los cambió mientras leías el resumen, y no se ha apuntado nada. Cierra el diálogo y vuelve a abrirlo.
 - **Un cobro no se ha podido leer**: revísalo en su origen. Los demás entran igual.
 - **Hay entradas en "Pendiente de clasificar"**: edita cada una y elige la cuenta donde entró el dinero.
 
