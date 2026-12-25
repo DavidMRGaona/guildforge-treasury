@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ use Modules\Treasury\Filament\Support\TellsWhenGone;
 
 final class EditTreasuryCategory extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesCategory;
     use TellsWhenGone;
 
@@ -32,7 +34,7 @@ final class EditTreasuryCategory extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [TreasuryCategoryResource::deleteAction()];
+        return [TreasuryCategoryResource::deleteAction(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')])];
     }
 
     /**

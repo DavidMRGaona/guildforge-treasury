@@ -8,6 +8,7 @@ use App\Application\Payments\DTOs\PaymentDescriptionDTO;
 use App\Application\Payments\Enums\PaymentReadOutcome;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Infolists\Components\TextEntry;
@@ -42,6 +43,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
  */
 final class ManagePayments extends Page implements HasTable
 {
+    use HasKnowledgeGuideAction;
     use InteractsWithTable {
         bootedInteractsWithTable as private bootTable;
     }
@@ -143,6 +145,7 @@ final class ManagePayments extends Page implements HasTable
                 ->visible(fn (): bool => ! $isActive($source->type) || ($this->mountedActions[0]['name'] ?? null) === PaymentActions::activationOf($source->type)), $this->sources()),
             PaymentActions::refresh()
                 ->visible(fn (): bool => array_any($this->sources(), static fn (PaymentSourceDTO $source): bool => $source->isActive)),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.payments')]),
         ];
     }
 

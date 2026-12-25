@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -31,6 +32,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
 
 final class ListTreasuryEntries extends ListRecords
 {
+    use HasKnowledgeGuideAction;
     use ShowsPayers;
     use TellsWhenRowIsGone;
 
@@ -155,6 +157,7 @@ final class ListTreasuryEntries extends ListRecords
                 LedgerExport::fileName(...),
             ),
             ChangeHistory::deletedEntries(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.ledger')]),
         ];
     }
 

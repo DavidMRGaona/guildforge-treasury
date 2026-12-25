@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryCategoryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
@@ -15,6 +17,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategory
 
 final class CreateTreasuryCategory extends CreateRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesCategory;
 
     protected static string $resource = TreasuryCategoryResource::class;
@@ -35,5 +38,13 @@ final class CreateTreasuryCategory extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return TreasuryCategoryResource::getUrl();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')]);
     }
 }

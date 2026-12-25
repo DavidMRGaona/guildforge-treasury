@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
@@ -28,6 +29,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
  */
 final class OpenFirstFiscalYear extends CreateRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesOpening;
 
     protected static string $resource = FiscalYearResource::class;
@@ -116,5 +118,13 @@ final class OpenFirstFiscalYear extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return FiscalYearResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')]);
     }
 }
