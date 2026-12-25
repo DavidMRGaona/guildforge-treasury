@@ -18,8 +18,10 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Modules\Treasury\Application\DTOs\PaymentPreviewDTO;
 use Modules\Treasury\Application\DTOs\PaymentSourceDTO;
+use Modules\Treasury\Application\DTOs\PreviewedPaymentsDTO;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
+use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\PaymentRefusal;
 use Modules\Treasury\Domain\Exceptions\PaymentNotFoundException;
 use Modules\Treasury\Domain\Exceptions\PaymentRefusedException;
@@ -46,6 +48,18 @@ final class PaymentActions
 
     public const string DELETE_VOUCHERS = 'deletePaymentVouchers';
 
+    /** What the dialog warns of, told once as the rest: what they are, and what comes of it */
+    private const string APPROVED = 'approved';
+
+    private const string APPROVED_WHY = 'approved_why';
+
+    private const string CLOSED = 'closed';
+
+    private const string CLOSED_WHY = 'closed_why';
+
+    /** Whether there are, or may be, some of approved years, where what was entered by hand stays */
+    private const string BUT_APPROVED = 'but_approved';
+
     /**
      * «Traer los cobros de "Cuotas de socios"», told first what will come in
      */
@@ -66,23 +80,31 @@ final class PaymentActions
                     $preview = app(PaymentSourcesInterface::class)->preview($source->type);
                 });
 
-                return ['preview' => $preview instanceof PaymentPreviewDTO ? implode("\n", self::tellPreview($preview)) : ''];
+                return $preview instanceof PaymentPreviewDTO ? [
+                    'read' => $preview->read,
+                    'preview' => implode("\n", self::tellPreview($preview)),
+                    ...self::warnings($preview),
+                ] : [];
             })
             ->schema([
                 // Told once: worked out again, it would read the whole source at every step of the dialog
+                Hidden::make('read'),
                 Hidden::make('preview'),
+                ...array_map(Hidden::make(...), [self::APPROVED, self::APPROVED_WHY, self::CLOSED, self::CLOSED_WHY, self::BUT_APPROVED]),
                 TextEntry::make('told')
                     ->hiddenLabel()
-                    ->state(static fn (Get $get): array => explode("\n", (string) $get('preview')))
+                    ->state(static fn (Get $get): array => explode("\n", self::kept($get, 'preview')))
                     ->listWithLineBreaks(),
                 Callout::make(self::text('activate.duplicates'))->warning(),
-                self::confirmation('activate.confirmation'),
+                self::warning(self::APPROVED, self::APPROVED_WHY),
+                self::warning(self::CLOSED, self::CLOSED_WHY),
+                self::confirmation(static fn (Get $get): string => self::text(filled($get(self::BUT_APPROVED)) ? 'activate.confirmation_approved' : 'activate.confirmation')),
             ])
             ->modalSubmitActionLabel(self::text('activate.submit'))
             ->successNotificationTitle(self::text('activate.done'))
-            ->action(static function (Action $action) use ($source): void {
-                self::attempt($action, static function () use ($source): void {
-                    app(PaymentSourcesInterface::class)->activate($source->type, EntryActions::actor());
+            ->action(static function (Action $action, array $data) use ($source): void {
+                self::attempt($action, static function () use ($source, $data): void {
+                    app(PaymentSourcesInterface::class)->activate($source->type, is_string($data['read'] ?? null) ? $data['read'] : '', EntryActions::actor());
                 });
                 $action->success();
             });
@@ -229,10 +251,28 @@ final class PaymentActions
             : $record->payment?->unavailable_since !== null && $record->reverses_entry_id === null && $record->reversals()->doesntExist();
     }
 
-    private static function confirmation(string $label): Component
+    private static function warning(string $heading, string $why): Component
+    {
+        return Callout::make(static fn (Get $get): string => self::kept($get, $heading))
+            ->description(static fn (Get $get): string => self::kept($get, $why))
+            ->warning()
+            ->visible(static fn (Get $get): bool => self::kept($get, $heading) !== '');
+    }
+
+    /**
+     * What the dialog keeps comes back from the browser: anything but a text is nothing
+     */
+    private static function kept(Get $get, string $name): string
+    {
+        $value = $get($name);
+
+        return is_string($value) ? $value : '';
+    }
+
+    private static function confirmation(string|Closure $label): Component
     {
         return Checkbox::make('confirmation')
-            ->label(self::text($label))
+            ->label($label instanceof Closure ? $label : self::text($label))
             ->accepted()
             ->required();
     }
@@ -253,9 +293,44 @@ final class PaymentActions
             ...$lines,
             $preview->waiting > 0 ? self::choice('activate.waiting', $preview->waiting) : null,
             $preview->rejected > 0 ? self::choice('activate.rejected', $preview->rejected) : null,
-            $preview->isWhole ? null : self::text('activate.more'),
+            $preview->isWhole ? null : self::text($preview->hasYearsNotOpen ? 'activate.more_not_open' : 'activate.more'),
             self::text('activate.currency'),
         ]));
+    }
+
+    /**
+     * Those of years no longer open, which come in all the same
+     *
+     * @return array<string, string>
+     */
+    private static function warnings(PaymentPreviewDTO $preview): array
+    {
+        $told = [];
+        // Never a figure that looks like all of them when they have not all been counted
+        $counted = $preview->isWhole ? 'all' : 'at_least';
+
+        if ($preview->approved instanceof PreviewedPaymentsDTO) {
+            $year = $preview->approved->year;
+            $told[self::APPROVED] = self::choice('activate.approved.'.$counted, $preview->approved->count, ['total' => TreasuryTexts::money($preview->approved->total)]);
+            $told[self::APPROVED_WHY] = implode(' ', [
+                $year instanceof FiscalYear
+                    ? self::choice('activate.approved.goes', $preview->approved->count, ['year' => $year->label, 'day' => $year->startsOn->format('d/m/Y')])
+                    : self::choice('activate.approved.waits', $preview->approved->count),
+                self::choice('activate.approved.duplicates', $preview->approved->count),
+            ]);
+        }
+
+        if ($preview->closed instanceof PreviewedPaymentsDTO) {
+            $told[self::CLOSED] = self::choice('activate.closed.'.$counted, $preview->closed->count, ['year' => $preview->closed->year->label ?? '', 'total' => TreasuryTexts::money($preview->closed->total)]);
+            $told[self::CLOSED_WHY] = self::choice('activate.closed.why', $preview->closed->count);
+        }
+
+        // Nor is anybody asked to confirm what may not be true of those not counted
+        if ($preview->approved instanceof PreviewedPaymentsDTO || (! $preview->isWhole && $preview->hasYearsApproved)) {
+            $told[self::BUT_APPROVED] = '1';
+        }
+
+        return $told;
     }
 
     /**

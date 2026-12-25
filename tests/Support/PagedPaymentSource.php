@@ -22,6 +22,9 @@ final class PagedPaymentSource implements PaymentSourceInterface
     /** @var list<string|null> the cursors asked for */
     public static array $asked = [];
 
+    /** The payment in the first page, and always another page after it */
+    public static bool $neverEnds = false;
+
     public function type(): string
     {
         return self::TYPE;
@@ -40,6 +43,10 @@ final class PagedPaymentSource implements PaymentSourceInterface
     public function history(string $since, ?string $cursor, int $limit): PaymentHistoryPageDTO
     {
         self::$asked[] = $cursor;
+
+        if (self::$neverEnds) {
+            return new PaymentHistoryPageDTO($cursor === null && self::$payment instanceof PaymentDTO ? [self::$payment] : [], 'after-'.count(self::$asked));
+        }
 
         return $cursor === null
             ? new PaymentHistoryPageDTO([], 'second')

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -32,6 +33,11 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
         return TreasuryFiscalYearModel::query()->exists();
     }
 
+    public function all(): array
+    {
+        return $this->listOf(TreasuryFiscalYearModel::query());
+    }
+
     public function containing(DateTimeImmutable $day): ?FiscalYear
     {
         // By the day alone: SQLite keeps a time beside it
@@ -48,12 +54,7 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
 
     public function open(): array
     {
-        return array_values(array_filter(TreasuryFiscalYearModel::query()
-            ->where('status', FiscalYearStatus::Open->value)
-            ->orderBy('position')
-            ->get()
-            ->map($this->toEntity(...))
-            ->all()));
+        return $this->listOf(TreasuryFiscalYearModel::query()->where('status', FiscalYearStatus::Open->value));
     }
 
     public function anyEarlierNotApproved(int $position): bool
@@ -96,6 +97,15 @@ final readonly class EloquentFiscalYearRepository implements FiscalYearRepositor
     public function delete(string $id): void
     {
         TreasuryFiscalYearModel::query()->whereKey($id)->delete();
+    }
+
+    /**
+     * @param  Builder<TreasuryFiscalYearModel>  $query
+     * @return list<FiscalYear>
+     */
+    private function listOf(Builder $query): array
+    {
+        return array_values(array_filter($query->orderBy('position')->get()->map($this->toEntity(...))->all()));
     }
 
     private function toEntity(?TreasuryFiscalYearModel $model): ?FiscalYear

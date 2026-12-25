@@ -18,6 +18,13 @@ interface FiscalYearRepositoryInterface
     public function any(): bool;
 
     /**
+     * In order
+     *
+     * @return list<FiscalYear>
+     */
+    public function all(): array;
+
+    /**
      * The one that day is in; null when it is in none
      */
     public function containing(DateTimeImmutable $day): ?FiscalYear;
