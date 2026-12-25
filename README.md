@@ -11,7 +11,7 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - Con el ejercicio abierto, una entrada se corrige o se borra. Cerrado, hay que reabrirlo. Aprobado, no cambia: se deshace con un contraasiento, entero o en parte, en el ejercicio abierto más antiguo.
   - El historial guarda quién la apuntó, cambió o borró, cuándo y qué decía.
   - Una caja que se queda en negativo, o un préstamo o una fianza de los que sale más de lo que había, se avisa y no se impide: a menudo falta otra entrada por apuntar.
-  - Un premio de más de 250 € recuerda la retención del IRPF. No la calcula. El límite es de 300 €, pero en un premio que es un objeto cuenta lo que costó más un 20 % (artículos 75 y 105 del Real Decreto 439/2007).
+  - Un premio de más de 250 € recuerda la retención del IRPF. No la calcula. Hasta 300 € no la hay (artículo 75.3.f del Real Decreto 439/2007). Avisa desde antes por cautela: el ingreso a cuenta de un premio que es un objeto se calcula sobre lo que costó más un 20 % (artículo 105.1), y la norma no aclara si el límite se mira sobre esa cantidad.
   - Se **exporta** en Excel o en CSV lo que enseña la lista, con sus filtros, su búsqueda y su orden. Los importes van como números, los traspasos en su propia columna y el Excel dice además qué filtros se usaron y cuánto suman las entradas.
     - No lleva quién pagó cada cobro automático, ni las notas, ni quién apuntó cada entrada. Los conceptos y los proveedores salen tal como se escribieron.
     - Un texto que empieza como una fórmula se escribe con una comilla delante, para que ningún programa la ejecute. En el CSV, también lo que va detrás de una coma, un punto y coma, un tabulador o un salto de línea, porque hay programas que cortan ahí la columna: `Luz, -5 €` sale como `Luz, '-5 €`. Los importes son números y no llevan comilla.
@@ -102,8 +102,8 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
   - El **historial** se borra solo cada noche, con el plazo de los registros internos de *Configuración → Privacidad*. Lo que ha pasado desde la última aprobación de cuentas se conserva siempre. Mientras no haya cuentas aprobadas, el plazo esté quitado o no se pueda leer, no se borra nada.
 - **Historial de la apertura**: quién la guardó o corrigió, cuándo y qué cambió.
 - **Escritorio** del panel, con dos piezas que solo ve quien puede ver la tesorería (`treasury.view_any`). Cada una se quita o se ordena en *Configuración → Escritorio*.
-  - **Saldos de tesorería**: lo que hay en cada cuenta y en total, y el último día en que se comprobó sin diferencia. Una cuenta desactivada, y la de los cobros sin clasificar, solo salen si tienen algo. Aparece al abrir el primer ejercicio.
-  - **Subvenciones por justificar**: las concedidas a las que les quedan 30 días o menos de plazo, y las que lo han pasado, de las que ya no llega ningún aviso. Si no hay ninguna, no aparece.
+  - **Saldos de tesorería**: lo que hay en cada cuenta y en total, y el último día en que se comprobó sin diferencia. Si la última comprobación no cuadra, dice en su lugar la diferencia y su día. Una cuenta desactivada, y la de los cobros sin clasificar, solo salen si tienen algo. Aparece al abrir el primer ejercicio.
+  - **Subvenciones por justificar**: las concedidas a las que les quedan 30 días o menos de plazo, y las que lo han pasado, de las que ya no llega ningún aviso. Si no hay ninguna al cargar el escritorio, no aparece.
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
 Ningún rol recibe los permisos solo: `treasury.view_any` (ver, exportar e imprimir), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
