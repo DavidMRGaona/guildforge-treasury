@@ -140,9 +140,9 @@ final class PaymentSourcesTest extends ModuleTestCase
         $this->assertSame([1, 8_000, $third->id], [$preview->closed?->count, $preview->closed?->total->cents, $preview->closed?->year?->id]);
 
         $this->followPayments();
-        $moved = TreasuryEntryModel::query()->where('fiscal_year_id', $preview->approved->year->id)->whereDate('occurred_on', $preview->approved->year->startsOn->format('Y-m-d'))->get();
+        $moved = TreasuryEntryModel::query()->where('fiscal_year_id', $fourth->id)->whereDate('occurred_on', $fourth->startsOn->format('Y-m-d'))->get();
         $this->assertSame([3, 7_000], [$moved->count(), (int) $moved->sum('amount_cents')]);
-        $closed = TreasuryEntryModel::query()->where('fiscal_year_id', $preview->closed->year->id)->whereNotNull('payment_id')->get();
+        $closed = TreasuryEntryModel::query()->where('fiscal_year_id', $third->id)->whereNotNull('payment_id')->get();
         $this->assertSame([1, 8_000], [$closed->count(), (int) $closed->sum('amount_cents')]);
         $this->assertSame($preview->count, count($this->entered()));
         $this->assertNotNull(TreasuryFiscalYearModel::query()->findOrFail($third->id)->outdated_since);
