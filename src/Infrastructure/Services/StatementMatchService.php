@@ -208,6 +208,8 @@ final readonly class StatementMatchService implements StatementMatchServiceInter
             ->where('is_entered', true)
             ->whereHas('line', static fn (Builder $lines): Builder => $lines
                 ->where('text_key', $line->text_key)
+                // What is left of a line whose text is gone only keeps it from being imported twice
+                ->whereNotNull('text')
                 ->where('amount_cents', $line->amount_cents > 0 ? '>' : '<', 0))
             ->with(['entry.category', 'entry.activity', 'entry.account', 'entry.toAccount'])
             ->orderByDesc('id')
