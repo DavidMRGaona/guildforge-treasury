@@ -669,7 +669,7 @@ final class StatementMatchServiceTest extends ModuleTestCase
     {
         [$settled, $discarded, $pending] = $this->bankSays(['260304', -1_000, 'UNO'], ['260305', -900, 'DOS'], ['260306', -800, 'TRES']);
         $this->matching()->enter($settled, new StatementEntryDTO(EntryKind::Expense, 'Uno', $this->usual('Alquiler del local')), null);
-        app(StatementLineServiceInterface::class)->discard([$discarded], DiscardReason::Repeated, null, null);
+        app(StatementLineServiceInterface::class)->discard([$discarded], DiscardReason::Other, 'La devolvió Ana', null);
         LookOverStatementsJob::dispatchSync();
         $this->assertSame(3, TreasuryStatementLineModel::query()->whereNotNull('text')->count());
 
@@ -677,6 +677,37 @@ final class StatementMatchServiceTest extends ModuleTestCase
         $this->approved($this->year);
         LookOverStatementsJob::dispatchSync();
         $this->assertSame([$pending], TreasuryStatementLineModel::query()->whereNotNull('text')->pluck('id')->all());
+        $line = TreasuryStatementLineModel::query()->findOrFail($discarded);
+        $this->assertSame([DiscardReason::Other->value, null], [$line->discard_reason, $line->discard_note]);
+    }
+
+    public function test_the_text_of_a_line_nobody_dealt_with_is_forgotten_with_the_next_year(): void
+    {
+        [$pending] = $this->bankSays(['260306', -800, 'TRES']);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->approved($this->year);
+        $this->travelTo('2028-02-01 10:00:00');
+        $this->closed($next);
+        LookOverStatementsJob::dispatchSync();
+        $this->assertSame('TRES', TreasuryStatementLineModel::query()->findOrFail($pending)->text);
+
+        $this->approveYear($next->id);
+        LookOverStatementsJob::dispatchSync();
+        $this->assertNull(TreasuryStatementLineModel::query()->findOrFail($pending)->text);
+        $this->assertSame([$pending], $this->pendingLines());
+    }
+
+    public function test_the_note_of_a_line_discarded_late_is_forgotten_too(): void
+    {
+        [$line] = $this->bankSays(['260306', -800, 'TRES']);
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->approved($this->year);
+        app(StatementLineServiceInterface::class)->discard([$line], DiscardReason::Other, 'La devolvió Ana', null);
+        LookOverStatementsJob::dispatchSync();
+
+        $stored = TreasuryStatementLineModel::query()->findOrFail($line);
+        $this->assertSame([null, null], [$stored->text, $stored->discard_note]);
     }
 
     public function test_the_bank_and_the_ledger_are_compared_on_the_last_day_of_the_statement(): void
