@@ -520,7 +520,7 @@ return [
         'helpers' => [
             'equity_name' => 'Do not write names of people: the history keeps them.',
             'model_line' => 'Where it will show in the accounts presented to the general assembly, following the official model for non-profit entities.',
-            'is_prize' => 'Entering a prize above 300 € will remind you of the income tax withholding.',
+            'is_prize' => 'Entering a prize above 250 € will remind you of the income tax withholding.',
             'is_active' => 'A category no longer used is switched off: it keeps its history and is not offered any more.',
         ],
         'fixed' => [
@@ -893,8 +893,8 @@ return [
                     'text' => 'Some voucher is only a link to somewhere else, where it may be lost. Attach the file too: you may be asked for it for years.',
                 ],
                 'big_prize' => [
-                    'title' => 'Prizes of more than 300 €',
-                    'text' => 'They are subject to withholding of the Spanish income tax. Ask your accountant.',
+                    'title' => 'Prizes of more than 250 €',
+                    'text' => 'In money, above 300 €, and in things, above a cost of 250 €, they may be subject to withholding or payment on account of the Spanish income tax. Ask your accountant.',
                 ],
             ],
         ],
@@ -1035,7 +1035,7 @@ return [
         'validation' => [
             'same_account' => 'Choose another account: the money is already in this one.',
         ],
-        'prize_notice' => 'Prizes above 300 € are subject to withholding or payment on account of the income tax. Ask your accountant.',
+        'prize_notice' => 'A prize in money above 300 €, or a thing that cost more than 250 €, may be subject to withholding or payment on account of the Spanish income tax. Ask your accountant.',
         'matched' => 'This entry matches a line of the bank. To change its kind, amount or account, undo the match first in Statements.',
         'statement_line' => 'Matches the bank: :account, :day',
         'automatic' => [
@@ -1068,7 +1068,7 @@ return [
             'notices' => [
                 'unclassified' => 'Yet to be classified',
                 'source_unavailable' => 'Source not available',
-                'big_prize' => 'Prize above 300 €',
+                'big_prize' => 'Prize above 250 €',
                 'grant_unshared' => 'Income of a grant not assigned',
                 'no_bank_line' => 'Without a bank line',
             ],
@@ -2129,6 +2129,22 @@ return [
             'both_ways' => 'You ticked money in and money out together. Enter them apart.',
             'too_many' => 'Too many lines at once. Tick 200 at most.',
             'entry_stays' => 'The entry ":name", written from this statement, cannot be deleted: its fiscal year is not open, or a grant does not let it go. Nothing has been undone.',
+        ],
+    ],
+
+    'widgets' => [
+        'balances' => [
+            'title' => 'Treasury balances',
+            'total' => 'Total',
+            'squared' => 'Checked on :day',
+            'off' => 'It does not square: :difference on :day',
+            'unclassified' => 'To be classified',
+        ],
+        'grants' => [
+            'title' => 'Grants to justify',
+            'empty' => 'None left to justify',
+            'left' => '{0} It ends today|{1} It ends tomorrow|[2,*] :count days left',
+            'overdue' => '{1} It ended yesterday|[2,*] It ended :count days ago',
         ],
     ],
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages;
 
 use App\Application\Payments\DTOs\PaymentDescriptionDTO;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
@@ -23,6 +24,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
  */
 final class ViewTreasuryEntry extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
 
     protected static string $resource = TreasuryEntryResource::class;
@@ -48,6 +50,7 @@ final class ViewTreasuryEntry extends ViewRecord
             PaymentActions::annul(),
             ChangeHistory::entry(),
             EntryActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.ledger')]),
         ];
     }
 

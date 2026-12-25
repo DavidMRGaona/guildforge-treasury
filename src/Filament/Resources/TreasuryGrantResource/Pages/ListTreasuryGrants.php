@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -14,6 +15,7 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryGrants extends ListRecords
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryGrantResource::class;
@@ -28,7 +30,7 @@ final class ListTreasuryGrants extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label(TreasuryTexts::text('grants.create')), ChangeHistory::deletedGrants()];
+        return [CreateAction::make()->label(TreasuryTexts::text('grants.create')), ChangeHistory::deletedGrants(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.grants')])];
     }
 
     protected function goneText(): string

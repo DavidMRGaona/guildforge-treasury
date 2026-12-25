@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 
 final class EditTreasuryEntry extends EditRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesEntry;
     use TellsWhenGone;
 
@@ -52,7 +54,7 @@ final class EditTreasuryEntry extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [EntryActions::vouchers(), ChangeHistory::entry(), EntryActions::delete()];
+        return [EntryActions::vouchers(), ChangeHistory::entry(), EntryActions::delete(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.ledger')])];
     }
 
     /**

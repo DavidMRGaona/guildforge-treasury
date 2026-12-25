@@ -24,9 +24,6 @@ use Throwable;
 
 final readonly class GrantReminders implements GrantRemindersInterface
 {
-    /** Days before the deadline, the nearer first */
-    private const array DAYS = [7, 30];
-
     public function __construct(
         private TimezoneServiceInterface $timezones,
         private PermissionHolderFinder $holders,

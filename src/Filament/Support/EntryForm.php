@@ -37,7 +37,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
  */
 final class EntryForm
 {
-    /** A prize above 300 € is subject to withholding of the income tax: only said, never worked out */
+    /** From where a prize may be subject to withholding of the income tax: only said, never worked out */
     public const int PRIZE_NOTICE_CENTS = GrantAccountDTO::PRIZE_NOTICE_CENTS;
 
     /**

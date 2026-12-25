@@ -400,6 +400,14 @@ final class TreasuryEntryResource extends BaseResource
     }
 
     /**
+     * The ledger with what moved an account, whatever the year
+     */
+    public static function urlOfAccount(string $accountId): string
+    {
+        return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'account' => ['value' => $accountId]]]);
+    }
+
+    /**
      * The ledger with what is shared to a grant, whatever the year
      */
     public static function urlOfGrant(string $grantId): string

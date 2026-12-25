@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
@@ -16,6 +18,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantMod
 
 final class CreateTreasuryGrant extends CreateRecord
 {
+    use HasKnowledgeGuideAction;
     use SavesGrant;
 
     protected static string $resource = TreasuryGrantResource::class;
@@ -38,5 +41,13 @@ final class CreateTreasuryGrant extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return TreasuryGrantResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.grants')]);
     }
 }

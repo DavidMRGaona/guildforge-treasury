@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Resources\FiscalYearResource\Pages;
 
 use App\Application\Services\TimezoneServiceInterface;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -44,6 +45,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYe
  */
 final class ViewClosing extends Page
 {
+    use HasKnowledgeGuideAction;
     use InteractsWithRecord;
     use TellsWhenGone;
 
@@ -190,6 +192,7 @@ final class ViewClosing extends Page
                 ChangeHistory::closing(),
                 ClosingActions::reopen(),
             ]),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.closing')]),
         ];
     }
 

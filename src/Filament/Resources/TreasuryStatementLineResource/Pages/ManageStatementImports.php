@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Resources\TreasuryStatementLineResource\Pages;
 
 use App\Filament\Actions\RowDetailsAction;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\Page;
@@ -33,6 +34,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
  */
 final class ManageStatementImports extends Page implements HasTable
 {
+    use HasKnowledgeGuideAction;
     use InteractsWithTable {
         bootedInteractsWithTable as private bootTable;
     }
@@ -130,6 +132,6 @@ final class ManageStatementImports extends Page implements HasTable
      */
     protected function getHeaderActions(): array
     {
-        return [ChangeHistory::statements()];
+        return [ChangeHistory::statements(), ...array_filter([$this->knowledgeGuideAction('treasury.panel.statements')])];
     }
 }

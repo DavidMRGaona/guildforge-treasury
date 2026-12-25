@@ -6,6 +6,7 @@ namespace Modules\Treasury\Filament\Pages;
 
 use App\Filament\Clusters\SettingsCluster;
 use App\Filament\Concerns\ChecksPermissions;
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Concerns\SafeModuleNavigation;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -35,6 +36,7 @@ use Modules\Treasury\Filament\Support\TreasuryTexts;
 final class TreasurySettingsPage extends Page implements HasForms
 {
     use ChecksPermissions;
+    use HasKnowledgeGuideAction;
     use InteractsWithForms;
     use SafeModuleNavigation;
 
@@ -201,5 +203,13 @@ final class TreasurySettingsPage extends Page implements HasForms
     private static function text(string $key): string
     {
         return TreasuryTexts::text('settings.'.$key);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction('treasury.panel.treasury')]);
     }
 }

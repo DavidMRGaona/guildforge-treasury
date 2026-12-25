@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -16,6 +17,7 @@ use Modules\Treasury\Filament\Support\TellsWhenGone;
 
 final class ViewTreasuryPending extends ViewRecord
 {
+    use HasKnowledgeGuideAction;
     use TellsWhenGone;
 
     protected static string $resource = TreasuryPendingResource::class;
@@ -37,6 +39,7 @@ final class ViewTreasuryPending extends ViewRecord
             PendingActions::undoWriteOff(),
             ChangeHistory::pending(),
             PendingActions::delete(),
+            ...array_filter([$this->knowledgeGuideAction('treasury.panel.closing')]),
         ];
     }
 

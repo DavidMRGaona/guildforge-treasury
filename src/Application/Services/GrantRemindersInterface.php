@@ -9,6 +9,9 @@ namespace Modules\Treasury\Application\Services;
  */
 interface GrantRemindersInterface
 {
+    /** Days before the deadline, the nearer first */
+    public const array DAYS = [7, 30];
+
     /**
      * Sends those due today and not sent yet: one with 30 days or fewer left and one with 7 or fewer,
      * while the grant is granted and not justified. A day the task did not run is made up for the
