@@ -35,6 +35,9 @@ La factura de la luz de diciembre que se paga en enero es un gasto de diciembre.
 
 Al pagarla en enero, apunta el gasto como siempre y elige ese pendiente en **Cobra o paga un pendiente**. Así no cuenta dos veces. Si se paga menos, queda el resto, o puedes darla por saldada. Si se paga más, la diferencia cuenta en el año en que se paga. Una línea del banco también puede saldar un pendiente al apuntarla.
 
+> [!IMPORTANT]
+> Las cuotas automáticas entran solas al cobrarse, pero no saldan el pendiente que hubiera. Si has añadido cuotas sin cobrar, cuando lleguen elige el pendiente en la entrada, o ábrelo y pulsa **Vincular entradas**, antes de cerrar el ejercicio en que se cobran. Si no, cuentan como ingreso en los dos años.
+
 Si ya no se va a cobrar o a pagar, usa **Dar de baja**. Cuenta en un ejercicio abierto y no mueve dinero.
 
 No hace falta añadir los préstamos, las fianzas, ni lo que falta de una subvención: se calculan solos.
@@ -60,7 +63,7 @@ Si después de cerrar cambia una cuota, el ejercicio queda como **Cerrado, desfa
 2. En la página del cierre, abre **Imprimir o exportar** y pulsa **Ver e imprimir**.
 3. Imprímela, o guárdala como PDF desde el navegador.
 
-La hoja lleva la cuenta de resultados, el balance, el presupuesto comparado con lo que ha habido, las actividades, las subvenciones y la memoria. Tiene sitio para las firmas. Mientras el ejercicio esté abierto dice **PROVISIONAL**.
+La hoja lleva la cuenta de resultados, el balance, el presupuesto comparado con lo que ha habido, las actividades, las subvenciones y la memoria. Con el ejercicio cerrado o aprobado tiene sitio para las firmas. Mientras esté abierto dice **PROVISIONAL** y no lo tiene, y tampoco si está desfasado.
 
 | Quieres… | Usa |
 |---|---|

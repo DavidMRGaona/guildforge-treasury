@@ -34,9 +34,11 @@ La entrada va sola al ejercicio de su fecha, que tiene que estar abierto. **Prov
 | **Traspaso entre cuentas** | El dinero solo cambia de sitio, como sacar efectivo del banco para la caja. Es una sola entrada y no cuenta como ingreso ni gasto |
 | **Préstamo, fianza o fondos de terceros** | Entra o sale dinero que hay que devolver, o que os devolverán |
 
+Comprar mobiliario o juegos cuenta entero como gasto el día en que se paga. Es la forma de hacerlo de esta tesorería, que no reparte el coste entre los años que dura. El plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos sí trata aparte esos bienes (norma 2.ª). Si es una compra grande, consúltalo con la gestoría.
+
 El último tipo no cuenta en el resultado, pero sí en lo que se tiene y se debe:
 
-- **Préstamo**: "Préstamo recibido" cuando llega y "Devolución de un préstamo" cuando se paga. Los intereses se apuntan aparte, como gasto.
+- **Préstamo**: "Préstamo recibido" cuando llega y "Devolución de un préstamo" cuando se paga. Los intereses se apuntan aparte, como gasto. Entre las partidas que vienen no hay ninguna para ellos: crea una en la línea de gastos financieros.
 - **Fianza**: "Fianza entregada" al darla y "Fianza recuperada" cuando vuelve.
 - **Fondos de terceros**: dinero que pasa por la asociación y no es suyo, como un pedido conjunto de juegos. "Fondos de terceros cobrados" al recogerlo y "Fondos de terceros entregados" al pagarlo.
 
@@ -57,7 +59,7 @@ Una entrada admite varios, 20 como máximo. Cada uno es un fichero, un enlace a 
 Para añadir o cambiar justificantes después, abre la entrada y pulsa **Justificantes**. Se puede también con el ejercicio cerrado o aprobado.
 
 > [!WARNING]
-> Quitar un fichero, cambiarlo por otro o borrar su entrada lo borra para siempre, también en un ejercicio aprobado.
+> Quitar un fichero o cambiarlo por otro lo borra para siempre, también en un ejercicio aprobado. Al borrar una entrada se borran también los suyos.
 
 ## Corregir un error
 
@@ -68,12 +70,12 @@ Depende de cómo esté el ejercicio de la entrada:
 - **Aprobado**: ya no cambia. Abre la entrada y pulsa **Contraasiento**. Se apunta lo contrario, entero o en parte, en el ejercicio abierto más antiguo. Después, si hace falta, apunta la entrada correcta.
 
 > [!IMPORTANT]
-> Corregir un ejercicio aprobado en el siguiente es la forma de hacerlo de esta tesorería, para no tocar lo que votó la asamblea. La norma contable lleva los errores de años anteriores a las reservas, sin pasar por el resultado del año (norma 23.ª del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos, Resolución del ICAC de 26 de marzo de 2013). Si el importe es grande, consúltalo con la gestoría y explícalo en la memoria.
+> Corregir un ejercicio aprobado en el siguiente es la forma de hacerlo de esta tesorería, para no tocar lo que votó la asamblea. La norma contable lleva los errores de años anteriores a las reservas, sin pasar por el resultado del año (norma 23.ª del plan de contabilidad de pequeñas y medianas entidades sin fines lucrativos, Resolución del ICAC de 26 de marzo de 2013). Explica siempre la corrección en la memoria: lo pide la misma norma. Si el importe es grande, consúltalo antes con la gestoría.
 
 Hay entradas que no se corrigen igual:
 
 - Las que llegan solas de otro módulo, como las cuotas, siguen a su origen: el importe, la fecha y el concepto se corrigen allí.
-- A las que casan con una línea del banco no se les cambia el tipo, el importe ni la cuenta. Deshaz antes la pareja en **Extractos**.
+- A las que casan con una línea del banco no se les cambia el tipo, el importe ni la cuenta. Deshaz antes la pareja en **Extractos**. Cuidado: si la entrada se apuntó desde esa línea, al deshacerla se borra con sus justificantes y sus ficheros, para siempre.
 
 ## Premios
 

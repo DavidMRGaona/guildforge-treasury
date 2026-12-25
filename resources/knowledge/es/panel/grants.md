@@ -34,7 +34,10 @@ Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descar
 | **Cerrada** | Nada |
 | **Denegada** | Nada |
 
-El estado se puede volver atrás para corregir algo.
+El estado se puede volver atrás para corregir algo, con dos límites:
+
+- Con cobros, gastos o pendientes suyos ya no puede ser **Solicitada** ni **Denegada**. Quítaselos antes.
+- Una **Cerrada** o **Denegada** no se reabre si su actividad está archivada. Recupera antes la actividad.
 
 ## Imputar un gasto
 
@@ -56,7 +59,9 @@ A 30 y a 7 días del final, quien gestiona la tesorería recibe un aviso y un co
 
 ## Lo que se cobra no puede superar lo que cuesta
 
-La suma de las subvenciones y los demás ingresos de la actividad no puede pasar de su coste (artículo 19.3 de la misma ley). Si pasa, puede tocar devolver la diferencia. La ficha lo avisa.
+La suma de las subvenciones y los demás ingresos de la actividad no puede pasar de su coste (artículo 19.3 de la misma ley). Si pasa, puede tocar devolver la diferencia.
+
+La ficha lo avisa. Mientras dura el plazo de ejecución compara con el presupuesto de la actividad, así que sin presupuesto no dice nada. Después compara con lo gastado de verdad. En una subvención **Cerrada** ya no avisa.
 
 ## Anunciar quién la paga
 

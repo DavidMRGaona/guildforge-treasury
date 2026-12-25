@@ -51,14 +51,16 @@ Hace falta el permiso **Gestionar la tesorería**.
 2. En **Catálogos**, abre **Cuentas de tesorería** y crea una por cada caja y cada banco.
 3. En **Catálogos**, abre **Partidas de tesorería** y repasa las que ya vienen. Puedes cambiarlas, borrarlas o añadir otras. A la de las cuotas y a la de las subvenciones solo se les puede cambiar el nombre.
 4. En **Tesorería**, abre **Ejercicios** y pulsa **Abrir el primer ejercicio**.
-5. Elige el **Año** y escribe lo que había en cada cuenta al empezar el primer día.
+5. Elige el **Año**, que después no se puede cambiar, y escribe lo que había en cada cuenta al empezar el primer día.
 6. Si los había, añade los préstamos por devolver, las fianzas por recuperar, el dinero de terceros y lo que quedaba por cobrar o por pagar.
 7. Pulsa **Abrir el ejercicio**.
 
-El **Fondo social** se calcula solo: es lo que se tiene menos lo que se debe. Si algo estaba mal, usa **Corregir la apertura** mientras ese ejercicio siga abierto.
+El **Fondo social** se calcula solo: es lo que se tiene menos lo que se debe. Si alguna de esas cantidades estaba mal, usa **Corregir la apertura** mientras ese ejercicio siga abierto.
 
 > [!IMPORTANT]
-> Elige bien el primer día. Lo anterior a él no se apunta, porque ya está en los saldos iniciales.
+> **Elige bien el año.** Lo anterior a su primer día no se apunta, porque ya está en los saldos iniciales. **Corregir la apertura** no cambia el año: si te equivocas, hay que eliminar el ejercicio y abrirlo otra vez, escribiendo de nuevo los saldos. Solo se puede mientras sea el último y no tenga entradas apuntadas a mano, presupuesto, pendientes ni comprobaciones de saldo, así que compruébalo antes de empezar a apuntar.
+
+Si al abrir dejas cuotas por cobrar y luego usas los cobros automáticos, mira en su guía cómo decir qué pendiente saldan. Si no, contarían también como ingreso.
 
 Cada año, pulsa **Abrir el ejercicio siguiente** cuando lo necesites. No hace falta esperar a cerrar el anterior ni a la asamblea.
 

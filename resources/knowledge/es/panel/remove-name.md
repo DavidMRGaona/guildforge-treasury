@@ -18,8 +18,8 @@ Los conceptos, las notas, los pendientes, los textos del banco y las cuentas apr
 
 ## Cuándo hacerlo
 
-- **Alguien pide que se borren sus datos**: búscalo antes de contestar.
-- **Alguien pide la baja de su cuenta**: búscalo antes de que se borre. Al acabar el plazo la cuenta se borra sola, y ya no queda cómo se llamaba.
+- **Alguien pide que se borren sus datos**: búscalo antes de borrar nada en **Datos personales**. Allí la cuenta se borra al momento, sin plazo.
+- **Alguien da de baja su propia cuenta**: búscalo antes de que acabe el plazo. Entonces la cuenta se borra sola, y ya no queda cómo se llamaba.
 - **Alguien pide una copia de sus datos**: busca su nombre y añade a la respuesta lo que encuentres.
 
 ## Buscarlo
@@ -54,7 +54,7 @@ En su lugar queda "[nombre retirado]", o "[…]" si no cabe. Un NIF o un IBAN se
 > [!WARNING]
 > No se puede deshacer, tampoco en unas cuentas aprobadas.
 
-**Ninguna cifra cambia.** Las cuentas cerradas o aprobadas dicen el día en que se les retiró un nombre, sin decir cuál, también al imprimirlas. El historial de cada cosa dice lo mismo.
+**Ninguna cifra cambia.** Las cuentas cerradas o aprobadas dicen el día en que se les retiró un nombre, sin decir cuál, también al imprimirlas. El historial de cada cosa dice lo mismo. Las cuentas de tesorería, las partidas y los cobros que esperan no tienen historial.
 
 Si una subvención se llamaba así, se borran sus avisos de la campana. El del plazo se vuelve a mandar sin el nombre. Quien la tuviera silenciada tiene que silenciarla otra vez.
 

@@ -25,8 +25,8 @@ Hay dos presupuestos distintos:
 Prepararlo necesita **Gestionar la tesorería**. Anotar su aprobación, **Cerrar y aprobar ejercicios y presupuestos**.
 
 1. En **Presupuestos**, abre el ejercicio y pulsa **Preparar un borrador**.
-2. Elige con qué empezar: en blanco, con la versión vigente o con el presupuesto aprobado del ejercicio anterior.
-3. Pulsa **Cambiar el borrador** y escribe lo previsto en cada partida. Deja en blanco las que no entran.
+2. Elige con qué empezar: en blanco, con la versión vigente o con el presupuesto aprobado del ejercicio anterior. El borrador se abre para escribirlo.
+3. Escribe lo previsto en cada partida y guárdalo. Deja en blanco las que no entran. Para seguir otro día, pulsa **Cambiar el borrador**.
 4. Llévalo a la asamblea.
 5. Cuando lo haya aprobado, pulsa **Aprobar el presupuesto**, escribe la **Fecha de la asamblea** y el **Acta**, marca la casilla y confirma.
 

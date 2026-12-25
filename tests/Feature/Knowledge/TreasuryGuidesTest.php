@@ -125,6 +125,33 @@ final class TreasuryGuidesTest extends ModuleTestCase
         $this->assertSame([], $this->visibleGuides($this->userWith()));
     }
 
+    public function test_only_whoever_writes_the_ledger_gets_the_buttons_to_pages_that_write_it(): void
+    {
+        $buttons = [
+            'grants' => TreasuryGrantResource::getUrl('create', isAbsolute: false),
+            'ledger' => TreasuryEntryResource::getUrl('create', isAbsolute: false),
+            'payments' => TreasurySettingsPage::getUrl(isAbsolute: false),
+            'treasury' => TreasurySettingsPage::getUrl(isAbsolute: false),
+        ];
+        $stays = [
+            'grants' => TreasuryGrantResource::getUrl(isAbsolute: false),
+            'ledger' => TreasuryEntryResource::getUrl(isAbsolute: false),
+            'payments' => TreasuryEntryResource::getUrl('payments', isAbsolute: false),
+            'treasury' => TreasuryEntryResource::getUrl(isAbsolute: false),
+        ];
+        $manages = $this->userWith(TreasuryPermissions::MANAGE);
+
+        foreach ($buttons as $guide => $url) {
+            $this->assertStringContainsString('href="'.$url.'"', $this->html($manages, $guide), $guide);
+            foreach ([TreasuryPermissions::VIEW_ANY, TreasuryPermissions::CLOSE] as $permission) {
+                $html = $this->html($this->userWith($permission), $guide);
+                $this->assertStringNotContainsString('href="'.$url.'"', $html, $guide);
+                // The condition takes away that one and no more
+                $this->assertStringContainsString('href="'.$stays[$guide].'"', $html, $guide);
+            }
+        }
+    }
+
     public function test_before_the_first_year_the_pages_open_their_guide(): void
     {
         $this->actingAs(UserModel::factory()->admin()->create());
@@ -219,6 +246,11 @@ final class TreasuryGuidesTest extends ModuleTestCase
         sort($ids);
 
         return $ids;
+    }
+
+    private function html(UserModel $user, string $guide): string
+    {
+        return (string) $this->queries()->guide($user, GuideAudience::Panel, GuideId::fromString('treasury.panel.'.$guide))?->html;
     }
 
     private function queries(): KnowledgeQueryServiceInterface

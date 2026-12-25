@@ -30,7 +30,7 @@ Como máximo, 5000 movimientos y 5 MB. No importa que un extracto se solape con 
 El fichero se borra al terminar. Si una sola fila no se entiende, o el fichero no cuadra con sus propios totales, no se importa nada y se dice por qué.
 
 > [!TIP]
-> Escribe el IBAN de cada banco en **Cuentas de tesorería**. Así la importación comprueba sola que el fichero es de esa cuenta.
+> Escribe el IBAN de cada banco en **Cuentas de tesorería**. Así la importación comprueba sola que el fichero es de esa cuenta. En un Excel o un CSV solo puede hacerlo si el banco escribe el IBAN dentro. Si no, compruébalo tú.
 
 ## Resolver las líneas
 
@@ -53,8 +53,8 @@ Casan solas con su cobro automático cuando no puede ser otra cosa: el mismo imp
 
 ## Deshacer
 
-- **Una línea**: en **Resueltas**, pulsa **Deshacer**. Si la entrada se apuntó desde esa línea, se borra del libro. Si ya estaba, se queda.
-- **Una importación entera**: en **Importaciones**, pulsa **Deshacer la importación**. Se borran sus líneas y las entradas que se apuntaron desde ella, con sus justificantes. No se puede si alguna línea es de un ejercicio aprobado, o casa con el libro en uno cerrado.
+- **Una línea**: en **Resueltas**, pulsa **Deshacer**. Si la entrada se apuntó desde esa línea, se borra del libro con sus justificantes y sus ficheros, para siempre. Si ya estaba, se queda.
+- **Una importación entera**: en **Importaciones**, pulsa **Deshacer la importación**. Se borran sus líneas y las entradas que se apuntaron desde ella, con sus justificantes y sus ficheros, para siempre. No se puede si alguna línea es de un ejercicio aprobado, o casa con el libro en uno cerrado.
 
 ## Comprobar un saldo
 
