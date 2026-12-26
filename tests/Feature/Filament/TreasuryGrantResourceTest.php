@@ -72,6 +72,13 @@ final class TreasuryGrantResourceTest extends ModuleTestCase
         $this->firstYear();
     }
 
+    /** Another module has its own "Subvenciones": with one address for both, only one of them opens */
+    public function test_its_address_says_it_is_of_the_treasury(): void
+    {
+        $this->assertSame('subvenciones-de-tesoreria', TreasuryGrantResource::getSlug());
+        $this->assertStringEndsWith('/admin/subvenciones-de-tesoreria', TreasuryGrantResource::getUrl());
+    }
+
     public function test_it_sits_under_the_treasury(): void
     {
         $this->assertSame(PanelNavigationGroup::Association->getLabel(), TreasuryGrantResource::getNavigationGroup());

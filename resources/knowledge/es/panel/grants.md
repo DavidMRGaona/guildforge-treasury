@@ -101,5 +101,5 @@ La ficha avisa de lo que conviene mirar antes de justificar: gastos fuera de pla
 - **No puedes borrarla**: tiene cobros, gastos o pendientes imputados. Quítaselos antes o déjala en **Cerrada**.
 - **No puedes cambiar su actividad**: tiene entradas de un ejercicio aprobado.
 
-[[action:filament.admin.resources.subvenciones.index|Ver las subvenciones]]
-[[action:filament.admin.resources.subvenciones.create|Añadir una subvención|if=treasury:treasury.manage]]
+[[action:filament.admin.resources.subvenciones-de-tesoreria.index|Ver las subvenciones]]
+[[action:filament.admin.resources.subvenciones-de-tesoreria.create|Añadir una subvención|if=treasury:treasury.manage]]
