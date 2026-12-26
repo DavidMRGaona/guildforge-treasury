@@ -5,7 +5,7 @@ summary: Qué gastos cuentan, qué plazos hay, qué hay que anunciar y cómo sal
 category: association
 audience: panel
 order: 55
-keywords: [subvención, subvencion, subvenciones, ayuda, ayudas, ayuntamiento, convocatoria, bases, justificar, justificación, cuenta justificativa, memoria de actuación, plazo, prórroga, imputar, remanente, reintegro, devolver, publicidad, logotipo, cartel, premio, nif, factura]
+keywords: [transparencia, portal de transparencia, publicar, subvención, subvencion, subvenciones, ayuda, ayudas, ayuntamiento, convocatoria, bases, justificar, justificación, cuenta justificativa, memoria de actuación, plazo, prórroga, imputar, remanente, reintegro, devolver, publicidad, logotipo, cartel, premio, nif, factura]
 related: [treasury.panel.budgets, treasury.panel.ledger, treasury.panel.closing, treasury.panel.treasury]
 conditions:
   permissions:
@@ -78,6 +78,16 @@ En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descar
 ## Si sobra dinero
 
 El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. La Administración puede pedir además intereses.
+
+## Enseñarla en el portal de transparencia
+
+Si la web tiene el portal de transparencia, quien lo lleva puede publicar allí las subvenciones **Concedida**, **Justificada** o **Cerrada**. **Ninguna sale sola**: esa persona las elige una a una y revisa antes el organismo, la finalidad y el año.
+
+- **Lo que ve de cada una**, aunque no tenga permiso para la tesorería: el organismo, la convocatoria, la finalidad, la fecha de concesión y los importes concedido, cobrado y reintegrado. Las solicitadas y las denegadas, no.
+- **Lo que no sale nunca de aquí**: las notas, la memoria de actuación, los gastos, los proveedores y los justificantes.
+- **Una vez publicada**, los importes se ponen al día solos. Los textos no: si corriges aquí el organismo o la finalidad, avisa a quien lleva el portal para que lo cambie también allí.
+
+No escribas nombres de personas en la finalidad.
 
 ## Los avisos
 

@@ -63,6 +63,7 @@ Si una subvención se llamaba así, se borran sus avisos de la campana. El del p
 - **Los ficheros de los justificantes.** La página no mira dentro. Ábrelos y, si hace falta, cámbialos por otros.
 - **Los enlaces.** Cámbialos en su entrada y busca otra vez, porque el historial guarda el enlace anterior.
 - **Lo que ya se descargó, se imprimió o se publicó.** Si las cuentas están en la web, sustituye el documento.
+- **Las subvenciones publicadas en el portal de transparencia.** Allí tienen su propio texto. Pide a quien lleva el portal que lo cambie.
 - **Quién pagó cada cuota.** Está en el módulo de socios.
 - **El concepto de un cobro automático.** Si su origen lo sigue diciendo, vuelve a entrar. Corrígelo allí.
 
