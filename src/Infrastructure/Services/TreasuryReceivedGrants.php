@@ -6,6 +6,7 @@ namespace Modules\Treasury\Infrastructure\Services;
 
 use App\Application\Association\Grants\Contracts\ReceivedGrantsProviderInterface;
 use App\Application\Association\Grants\DTOs\ReceivedGrantDTO;
+use Illuminate\Support\Facades\Log;
 use Modules\Treasury\Application\DTOs\GrantFiguresDTO;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Domain\Entities\Grant;
@@ -46,8 +47,8 @@ final readonly class TreasuryReceivedGrants implements ReceivedGrantsProviderInt
             purpose: $grant->purpose,
             awardedOn: (string) $grant->grantedOn?->format('Y-m-d'),
             awardedCents: $grant->granted->cents ?? 0,
-            receivedCents: $this->cents($figures->received),
-            returnedCents: $this->cents($figures->repaid),
+            receivedCents: $this->cents($figures->received, $grant->id),
+            returnedCents: $this->cents($figures->repaid, $grant->id),
         );
     }
 
@@ -60,10 +61,15 @@ final readonly class TreasuryReceivedGrants implements ReceivedGrantsProviderInt
     }
 
     /**
-     * Below zero when more was undone than there was: a mistake in the ledger, and nothing came in
+     * Never below zero: no entry undoes more than there was, so only rows changed by hand say so. It is
+     * told as nothing, and left in the log for somebody to mend.
      */
-    private function cents(Money $amount): int
+    private function cents(Money $amount, string $grantId): int
     {
+        if ($amount->isNegative()) {
+            Log::warning('The ledger says less than nothing of a grant', ['grant_id' => $grantId]);
+        }
+
         return max(0, $amount->cents);
     }
 }

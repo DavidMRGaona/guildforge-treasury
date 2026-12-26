@@ -86,6 +86,8 @@ Si la web tiene el portal de transparencia, quien lo lleva puede publicar allí 
 - **Lo que ve de cada una**, aunque no tenga permiso para la tesorería: el organismo, la convocatoria, la finalidad, la fecha de concesión y los importes concedido, cobrado y reintegrado. Las solicitadas y las denegadas, no.
 - **Lo que no sale nunca de aquí**: las notas, la memoria de actuación, los gastos, los proveedores y los justificantes.
 - **Una vez publicada**, los importes se ponen al día solos. Los textos no: si corriges aquí el organismo o la finalidad, avisa a quien lleva el portal para que lo cambie también allí.
+- **Si deja de estar concedida**, porque la vuelves a **Solicitada** o **Denegada** o porque la borras, el portal deja de enseñarla. Vuelve a salir si la pones otra vez en **Concedida**.
+- **Lo cobrado es lo que tiene imputado aquí.** No cuenta lo que se cobró antes del primer ejercicio, ni el ingreso que salda un pendiente de la apertura. Si es el caso de alguna, díselo a quien lleva el portal.
 
 No escribas nombres de personas en la finalidad.
 

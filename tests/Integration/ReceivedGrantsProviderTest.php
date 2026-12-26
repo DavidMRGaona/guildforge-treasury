@@ -9,6 +9,7 @@ use App\Application\Association\Grants\DTOs\ReceivedGrantDTO;
 use App\Application\Association\Grants\Services\ReceivedGrantsInterface;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
@@ -79,16 +80,35 @@ final class ReceivedGrantsProviderTest extends ReceivedGrantsProviderTestCase
         $this->assertSame(0, $this->receivedGrantsProvider()->receivedGrants()[0]->receivedCents);
     }
 
-    /** More undone than came in is a mistake in the ledger: it must not leave every grant unread */
-    public function test_less_than_nothing_is_told_as_nothing(): void
+    public function test_what_was_given_back_and_undone_does_not_count_as_returned(): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear('2025-01-01');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $grant = $this->aGrant();
+        $this->anEntry(EntryKind::Income, 60_000, '2025-02-01', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 60_000)]);
+        $repaid = $this->anEntry(cents: 10_000, on: '2025-03-01', grants: [$this->share($grant, GrantShareKind::Repaid, 10_000)]);
+        $this->assertSame(10_000, $this->receivedGrantsProvider()->receivedGrants()[0]->returnedCents);
+        $this->approved($year);
+        $this->reverse($repaid->id, new ReversalDataDTO(new DateTimeImmutable('2026-03-01'), Money::fromCents(10_000), 'Contraasiento', 'No había que devolverlo'));
+
+        $told = $this->receivedGrantsProvider()->receivedGrants()[0];
+        $this->assertSame([60_000, 0], [$told->receivedCents, $told->returnedCents]);
+    }
+
+    /** Only rows changed by hand say so, and one must not leave every grant unread */
+    public function test_less_than_nothing_is_told_as_nothing_and_left_in_the_log(): void
     {
         $this->travelTo('2026-06-15 10:00:00');
         $this->firstYear();
         $grant = $this->aGrant();
         $this->anEntry(EntryKind::Income, 60_000, '2026-02-01', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 60_000)]);
         DB::table('treasury_grant_shares')->update(['counted_cents' => -60_000]);
+        $log = Log::spy();
 
         $this->assertSame(0, $this->receivedGrantsProvider()->receivedGrants()[0]->receivedCents);
+
+        $log->shouldHaveReceived('warning')->once()->with('The ledger says less than nothing of a grant', ['grant_id' => $grant->id]);
     }
 
     /**
