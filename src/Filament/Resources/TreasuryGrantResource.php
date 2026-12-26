@@ -57,7 +57,7 @@ final class TreasuryGrantResource extends BaseResource
     /** Among the entries under «Tesorería» */
     protected static ?int $navigationSort = 56;
 
-    protected static ?string $slug = 'subvenciones';
+    protected static ?string $slug = 'subvenciones-de-tesoreria';
 
     public static function getNavigationGroup(): string
     {

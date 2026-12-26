@@ -181,10 +181,10 @@ final class GrantRemindersTest extends ModuleTestCase
         $this->assertStringContainsString('Ayudas *2026* [aquí](https://example.com)', html_entity_decode(strip_tags($html)));
         $this->assertStringNotContainsString('href="https://example.com"', $html);
         $this->assertStringContainsString('Quedan 7 días: el plazo de justificación acaba el 08/06/2026.', $html);
-        $this->assertStringEndsWith('/admin/subvenciones/'.$grant->id, (string) $mail->actionUrl);
+        $this->assertStringEndsWith('/admin/subvenciones-de-tesoreria/'.$grant->id, (string) $mail->actionUrl);
 
         $site = $notice->toSiteNotification($this->manager);
-        $this->assertSame(['/admin/subvenciones/'.$grant->id, []], [$site->url, $site->namedPeople]);
+        $this->assertSame(['/admin/subvenciones-de-tesoreria/'.$grant->id, []], [$site->url, $site->namedPeople]);
         $this->assertSame([TreasuryServiceProvider::MAIL_GRANTS, 'treasury.grant', $grant->id], [$notice->mailCategory(), $notice->mailSubject()?->type, $notice->mailSubject()?->id]);
     }
 
