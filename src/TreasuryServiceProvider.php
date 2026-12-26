@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury;
 
+use App\Application\Association\Grants\Contracts\ReceivedGrantsProviderInterface;
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
@@ -133,6 +134,7 @@ use Modules\Treasury\Infrastructure\Services\StatementLineService;
 use Modules\Treasury\Infrastructure\Services\StatementMatchService;
 use Modules\Treasury\Infrastructure\Services\StatementStandings;
 use Modules\Treasury\Infrastructure\Services\TreasuryBalances;
+use Modules\Treasury\Infrastructure\Services\TreasuryReceivedGrants;
 use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherFiles;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
@@ -275,6 +277,16 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
     public function registerMediaSources(): array
     {
         return [VoucherMediaSource::class];
+    }
+
+    /**
+     * The grants of the association, for the modules that show them (core#1026)
+     *
+     * @return class-string<ReceivedGrantsProviderInterface>
+     */
+    public function registerReceivedGrantsProvider(): string
+    {
+        return TreasuryReceivedGrants::class;
     }
 
     /**

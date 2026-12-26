@@ -170,12 +170,10 @@ final readonly class GrantAccount implements GrantAccountInterface
      */
     private function otherGrants(Grant $grant): array
     {
-        $statuses = array_values(array_filter(GrantStatus::cases(), static fn (GrantStatus $status): bool => $status->wasGranted()));
-
         $grants = TreasuryGrantModel::query()
             ->where('activity_id', $grant->activityId)
             ->whereKeyNot($grant->id)
-            ->whereIn('status', $statuses)
+            ->whereIn('status', GrantStatus::awarded())
             ->orderBy('granter')
             ->orderBy('reference')
             ->get();

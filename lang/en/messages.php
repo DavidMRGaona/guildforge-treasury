@@ -747,6 +747,7 @@ return [
         'create' => 'Add a grant',
         'see_entries' => 'See its entries',
         'no_report' => 'Not written yet',
+        'unsaid' => 'Not given',
         'empty' => [
             'heading' => 'There are no grants',
             'description' => 'Add each one when you apply for it, with the activity it pays for. If you expected to see any, check the filters.',

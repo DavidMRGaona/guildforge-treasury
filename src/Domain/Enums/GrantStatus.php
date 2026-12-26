@@ -38,6 +38,16 @@ enum GrantStatus: string
     }
 
     /**
+     * Those of a grant somebody decided to give
+     *
+     * @return list<self>
+     */
+    public static function awarded(): array
+    {
+        return array_values(array_filter(self::cases(), static fn (self $status): bool => $status->wasGranted()));
+    }
+
+    /**
      * Nothing else is expected of it
      */
     public function isOver(): bool
