@@ -111,5 +111,3 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
 - **Ajustes**, en *Configuración → Tesorería*: el mes en que empieza el ejercicio y la cuenta a la que va cada forma de pago.
 
 Ningún rol recibe los permisos solo: `treasury.view_any` (ver, exportar e imprimir), `treasury.manage` (apuntar en el libro, comprobar saldos, importar extractos, abrir ejercicios, actividades, subvenciones, borradores de los presupuestos, cuentas, partidas y ajustes) y `treasury.close` (cerrar, reabrir y aprobar ejercicios, y aprobar sus presupuestos) se dan desde el editor de roles.
-
-En desarrollo: el trabajo se sigue en las issues de este repositorio.
