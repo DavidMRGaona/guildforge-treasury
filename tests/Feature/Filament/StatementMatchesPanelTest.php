@@ -34,6 +34,7 @@ use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ImportsStatements;
 use Modules\Treasury\Tests\Support\ReadsNotices;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -133,6 +134,46 @@ final class StatementMatchesPanelTest extends ModuleTestCase
         $this->assertContains('Entrada apuntada', $this->notices());
         $entry = TreasuryEntryModel::query()->sole();
         $this->assertSame(['2026-03-04', -1_250, 'Luz de marzo', auth()->id()], [$entry->occurred_on->format('Y-m-d'), $entry->effect_cents, $entry->concept, $entry->created_by]);
+    }
+
+    /**
+     * Without loading the page again, and as the browser does it: what was written last goes in the same
+     * request as the button, and the dialog asks the page for its lines before this one is entered
+     */
+    #[DataProvider('whetherThereIsOneLikeIt')]
+    public function test_a_line_leaves_the_tray_once_it_is_written(bool $hasSimilar): void
+    {
+        if ($hasSimilar) {
+            $this->anEntry(cents: 1_250, on: '2026-03-04', accountId: $this->bank, concept: 'Luz de marzo');
+        }
+
+        [$line] = $this->bankSays(['260306', -1_250, 'RECIBO LUZ'], ['260307', -700, 'RECIBO AGUA']);
+        $page = $this->tray()->assertSee(['RECIBO LUZ', 'RECIBO AGUA']);
+        $hasSimilar ? $page->assertSee('Puede ser: 04/03/2026 · Luz de marzo') : $page->assertDontSee('Puede ser');
+        $page->mountAction($this->on(StatementMatchActions::ENTER, $line));
+        $this->entering($page, 'Luz otra vez')->assertDontSee(['RECIBO LUZ', 'Puede ser'])->assertSee('RECIBO AGUA');
+
+        $this->assertContains('Entrada apuntada', $this->notices());
+        $this->assertDatabaseCount('treasury_entries', $hasSimilar ? 2 : 1);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function whetherThereIsOneLikeIt(): array
+    {
+        return ['with one like it in the ledger' => [true], 'with none' => [false]];
+    }
+
+    /**
+     * Where every line is shown, it says what it goes with now
+     */
+    public function test_a_line_written_says_its_entry_where_all_of_them_are(): void
+    {
+        [$line] = $this->bankSays(['260306', -1_250, 'RECIBO LUZ']);
+        $page = $this->tray()->set('activeTab', 'all')->mountAction($this->on(StatementMatchActions::ENTER, $line));
+
+        $this->entering($page, 'Luz de marzo')->assertSee(['RECIBO LUZ', '06/03/2026 · Luz de marzo']);
     }
 
     public function test_a_line_settles_something_pending_and_says_so_before(): void
@@ -450,6 +491,18 @@ final class StatementMatchesPanelTest extends ModuleTestCase
     private function tray(): Testable
     {
         return Livewire::test(ListStatementLines::class);
+    }
+
+    /**
+     * @param  Testable<ListStatementLines>  $page  with the dialog of a line open
+     * @return Testable<ListStatementLines>
+     */
+    private function entering(Testable $page, string $concept): Testable
+    {
+        return $page->update(
+            calls: [['method' => 'callMountedAction', 'params' => [], 'path' => '']],
+            updates: ['mountedActions.0.data.category_id' => $this->usual('Suministros'), 'mountedActions.0.data.concept' => $concept],
+        )->assertHasNoFormErrors();
     }
 
     private function on(string $action, TreasuryStatementLineModel $line): TestAction
