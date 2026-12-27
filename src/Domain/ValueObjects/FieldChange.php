@@ -21,6 +21,20 @@ final readonly class FieldChange
     ) {}
 
     /**
+     * Of one thing for another, told by name: another of the same name is a change too
+     *
+     * @param  string|null  $fromId  the one there was
+     * @param  string|null  $toId  the one there is
+     * @param  array<string, string>  $names  by id
+     */
+    public static function ofOne(string $field, ?string $fromId, ?string $toId, array $names): self
+    {
+        $told = ToldApart::names(array_values(array_filter([$fromId, $toId], is_string(...))), $names);
+
+        return new self($field, $told[(string) $fromId] ?? null, $told[(string) $toId] ?? null);
+    }
+
+    /**
      * Only those that say something different after
      *
      * @param  list<self>  $changes

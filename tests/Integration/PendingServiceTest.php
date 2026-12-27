@@ -116,6 +116,18 @@ final class PendingServiceTest extends ModuleTestCase
         $this->assertRefused(PendingRefusal::ChangedMeanwhile, fn () => $this->service()->delete($pending->id, $pending->fingerprint(), null));
     }
 
+    public function test_another_grant_of_the_same_name_may_pay_for_it_instead(): void
+    {
+        [$year] = $this->twoYears();
+        [$one, $other] = [$this->aGrant(), $this->aGrant()];
+        $pending = $this->aPending($year, grantId: $one->id);
+
+        $this->service()->update($pending->id, $this->pendingData(grantId: $other->id), $this->read($pending->id), null);
+
+        $this->assertSame($other->id, TreasuryPendingModel::query()->findOrFail($pending->id)->grant_id);
+        $this->assertSame(['grant: Ayuntamiento · 2026/14 (1) → Ayuntamiento · 2026/14 (2)'], $this->history(ChangeSubject::Pending, $pending->id)[1][2]);
+    }
+
     public function test_what_was_settled_of_it_holds(): void
     {
         [$year] = $this->twoYears();

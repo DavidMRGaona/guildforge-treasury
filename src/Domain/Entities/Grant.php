@@ -139,7 +139,7 @@ final readonly class Grant
             new FieldChange('granter', $this->granter, $after?->granter),
             new FieldChange('reference', $this->reference, $after?->reference),
             new FieldChange('purpose', $this->purpose, $after?->purpose),
-            new FieldChange('activity', $names[$this->activityId] ?? null, $after instanceof self ? $names[$after->activityId] ?? null : null),
+            FieldChange::ofOne('activity', $this->activityId, $after?->activityId, $names),
             new FieldChange('grant_status', $this->status->value, $after?->status->value),
             new FieldChange('requested_amount', $cents($this->requested), $cents($after?->requested)),
             new FieldChange('granted_amount', $cents($this->granted), $cents($after?->granted)),
