@@ -178,11 +178,17 @@ final class GrantsCutTest extends ModuleTestCase
         yield 'A, and nobody had said that it was to be paid' => [$left, [['back' => 400], ['cut' => 500], ['back' => 100]], [[0, -400], [100, -100], [0, 0]]];
         // The 400 € that were not spent, and 100 € that were: 500 € in all, with 400 € in the opening
         yield 'B: cut, the rest given back the year after and what is owed the next one' => [[...$left, 'toPay' => 400], [['cut' => 500], ['back' => 400], ['back' => 100]], [[100, -100], [100, 0], [0, 0]]];
+        yield 'B, and nobody had said that it was to be paid' => [$left, [['cut' => 500], ['back' => 400], ['back' => 100]], [[100, -100], [100, -400], [0, 0]]];
+        yield 'G, and nobody had said that it was to be paid' => [$left, [['cut' => 500, 'back' => 400], ['back' => 100], []], [[100, -500], [0, 0], [0, 0]]];
+        // 300 € are owed and 100 € were left: of the 300 € given back, 100 € are those and 200 € of the debt
+        yield 'given back less than all, and nobody had said what was left' => [['came' => 1_000, 'spent' => 900], [['cut' => 600], ['back' => 300], ['back' => 100]], [[300, -300], [100, -100], [0, 0]]];
         yield 'G: cut and the rest given back at once' => [[...$left, 'toPay' => 400], [['cut' => 500, 'back' => 400], ['back' => 100], []], [[100, -100], [0, 0], [0, 0]]];
         // Nothing of what comes in after is spent, so all of it is owed
         yield 'C: the rest given back, and another payment not spent' => [[...$left, 'toPay' => 400], [['back' => 400], ['in' => 400], []], [[0, 0], [400, 0], [400, 0]]];
+        yield 'C, and nobody had said that it was to be paid' => [$left, [['back' => 400], ['in' => 400], []], [[0, -400], [400, 0], [400, 0]]];
         yield 'C, spent the year after' => [[...$left, 'toPay' => 400], [['back' => 400], ['in' => 400], ['out' => 400]], [[0, 0], [400, 0], [0, 0]]];
         yield 'D: less had come in, the rest given back and what was to come not spent' => [['came' => 600, 'spent' => 300, 'toPay' => 300], [['back' => 300], ['in' => 400], []], [[0, 0], [400, 0], [400, 0]]];
+        yield 'D, and nobody had said that it was to be paid' => [['came' => 600, 'spent' => 300], [['back' => 300], ['in' => 400], []], [[0, -300], [400, 0], [400, 0]]];
         // 300 € of what was not spent and then the other 100 €, with nothing said in the opening: each costs when it goes
         yield 'given back in two times' => [$left, [['back' => 300], ['back' => 100], ['cut' => 500]], [[0, -300], [0, -100], [100, -100]]];
     }

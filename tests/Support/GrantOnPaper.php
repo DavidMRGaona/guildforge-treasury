@@ -42,10 +42,20 @@ final class GrantOnPaper
         $this->takeFromTheOpening($euros);
     }
 
-    public function isGivenBack(int $euros): void
+    /**
+     * What had been left over goes first. It was the association's until now, so it costs. Then what the
+     * year started owing, which costs nothing. And then what had been earned before, if it had.
+     *
+     * @param  int  $owed  what was told as owed when the year started
+     * @return int what of it may be a cost, when it had been earned another year
+     */
+    public function isGivenBack(int $euros, int $owed): int
     {
         $this->kept -= $euros;
-        $this->takeFromTheOpening($euros);
+        $leftOver = $this->takeFromTheOpening($euros);
+        $debt = min($euros - $leftOver, max(0, $owed));
+
+        return $euros - $debt;
     }
 
     /**
@@ -62,8 +72,11 @@ final class GrantOnPaper
         return $owed >= 0 || $final !== null ? $owed : max($owed, min(0, $this->came - $this->granted));
     }
 
-    private function takeFromTheOpening(int $euros): void
+    private function takeFromTheOpening(int $euros): int
     {
-        $this->leftOfTheOpening -= min($this->leftOfTheOpening, $euros);
+        $taken = min($this->leftOfTheOpening, $euros);
+        $this->leftOfTheOpening -= $taken;
+
+        return $taken;
     }
 }

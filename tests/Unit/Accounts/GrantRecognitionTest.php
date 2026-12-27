@@ -159,7 +159,7 @@ final class GrantRecognitionTest extends TestCase
             $paper->granted = $granted[$number];
             $paper->comesIn($in);
             $paper->isSpent($out);
-            $paper->isGivenBack($back);
+            $mayCost = $paper->isGivenBack($back, -$position);
             $repaid += $back;
             $told = new GrantRecognition(
                 granted: $euros($granted[$number]), isGrantedByThen: true, isClosed: $isClosed, received: $euros($paper->came), spent: $euros($paper->spent), repaid: $euros($repaid),
@@ -174,6 +174,13 @@ final class GrantRecognitionTest extends TestCase
             // What the grant tells, and what is left of the opening, are all that is owed and no more
             if ($owed !== $paper->leftOfTheOpening - $position) {
                 $this->fail("Owed $owed, with {$paper->leftOfTheOpening} of the opening, and told ".-$position.' in '.$case);
+            }
+
+            // Only what had been earned before, and is not any more, costs
+            $lost = $earnedBefore - ($position + $paper->kept);
+
+            if ($told->repaidCost()->cents !== max(0, min($lost, $mayCost)) * 100) {
+                $this->fail('Another cost in '.$case);
             }
 
             // And the year earns or loses what changes of it, with what came in and went
