@@ -306,19 +306,41 @@ final class ViewClosingTest extends ModuleTestCase
         $grant = $this->aGrant();
         $this->anEntry(EntryKind::Income, 100_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
         $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
-        $this->page()->assertSee('Queda sin gastar 400,00 €')->assertDontSee('Subvenciones cerradas con dinero sin gastar');
+        $this->page()->assertSee('Queda sin gastar 400,00 €')->assertDontSee('Subvenciones cerradas en las que sobra dinero');
 
         $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
         $this->page()
-            ->assertSee('Subvenciones cerradas con dinero sin gastar')
-            ->assertSee('Lo que quedó de ellas sin gastar ni devolver cuenta como ingreso: Ayuntamiento · 2026/14.')
+            ->assertSee('Subvenciones cerradas en las que sobra dinero')
+            ->assertSee('Lo que no se ha gastado ni devuelto de ellas ya no es una deuda y cuenta como ingreso: Ayuntamiento · 2026/14.')
             ->assertDontSee('Subvenciones cobradas y sin gastar')
             ->assertDontSee('Queda sin gastar');
 
         // It counted in its year: the following one has nothing to say of it
         $this->approved($this->year);
         $next = app(FiscalYearServiceInterface::class)->openNext(null);
-        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertDontSee('Subvenciones cerradas con dinero sin gastar');
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertDontSee('Subvenciones cerradas en las que sobra dinero');
+    }
+
+    /** What it paid for was given up the year after: that year has the money, though the grant tells no income */
+    public function test_what_is_left_of_a_closed_grant_later_is_told_in_the_year_that_has_it(): void
+    {
+        $grant = $this->aGrant();
+        $this->anEntry(EntryKind::Income, 100_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
+        $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
+        $pending = $this->aPending($this->year, cents: 40_000, activityId: $grant->activityId, grantId: $grant->id);
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+        $title = 'Subvenciones cerradas en las que sobra dinero';
+        $this->page()->assertDontSee($title);
+
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->writeOff($pending->id, $next, 'Otros ingresos');
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertSee($title)->assertSee('Ayuntamiento · 2026/14');
+
+        // And only there
+        $this->approved($next);
+        $after = app(FiscalYearServiceInterface::class)->openNext(null);
+        Livewire::test(ViewClosing::class, ['record' => $after->id])->assertOk()->assertDontSee($title);
     }
 
     public function test_an_outdated_year_is_not_approved(): void

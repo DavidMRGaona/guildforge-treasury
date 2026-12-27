@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use Closure;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
@@ -42,7 +43,8 @@ final class GrantsClosedTest extends ModuleTestCase
     /**
      * Worked out by hand, in euros. The result of a year is its income, which is what is earned of the
      * grant, less what is spent and what giving back costs. Of each step: what comes `in`, goes `out` and is
-     * given `back`, what is granted after a `cut`, and whether it is `closed` or `open` again.
+     * given `back`, what is granted after a `cut`, whether it is `closed` or `open` again, and whether what the
+     * opening had to be paid is `givenUp`.
      *
      * @return iterable<string, array{array<string, int|bool>, list<array<string, int|bool>>, list<array{int, int}>}> what is said, what happens
      *                                                                                                                each year, and what is owed at its end and its result
@@ -72,6 +74,12 @@ final class GrantsClosedTest extends ModuleTestCase
         $before = ['came' => 1_000, 'spent' => 600];
         yield 'left over of the opening' => [$before, [['closed' => true], []], [[0, 0], [0, 0]]];
         yield 'left over of the opening, that had it to be paid' => [[...$before, 'toPay' => 400], [['closed' => true], []], [[0, 0], [0, 0]]];
+        // Nobody claims it, so it is given up and is income then
+        yield 'left over of the opening, to be paid until it was given up' => [[...$before, 'toPay' => 400], [['closed' => true], ['givenUp' => true]], [[0, 0], [0, 400]]];
+        // Claimed once it was closed: only what the opening did not have to be paid costs
+        $back = ['open' => true, 'back' => 400, 'closed' => true];
+        yield 'left over of the opening, given back once closed' => [$before, [['closed' => true], $back], [[0, 0], [0, -400]]];
+        yield 'left over of the opening, to be paid, given back once closed' => [[...$before, 'toPay' => 400], [['closed' => true], [...$back, 'givenUp' => true]], [[0, 0], [0, 0]]];
         yield 'left over of the opening and of since' => [['came' => 1_000, 'spent' => 300, 'granted' => 1_500], [['in' => 500, 'closed' => true], []], [[0, 500], [0, 0]]];
     }
 
@@ -111,6 +119,10 @@ final class GrantsClosedTest extends ModuleTestCase
             if (isset($step['closed'])) {
                 $this->closeGrant($grant->id, $data(GrantStatus::Closed, $granted));
             }
+
+            if (isset($step['givenUp'])) {
+                $this->writeOff(TreasuryPendingModel::query()->sole()->id, $years[$number], 'Otros ingresos');
+            }
         }
 
         $this->assertSame($told, array_map($this->told(...), $years));
@@ -136,12 +148,12 @@ final class GrantsClosedTest extends ModuleTestCase
         [, $grant] = $this->withMoneyLeft();
         $close = fn (?MoneyLeftOver $taken): Grant => $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed, ['acceptedLeft' => $taken]));
 
-        foreach ([null, new MoneyLeftOver(Money::fromCents(39_999), Money::zero()), new MoneyLeftOver(Money::zero(), Money::fromCents(40_000))] as $taken) {
-            $this->assertSame([40_000, 0], $this->asked(static fn () => $close($taken)));
+        foreach ([null, $this->left(39_999), $this->left(0, 40_000)] as $taken) {
+            $this->assertSame([40_000, 0, 0, 0], $this->asked(static fn () => $close($taken)));
             $this->assertEquals($grant, app(GrantRepositoryInterface::class)->find($grant->id));
         }
 
-        $close(new MoneyLeftOver(Money::fromCents(40_000), Money::zero()));
+        $close($this->left(40_000));
         $this->assertSame(GrantStatus::Closed, app(GrantRepositoryInterface::class)->find($grant->id)?->status);
 
         // Closed already, its notes change without asking again
@@ -158,24 +170,130 @@ final class GrantsClosedTest extends ModuleTestCase
             'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents($spent)),
         ]);
 
-        $this->assertSame([0, 40_000], $this->asked(static fn (): Grant => app(GrantServiceInterface::class)->create($data(60_000), null)));
+        $this->assertSame([0, 40_000, 0, 0], $this->asked(static fn (): Grant => app(GrantServiceInterface::class)->create($data(60_000), null)));
         $this->assertDatabaseCount('treasury_grants', 0);
         $this->assertSame(GrantStatus::Closed, app(GrantServiceInterface::class)->create($data(100_000), null)->status);
     }
 
     /**
+     * What the opening had still to be collected never came in: it is told apart, and nobody can claim it
+     *
+     * @param  list<int>  $shared  what comes in besides, in euros
+     * @param  array{int, int, int, int}  $asked
+     * @param  array{int, int}  $told
+     */
+    #[DataProvider('stillToBeCollected')]
+    public function test_what_the_opening_had_and_nobody_collected_is_not_money_left(int $spent, array $shared, array $asked, array $told, int $onceGivenUp): void
+    {
+        [$year, $grant, $data, $pendingId] = $this->withSomethingToBeCollected(1_000);
+        $this->anEntry(EntryKind::Income, 60_000, '2026-02-01', categoryId: $this->usual('Subvenciones de la actividad'), settles: $pendingId);
+        $this->moves($grant, ['out' => $spent], $year, '2026-02-01');
+        array_walk($shared, fn (int $euros) => $this->moves($grant, ['in' => $euros], $year, '2026-02-01'));
+
+        $this->assertSame($asked, $this->asked(fn (): Grant => $this->editGrant($grant->id, $data(GrantStatus::Closed))));
+
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+        $this->assertSame($told, $this->told($year));
+        $this->writeOff($pendingId, $year);
+        $this->assertSame([0, $onceGivenUp], $this->told($year));
+    }
+
+    /**
+     * Of the 1.000 € that were to be collected, 600 € came in
+     *
+     * @return iterable<string, array{int, list<int>, array{int, int, int, int}, array{int, int}, int}> what is asked is in cents: real money that will
+     *                                                                                                  count, of the opening, still to come and how much
+     *                                                                                                  of that will count
+     */
+    public static function stillToBeCollected(): iterable
+    {
+        yield 'all that came in was spent' => [600, [], [0, 0, 40_000, 0], [0, -600], -1_000];
+        yield 'more was spent than came in' => [1_000, [300], [0, 0, 40_000, 30_000], [0, -700], -1_100];
+        yield 'a part of what came in was not spent' => [500, [], [0, 10_000, 40_000, 0], [0, -500], -900];
+        yield 'money left and something still to come' => [1_000, [500], [10_000, 0, 40_000, 40_000], [0, -500], -900];
+    }
+
+    /** Two years open: what waits to be paid in the second is still owed by the first */
+    public function test_what_is_to_be_paid_the_year_after_is_still_owed(): void
+    {
+        [$year, $grant] = $this->withMoneyLeft();
+        $this->travelTo('2027-06-15 10:00:00');
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->aPending($next, cents: 30_000, activityId: $grant->activityId, grantId: $grant->id);
+
+        $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+
+        $this->assertSame([[300, 100], [0, 0]], [$this->told($year), $this->told($next)]);
+    }
+
+    /** What is given up in the second takes nothing from what the first had left */
+    public function test_what_is_given_up_the_year_after_is_not_taken_from_what_was_left(): void
+    {
+        [$year, $grant, $data, $pendingId] = $this->withSomethingToBeCollected(2_000);
+        $this->moves($grant, ['in' => 600, 'out' => 500], $year, '2026-02-01');
+        $this->travelTo('2027-06-15 10:00:00');
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->writeOff($pendingId, $next);
+
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+
+        $this->assertSame(500, $this->told($year)[0]);
+        $this->assertSame(0, $this->told($next)[0]);
+    }
+
+    /** Closed already, it is asked again only when what is said now leaves more */
+    public function test_one_already_closed_asks_again_when_there_is_more_left(): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $this->firstYear();
+        $activity = $this->anActivity()->id;
+        $data = fn (int $spent): GrantDataDTO => $this->grantData($activity, GrantStatus::Closed, [
+            'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents($spent)),
+        ]);
+        $grant = app(GrantServiceInterface::class)->create($data(100_000), null);
+
+        $this->assertSame([0, 40_000, 0, 0], $this->asked(fn (): Grant => $this->editGrant($grant->id, $data(60_000))));
+        $this->assertEquals($grant, app(GrantRepositoryInterface::class)->find($grant->id));
+
+        $this->closeGrant($grant->id, $data(60_000));
+        // Less than what was taken already
+        $this->assertSame(70_000, $this->editGrant($grant->id, $data(70_000))->before->spent?->cents);
+    }
+
+    /**
      * @param  callable(): mixed  $close
-     * @return array{int, int} in cents: what counts and what was of the opening
+     * @return array{int, int, int, int} in cents: what counts, what was of the opening, what is still to come and what counts of that
      */
     private function asked(callable $close): array
     {
         try {
             $close();
         } catch (GrantLeavesMoneyException $asked) {
-            return [$asked->left->counts->cents, $asked->left->ofTheOpening->cents];
+            return array_values($asked->left->toArray());
         }
 
         $this->fail('It was closed without asking');
+    }
+
+    /**
+     * @return array{FiscalYear, Grant, Closure(GrantStatus): GrantDataDTO, string} with 1.000 € that the opening had to be collected
+     */
+    private function withSomethingToBeCollected(int $granted): array
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Receivable, 'Subvención', 100_000)]));
+        $pendingId = TreasuryPendingModel::query()->sole()->id;
+        $activity = $this->anActivity()->id;
+        $data = fn (GrantStatus $status): GrantDataDTO => $this->grantData($activity, $status, [
+            'granted' => $this->euros($granted), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(null, null, [$pendingId]),
+        ]);
+
+        return [$year, app(GrantServiceInterface::class)->create($data(GrantStatus::Granted), null), $data, $pendingId];
+    }
+
+    private function left(int $letGo, int $ofTheOpening = 0): MoneyLeftOver
+    {
+        return MoneyLeftOver::of(Money::fromCents($letGo), Money::fromCents($ofTheOpening), Money::zero());
     }
 
     /**

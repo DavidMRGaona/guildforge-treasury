@@ -113,11 +113,14 @@ El ZIP lleva los datos de las personas que salen en las facturas. Entrégalo sol
 
 El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. La Administración puede pedir además intereses.
 
-Mientras la subvención no esté **Cerrada**, lo que queda sale como deuda en las cuentas. Si la cierras sin devolverlo, la web dice cuánto es y pide que lo confirmes:
+Mientras la subvención no esté **Cerrada**, lo que queda sale como deuda en las cuentas. Si la cierras sin devolverlo, la web dice cuánto es y pide que lo confirmes. También lo pide si cambias algo de una ya cerrada y queda más que antes.
+
+Esto es lo que pasa con ese dinero:
 
 - **Deja de ser una deuda** y cuenta como ingreso en el primer ejercicio que siga abierto. Los ejercicios cerrados o aprobados no cambian. Lo mismo pasa con lo cobrado de más si os rebajaron la ayuda.
-- **Lo pueden reclamar.** La Administración tiene cuatro años (artículo 39 de la Ley 38/2003). Por lo general cuentan desde que acaba el plazo para justificarla, no desde que la cierras aquí, y se interrumpen si empieza a reclamarlo.
+- **Lo pueden reclamar.** El Estado y los ayuntamientos tienen cuatro años (artículo 39 de la Ley 38/2003). Si es de una comunidad autónoma o de una entidad privada, mira sus normas o sus bases. Por lo general, el plazo cuenta desde que acaba el de justificarla, no desde que la cierras aquí, y vuelve a empezar si lo reclaman.
 - **Lo que ya había al abrir la tesorería** no cambia al cerrarla. Está en el fondo social o, si lo dejaste en la apertura como pendiente de pago, sigue como deuda. Cuando sepas que no hay que devolverlo, usa **Dar de baja** en ese pendiente y contará como ingreso.
+- **Lo que la apertura tenía por cobrar y no ha llegado** sale aparte, porque nadie puede reclamar un dinero que no tenéis. Aunque la cierres, sigue en las cuentas como pendiente de cobro. Si no va a llegar, usa **Dar de baja** en ese pendiente.
 
 Un ejemplo: cobráis 1.000 €, gastáis 600 € y nadie pide el resto. En las cuentas salen 600 € de ingreso y 400 € de deuda. Al cerrar la subvención, los 400 € pasan a ser ingreso y la deuda desaparece.
 

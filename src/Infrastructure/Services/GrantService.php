@@ -28,6 +28,7 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\MoneyLeftOver;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 final readonly class GrantService implements GrantServiceInterface
@@ -52,7 +53,7 @@ final readonly class GrantService implements GrantServiceInterface
             $this->refuse($this->takesNewThings($grant->activityId) ? null : GrantRefusal::ActivityUnavailable);
             $this->refuse($this->beforeRefusal($grant));
             $this->grants->save($grant);
-            $this->refuseMoneyLeft($grant, null, $data);
+            $this->refuseMoneyLeft($grant, $data);
             $this->changes->add(ChangeSubject::Grant, $grant->id, ChangeAction::Created, [], $actorId);
 
             return $grant;
@@ -69,11 +70,13 @@ final readonly class GrantService implements GrantServiceInterface
             $after = $this->grant($id, $data);
             $this->refuse($this->activityRefusal($before, $after) ?? $this->statusRefusal($after) ?? $this->beforeRefusal($after));
             $changes = $before->changesTo($after, $this->names());
+            // Whoever closed it took this already
+            $taken = $before->status === GrantStatus::Closed && $after->status === GrantStatus::Closed ? $this->calculator->leftOverOf($id) : null;
 
             // Saved as it was: nothing to tell
             if ($changes !== []) {
                 $this->grants->save($after);
-                $this->refuseMoneyLeft($after, $before->status, $data);
+                $this->refuseMoneyLeft($after, $data, $taken);
                 $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Updated, $changes, $actorId);
                 $this->settleReminders($before, $after);
             }
@@ -165,20 +168,23 @@ final readonly class GrantService implements GrantServiceInterface
     }
 
     /**
-     * Nobody closes one with money left over without having been told how much. Asked once it is stored,
-     * so it is of what is being saved and not of what there was; refused, nothing of it stays.
+     * Nobody closes one with money left over without having been told how much, nor leaves more in one
+     * closed. Asked once it is stored, so it is of what is being saved and not of what there was;
+     * refused, nothing of it stays.
+     *
+     * @param  MoneyLeftOver|null  $taken  what there was already, of one that was closed
      *
      * @throws GrantLeavesMoneyException
      */
-    private function refuseMoneyLeft(Grant $grant, ?GrantStatus $was, GrantDataDTO $data): void
+    private function refuseMoneyLeft(Grant $grant, GrantDataDTO $data, ?MoneyLeftOver $taken = null): void
     {
-        if ($grant->status !== GrantStatus::Closed || $was === GrantStatus::Closed) {
+        if ($grant->status !== GrantStatus::Closed) {
             return;
         }
 
         $left = $this->calculator->leftOverOf($grant->id);
 
-        if (! $left->isNothing() && $data->acceptedLeft?->sameAs($left) !== true) {
+        if (($taken instanceof MoneyLeftOver ? $left->exceeds($taken) : ! $left->isNothing()) && $data->acceptedLeft?->sameAs($left) !== true) {
             throw GrantLeavesMoneyException::with($left);
         }
     }

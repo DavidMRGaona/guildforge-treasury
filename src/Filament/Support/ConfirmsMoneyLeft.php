@@ -7,6 +7,7 @@ namespace Modules\Treasury\Filament\Support;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\MoneyLeftOver;
 
@@ -30,23 +31,13 @@ trait ConfirmsMoneyLeft
     public function closeWithMoneyLeftAction(): Action
     {
         return Action::make('closeWithMoneyLeft')
-            ->modalHeading(self::closingText('heading'))
+            ->modalHeading(static fn (array $arguments): string => self::closingText(MoneyLeftOver::fromArray($arguments)->isThere() ? 'heading' : 'heading_to_come'))
             ->modalIcon('heroicon-o-exclamation-triangle')
             ->modalIconColor('warning')
-            ->schema(static fn (array $arguments): array => [
-                self::told('counts', self::moneyOf($arguments, 'counts')),
-                self::told('of_the_opening', self::moneyOf($arguments, 'of_the_opening')),
-                Callout::make(self::closingText('claim'))
-                    ->description(self::closingText('claim_text'))
-                    ->warning(),
-                Checkbox::make('confirmation')
-                    ->label(self::closingText('confirmation'))
-                    ->accepted()
-                    ->required(),
-            ])
+            ->schema(static fn (array $arguments): array => self::whatIsLeft(MoneyLeftOver::fromArray($arguments)))
             ->modalSubmitActionLabel(self::closingText('submit'))
             ->action(function (Action $action, array $arguments): void {
-                $this->acceptedLeft = new MoneyLeftOver(self::moneyOf($arguments, 'counts'), self::moneyOf($arguments, 'of_the_opening'));
+                $this->acceptedLeft = MoneyLeftOver::fromArray($arguments);
                 $this->isAskedAgain = false;
                 $this->saveClosing();
 
@@ -58,33 +49,47 @@ trait ConfirmsMoneyLeft
 
     private function askAboutMoneyLeft(MoneyLeftOver $left): void
     {
-        $arguments = ['counts' => $left->counts->cents, 'of_the_opening' => $left->ofTheOpening->cents];
-
         if ($this->mountedActions === []) {
-            $this->mountAction('closeWithMoneyLeft', $arguments);
+            $this->mountAction('closeWithMoneyLeft', $left->toArray());
 
             return;
         }
 
         // It was another amount when it was asked: nothing is taken for the new one
         $this->isAskedAgain = true;
-        $this->replaceMountedAction('closeWithMoneyLeft', $arguments);
-    }
-
-    private static function told(string $part, Money $amount): Callout
-    {
-        return Callout::make(self::closingText($part, ['amount' => TreasuryTexts::money($amount)]))
-            ->description(self::closingText($part.'_text'))
-            ->info()
-            ->visible($amount->isPositive());
+        $this->replaceMountedAction('closeWithMoneyLeft', $left->toArray());
     }
 
     /**
-     * @param  array<mixed>  $arguments
+     * What came in may be claimed; what is still to come is told apart, since nobody has it
+     *
+     * @return list<Component>
      */
-    private static function moneyOf(array $arguments, string $part): Money
+    private static function whatIsLeft(MoneyLeftOver $left): array
     {
-        return Money::fromCents(is_int($arguments[$part] ?? null) ? $arguments[$part] : 0);
+        $counts = $left->countsToCome->isPositive() ? ' '.self::closingText('to_come_counts', ['amount' => TreasuryTexts::money($left->countsToCome)]) : '';
+
+        return [
+            self::told('counts', $left->counts),
+            self::told('of_the_opening', $left->ofTheOpening),
+            Callout::make(self::closingText('claim'))
+                ->description(self::closingText('claim_text'))
+                ->warning()
+                ->visible($left->isThere()),
+            self::told('to_come', $left->toCome, $counts),
+            Checkbox::make('confirmation')
+                ->label(self::closingText($left->isThere() ? 'confirmation' : 'confirmation_to_come'))
+                ->accepted()
+                ->required(),
+        ];
+    }
+
+    private static function told(string $part, Money $amount, string $more = ''): Callout
+    {
+        return Callout::make(self::closingText($part, ['amount' => TreasuryTexts::money($amount)]))
+            ->description(self::closingText($part.'_text').$more)
+            ->info()
+            ->visible($amount->isPositive());
     }
 
     /**

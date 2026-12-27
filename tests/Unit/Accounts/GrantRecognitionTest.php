@@ -105,7 +105,13 @@ final class GrantRecognitionTest extends TestCase
                             }
 
                             foreach ([false, true] as $isClosed) {
-                                $this->compare($before, $spent, $granted, $years, $isClosed);
+                                $this->compare($before, $spent, $granted, $years, [$isClosed, $isClosed, $isClosed]);
+                                $compared += 3;
+                            }
+
+                            // Each year approved before the next one: closed, it opens again to give money back, and is closed for good or not
+                            foreach ([[true, false, true], [true, true, false], [false, true, true]] as $closed) {
+                                $this->compare($before, $spent, $granted, $years, $closed, areApproved: true);
                                 $compared += 3;
                             }
                         }
@@ -157,24 +163,29 @@ final class GrantRecognitionTest extends TestCase
     /**
      * @param  list<int>  $granted
      * @param  list<array{int, int, int}>  $years
+     * @param  list<bool>  $closed  whether it was at the end of each year
+     * @param  bool  $areApproved  whether each year was approved before anything of the next one was known
      */
-    private function compare(int $before, int $spent, array $granted, array $years, bool $isClosed): void
+    private function compare(int $before, int $spent, array $granted, array $years, array $closed, bool $areApproved = false): void
     {
         $euros = static fn (int $amount): Money => Money::fromCents($amount * 100);
         $paper = new GrantOnPaper($before, $spent);
-        [$inAll, $backInAll] = [$before + array_sum(array_column($years, 0)), array_sum(array_column($years, 2))];
-        $spentInAll = $spent + array_sum(array_column($years, 1));
-        $inTheEnd = new GrantOnPaper($before, $spent);
-
-        foreach ($years as [$in, $out, $back]) {
-            $inTheEnd->comesIn($in);
-            $inTheEnd->isSpent($out);
-            $inTheEnd->isGivenBack($back, 0);
-        }
-
         [$repaid, $position] = [0, 0];
 
         foreach ($years as $number => [$in, $out, $back]) {
+            $isClosed = $closed[$number];
+            // All that was known when the accounts of the year were made
+            $known = $areApproved ? array_slice($years, 0, $number + 1) : $years;
+            [$inAll, $backInAll] = [$before + array_sum(array_column($known, 0)), array_sum(array_column($known, 2))];
+            $spentInAll = $spent + array_sum(array_column($known, 1));
+            $inTheEnd = new GrantOnPaper($before, $spent);
+
+            foreach ($known as [$laterIn, $laterOut, $laterBack]) {
+                $inTheEnd->comesIn($laterIn);
+                $inTheEnd->isSpent($laterOut);
+                $inTheEnd->isGivenBack($laterBack, 0);
+            }
+
             // As the accounts do: from where the ones of the year before left it
             $earnedBefore = $position + $paper->came - $repaid;
             $paper->granted = $granted[$number];
@@ -190,7 +201,7 @@ final class GrantRecognitionTest extends TestCase
             $owed = $isClosed ? $paper->owedOnceClosed($inAll - $backInAll, $inTheEnd->leftSinceTheOpening()) : $paper->owed(null);
             $was = $position;
             $position = intdiv($told->position()->cents, 100);
-            $case = json_encode(['before' => $before, 'spent' => $spent, 'granted' => $granted, 'years' => $years, 'closed' => $isClosed, 'year' => $number + 1]);
+            $case = json_encode(['before' => $before, 'spent' => $spent, 'granted' => $granted, 'years' => $years, 'closed' => $closed, 'approved' => $areApproved, 'year' => $number + 1]);
 
             // What the grant tells, and what is left of the opening, are all that is owed and no more
             if ($owed !== $paper->leftOfTheOpening - $position) {
@@ -218,7 +229,7 @@ final class GrantRecognitionTest extends TestCase
         }
 
         // Closed, in the end it owes nothing: all that came in since the opening and stayed was income
-        if ($isClosed && $position !== 0) {
+        if ($closed[2] && $position !== 0) {
             $this->fail('Something is left of one closed: '.json_encode([$before, $spent, $granted, $years]));
         }
     }

@@ -26,8 +26,7 @@ final readonly class GrantOutcome
      * @param  Money  $already  what the opening of the first year counted of it, which $earned has
      * @param  Money  $spentBefore  what had been spent of it before that year, which $spentUntil has not. Both are here to tell whether
      *                              somebody corrected them since
-     * @param  Money|null  $letGo  of one closed, what of $earned was never spent; only while they are worked out: a copy does not keep it
-     * @param  Money|null  $leftOfTheOpening  what of $already was neither spent nor given back; as $letGo
+     * @param  GrantRemainder|null  $remainder  only while they are worked out: a copy does not keep it
      */
     public function __construct(
         public string $grantId,
@@ -49,8 +48,7 @@ final readonly class GrantOutcome
         public Money $position,
         public Money $already,
         public Money $spentBefore,
-        public ?Money $letGo = null,
-        public ?Money $leftOfTheOpening = null,
+        public ?GrantRemainder $remainder = null,
     ) {}
 
     /**
@@ -59,6 +57,34 @@ final readonly class GrantOutcome
     public function label(): string
     {
         return Grant::labelOf($this->granter, $this->reference);
+    }
+
+    /**
+     * What had been let go of it by then. A copy does not say it: it is what would be owed if it had
+     * been open, less what the copy says that is owed.
+     *
+     * @param  Money  $lost  what the opening had to be collected and had been lost by then
+     */
+    public function letGo(Money $lost): Money
+    {
+        if ($this->status !== GrantStatus::Closed) {
+            return Money::zero();
+        }
+
+        if ($this->remainder instanceof GrantRemainder) {
+            return $this->remainder->letGo;
+        }
+
+        $received = $this->earned->minus($this->position)->plus($this->repaidUntil);
+        $open = new GrantRecognition(
+            granted: $this->granted ?? Money::zero(), isGrantedByThen: true, isClosed: false,
+            received: $received, spent: $this->spentUntil->plus($this->spentBefore), repaid: $this->repaidUntil,
+            receivedInYear: $this->received, repaidInYear: $this->repaid,
+            receivedInAll: $received->minus($lost), repaidInAll: $this->repaidUntil, spentInAll: $this->spentUntil->plus($this->spentBefore),
+            earnedBefore: $this->earnedBefore, already: $this->already, lost: $lost, lostInAll: $lost,
+        );
+
+        return Money::fromCents(max(0, min(0, $this->position->cents) - $open->position()->cents));
     }
 
     /**
