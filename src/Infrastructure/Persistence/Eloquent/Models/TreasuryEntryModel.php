@@ -43,7 +43,7 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
  * @property string|null $settles_pending_id
  * @property int $settled_cents
  * @property Carbon|null $forgotten_at when who paid or was paid, its notes and its vouchers went, at the end of their period
- * @property int|null $forgotten_vouchers how many it had then
+ * @property int|null $forgotten_vouchers how many it had then; null while it keeps its own, and when there was nothing to delete
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryFiscalYearModel $fiscalYear

@@ -18,14 +18,17 @@ use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
+use Modules\Treasury\Application\Services\StatementLineServiceInterface;
 use Modules\Treasury\Application\Services\VoucherArchivesInterface;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
+use Modules\Treasury\Domain\Enums\DiscardReason;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\EquityMovement;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
@@ -34,6 +37,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
@@ -219,11 +223,12 @@ final class RecordRetentionTest extends ModuleTestCase
             'closed, with no day to justify it' => [GrantStatus::Closed, null, '2030-01-01', false],
             'closed, with no day to justify it, run long ago' => [GrantStatus::Closed, null, '2029-12-31', true],
             'closed, with no day but the one it was granted on' => [GrantStatus::Closed, null, null, true],
+            'closed, granted not long ago' => [GrantStatus::Closed, null, null, false, '2030-01-01'],
         ];
     }
 
     #[DataProvider('grants')]
-    public function test_what_a_grant_pays_for_waits_for_it(GrantStatus $status, ?string $justifyBy, ?string $runsUntil, bool $goes): void
+    public function test_what_a_grant_pays_for_waits_for_it(GrantStatus $status, ?string $justifyBy, ?string $runsUntil, bool $goes, string $grantedOn = '2026-02-01'): void
     {
         $day = static fn (?string $day): ?DateTimeImmutable => $day === null ? null : new DateTimeImmutable($day);
         $grant = $this->aGrant();
@@ -232,13 +237,25 @@ final class RecordRetentionTest extends ModuleTestCase
         $ofActivity = $this->spent($grant, 2_000, shared: 0, creditor: 'Bar Pepe');
         $other = $this->paidTo('Ana Pérez');
         $this->approvedOn('2027-03-01 10:00:00');
-        $this->closeGrant($grant->id, $this->grantData($grant->activityId, $status, ['justifyBy' => $day($justifyBy), 'runsUntil' => $day($runsUntil)]));
-
         $this->travelTo('2036-01-01 10:00:00');
+        $this->closeGrant($grant->id, $this->grantData($grant->activityId, $status, ['justifyBy' => $day($justifyBy), 'runsUntil' => $day($runsUntil), 'grantedOn' => $day($grantedOn)]));
+
         $this->forget();
 
         $this->assertSame($goes ? [null, null, null] : ['Imprenta Ruiz', 'Bar Pepe', null], $this->counterparties($spent, $ofActivity, $other));
         $this->assertDatabaseCount('treasury_vouchers', $goes ? 0 : 1);
+    }
+
+    /** Its account tells it too, though it is not of its activity */
+    public function test_what_a_grant_pays_for_of_another_activity_waits_for_it_too(): void
+    {
+        $grant = $this->aGrant();
+        $shared = $this->entered($this->entryData(categoryId: $this->usual('Premios en especie'), counterparty: 'Imprenta Ruiz', activityId: $this->anActivity('Otra')->id, grants: [$this->share($grant, GrantShareKind::Spent, 500)]));
+        $this->approvedOn('2027-03-01 10:00:00');
+
+        $this->travelTo('2060-01-01 10:00:00');
+        $this->forget();
+        $this->assertSame('Imprenta Ruiz', $this->row($shared)->counterparty);
     }
 
     public function test_what_settled_something_pending_of_a_grant_waits_for_it_too(): void
@@ -248,30 +265,43 @@ final class RecordRetentionTest extends ModuleTestCase
         app(FiscalYearServiceInterface::class)->openNext(null);
         $this->travelTo('2027-02-15 10:00:00');
         $paid = app(EntryServiceInterface::class)->create(
-            $this->entryData(cents: 2_000, on: '2027-02-01', categoryId: $this->usual('Suministros'), counterparty: 'Luz SA', settles: $pending->id),
+            $this->entryData(cents: 3_000, on: '2027-02-01', categoryId: $this->usual('Suministros'), counterparty: 'Luz SA', settles: $pending->id),
             new VoucherList,
             null,
         );
         $this->approvedOn('2027-03-01 10:00:00');
+        app(FiscalYearServiceInterface::class)->openNext(null);
         $this->travelTo('2028-03-01 10:00:00');
-        $this->approveNext();
+        $this->approveNext(2);
+        $this->reverse($paid->id, new ReversalDataDTO(new DateTimeImmutable('2028-02-01'), Money::fromCents(2_000), 'Contraasiento', 'Luz SA lo devolvió'));
+        // What was pending is undone already: this one only undoes what was paid over it
+        $rest = $this->reverse($paid->id, new ReversalDataDTO(new DateTimeImmutable('2028-02-01'), Money::fromCents(1_000), 'Contraasiento', 'Luz SA devolvió el resto'));
+        $this->assertNull($rest->settles);
+        $this->travelTo('2029-03-01 10:00:00');
+        $this->approveNext(3);
 
         $this->travelTo('2060-01-01 10:00:00');
         $this->forget();
 
         $this->assertSame('Luz SA', $this->row($paid)->counterparty);
+        $this->assertSame('Luz SA devolvió el resto', $this->row($rest)->notes, 'Nor does what undoes it');
     }
 
     public function test_a_loan_waits_until_nothing_is_left_to_pay_back(): void
     {
         $loan = $this->anEquityCategory();
         $lent = $this->moved($loan->id, EquityMovement::LoanReceived, 5_000, '2026-02-01', 'Ana Pérez');
+        $cash = $this->anAccount('Caja')->id;
+        $transfer = $this->entered($this->entryData(EntryKind::Transfer, toAccountId: $cash, notes: 'Se lo di a Ana'));
+        $silent = $this->entered($this->entryData(EntryKind::Transfer, toAccountId: $cash));
         app(FiscalYearServiceInterface::class)->openNext(null);
         $this->approvedOn('2027-03-01 10:00:00');
         $this->travelTo('2036-01-01 10:00:00');
 
         $this->forget();
         $this->assertSame('Ana Pérez', $this->row($lent)->counterparty, 'Nobody would know who is owed');
+        $this->assertSame([null, 0], [$this->row($transfer)->notes, $this->row($transfer)->forgotten_vouchers], 'It has no category, and is of no loan');
+        $this->assertSame(['2036-01-01', null], [$this->row($silent)->forgotten_at?->format('Y-m-d'), $this->row($silent)->forgotten_vouchers], 'It had nothing to delete');
 
         $this->travelTo('2027-06-01 10:00:00');
         $this->moved($loan->id, EquityMovement::LoanRepaid, 5_000, '2027-05-01', 'Ana Pérez');
@@ -310,6 +340,7 @@ final class RecordRetentionTest extends ModuleTestCase
         $this->travelTo('2031-06-01 10:00:00');
         $recent = $this->paidTo('Luis Gil', on: '2027-06-01');
         $this->deleteEntry($recent->id);
+        $this->travelTo('2031-07-01 10:00:00');
         $this->approved($next);
 
         $this->travelTo('2036-01-01 10:00:00');
@@ -317,6 +348,38 @@ final class RecordRetentionTest extends ModuleTestCase
 
         $this->assertNothingNames('Ana Pérez');
         $this->assertStringContainsString('Luis Gil', $this->everything());
+    }
+
+    /** However old, the history of an entry that is still in the ledger goes with it and not before */
+    public function test_the_history_of_an_entry_that_waits_waits_too(): void
+    {
+        $this->keptFor(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountingRecords, 6)->disabled(RetentionPeriodKey::InternalLogs));
+        $grant = $this->aGrant();
+        $entry = $this->spent($grant, 1_000, creditor: 'Ana Pérez');
+        $this->editEntry($entry->id, $this->spending($grant, 1_000, 1_000, 'Dados', 'Luis Gil'));
+        $this->approvedOn('2027-03-01 10:00:00');
+
+        $this->travelTo('2060-01-01 10:00:00');
+        $this->forget();
+
+        $this->assertContains('counterparty: Ana Pérez → Luis Gil', $this->history(ChangeSubject::Entry, $entry->id)[1][2]);
+    }
+
+    public function test_what_was_deleted_after_the_last_approval_waits_for_the_next(): void
+    {
+        $this->keptFor(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountingRecords, 6)->disabled(RetentionPeriodKey::InternalLogs));
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->approvedOn('2027-03-01 10:00:00');
+        $this->travelTo('2027-06-01 10:00:00');
+        $this->deleteEntry($this->paidTo('Luis Gil', on: '2027-05-01')->id);
+
+        $this->travelTo('2036-01-01 10:00:00');
+        $this->forget();
+        $this->assertStringContainsString('Luis Gil', $this->everything());
+
+        $this->approved($next);
+        $this->forget();
+        $this->assertNothingNames('Luis Gil');
     }
 
     public function test_the_zip_with_the_vouchers_of_a_grant_goes_with_them(): void
@@ -339,16 +402,20 @@ final class RecordRetentionTest extends ModuleTestCase
     public function test_the_texts_of_the_bank_nobody_dealt_with_go_too(): void
     {
         $bank = (string) TreasuryAccountModel::query()->value('id');
-        $this->importFile($bank, $this->norma43($this->norma43Account([['260305', -500, 'BIZUM DE ANA PEREZ']])), fileAccount: 0);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->travelTo('2027-02-10 10:00:00');
+        $this->importFile($bank, $this->norma43($this->norma43Account([['261231', -500, 'BIZUM DE ANA PEREZ'], ['270101', -700, 'BIZUM DE LUIS GIL']], from: '261201', to: '270131')), fileAccount: 0);
+        $lines = static fn (): array => TreasuryStatementLineModel::query()->orderBy('occurred_on')->get()->map(static fn (TreasuryStatementLineModel $line): array => [$line->text, $line->discard_note])->all();
+        app(StatementLineServiceInterface::class)->discard(array_values(TreasuryStatementLineModel::query()->pluck('id')->all()), DiscardReason::Other, 'De la cena', null);
         $this->approvedOn('2027-03-01 10:00:00');
 
         $this->travelTo('2033-02-01 10:00:00');
         $this->forget();
-        $this->assertSame(['BIZUM DE ANA PEREZ'], TreasuryStatementLineModel::query()->pluck('text')->all());
+        $this->assertSame([['BIZUM DE ANA PEREZ', 'De la cena'], ['BIZUM DE LUIS GIL', 'De la cena']], $lines());
 
         $this->travelTo('2033-04-01 10:00:00');
         $this->forget();
-        $this->assertSame([null], TreasuryStatementLineModel::query()->pluck('text')->all());
+        $this->assertSame([[null, null], ['BIZUM DE LUIS GIL', 'De la cena']], $lines(), 'Nobody has approved the next year');
     }
 
     public function test_an_entry_whose_data_went_takes_no_more_vouchers(): void
@@ -371,10 +438,7 @@ final class RecordRetentionTest extends ModuleTestCase
     /** Its waiting copy is of a year that is over too */
     public function test_vouchers_that_wait_with_their_payment_go_with_the_year_of_its_day(): void
     {
-        $entry = $this->paidTo('Ana Pérez', vouchers: [$this->withFile()]);
-        $payment = (string) str()->uuid7();
-        DB::table('treasury_payments')->insert(['id' => $payment, 'source_type' => 'memberships.fee', 'source_id' => 'x', 'state' => 'waiting', 'amount_cents' => 1_000, 'paid_on' => '2026-05-01']);
-        TreasuryVoucherModel::query()->update(['entry_id' => null, 'payment_id' => $payment, 'left_entry_id' => $entry->id]);
+        $this->waitingWithOneOf('2026-12-31');
         $this->approvedOn('2027-03-01 10:00:00');
 
         $this->travelTo('2033-02-01 10:00:00');
@@ -385,6 +449,36 @@ final class RecordRetentionTest extends ModuleTestCase
         $this->forget();
         $this->assertDatabaseCount('treasury_vouchers', 0);
         $this->assertCount(1, $this->store()->released);
+    }
+
+    /**
+     * The day of the payment, the moment its vouchers began to wait and whether they go
+     *
+     * @return array<string, array{string, string, bool}>
+     */
+    public static function waiting(): array
+    {
+        return [
+            'of before the first year' => ['2024-12-31', '2026-06-15 10:00:00', true],
+            'of a year nobody approved' => ['2027-01-01', '2026-06-15 10:00:00', false],
+            'of an old day, waiting for as long as the period' => ['2026-05-01', '2029-12-31 23:00:00', true],
+            'of an old day, waiting since not so long ago' => ['2026-05-01', '2030-01-02 10:00:00', false],
+        ];
+    }
+
+    #[DataProvider('waiting')]
+    public function test_vouchers_wait_with_their_payment_for_as_long_as_the_period(string $paidOn, string $since, bool $goes): void
+    {
+        $this->waitingWithOneOf($paidOn);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->approvedOn('2027-03-01 10:00:00');
+        DB::table('treasury_vouchers')->update(['updated_at' => $since]);
+
+        $this->travelTo('2036-01-01 10:00:00');
+        $this->forget();
+
+        $this->assertDatabaseCount('treasury_vouchers', $goes ? 0 : 1);
+        $this->assertCount($goes ? 1 : 0, $this->store()->released);
     }
 
     public function test_they_go_however_many_there_are_and_the_log_only_says_how_many(): void
@@ -439,11 +533,22 @@ final class RecordRetentionTest extends ModuleTestCase
         $this->approved($this->year);
     }
 
-    private function approveNext(): void
+    private function approveNext(int $position): void
     {
-        $id = (string) DB::table('treasury_fiscal_years')->where('position', 2)->value('id');
+        $id = (string) DB::table('treasury_fiscal_years')->where('position', $position)->value('id');
         $this->closeYear($id);
         $this->approveYear($id);
+    }
+
+    /**
+     * A file that waits with a payment of that day, in no entry
+     */
+    private function waitingWithOneOf(string $paidOn): void
+    {
+        $entry = $this->paidTo('Ana Pérez', vouchers: [$this->withFile()]);
+        $payment = (string) str()->uuid7();
+        DB::table('treasury_payments')->insert(['id' => $payment, 'source_type' => 'memberships.fee', 'source_id' => 'x', 'state' => 'waiting', 'amount_cents' => 1_000, 'paid_on' => $paidOn]);
+        TreasuryVoucherModel::query()->update(['entry_id' => null, 'payment_id' => $payment, 'left_entry_id' => $entry->id]);
     }
 
     /**
@@ -509,6 +614,10 @@ final class RecordRetentionTest extends ModuleTestCase
 
     private function everything(): string
     {
-        return json_encode(array_map(static fn (string $table): array => DB::table($table)->get()->all(), ['treasury_entries', 'treasury_vouchers', 'treasury_changes']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return json_encode([
+            ...array_map(static fn (string $table): array => DB::table($table)->get()->all(), ['treasury_entries', 'treasury_vouchers']),
+            // Read as a list: as it is stored, an accent is written with its code and no name would be found
+            TreasuryChangeModel::query()->pluck('changes')->all(),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

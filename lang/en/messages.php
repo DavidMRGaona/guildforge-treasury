@@ -142,9 +142,17 @@ return [
         'records' => [
             'label' => 'Suppliers and vouchers',
             'until' => 'The suppliers, the notes and the vouchers of this fiscal year are kept until :day. Those of grants or loans may last longer.',
-            'over' => '{0} The suppliers, the notes and the vouchers of this fiscal year were deleted at the end of their period, on :day.|{1} The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. 1 entry keeps them: it waits for a grant or a loan, or loses them tonight.|[2,*] The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. :count entries keep them: they wait for a grant or a loan, or lose them tonight.',
+            'over' => '{0} The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. None is kept.|{1} The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. 1 entry keeps them: it waits for a grant or a loan, or loses them tonight.|[2,*] The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. :count entries keep them: they wait for a grant or a loan, or lose them tonight.',
             'none' => 'They are kept with no end date, because their period is off in Privacy.',
             'unreadable' => 'It cannot be read now until when they are kept. Meanwhile nothing is deleted.',
+            'gone' => 'The suppliers, the notes and the vouchers of this fiscal year were deleted at the end of their period. The last ones, on :day.',
+            'some' => '{1} The suppliers, the notes and the vouchers of 1 entry were already deleted at the end of their period.|[2,*] The suppliers, the notes and the vouchers of :count entries were already deleted at the end of their period.',
+            'rest' => [
+                'until' => 'The others are kept until :day, or longer if they are of grants or loans.',
+                'over' => '{1} 1 entry keeps them: it waits for a grant or a loan, or loses them tonight.|[2,*] :count entries keep them: they wait for a grant or a loan, or lose them tonight.',
+                'none' => 'The others are kept with no end date, because their period is off in Privacy.',
+                'unreadable' => 'It cannot be read now until when the others are kept. Meanwhile nothing is deleted.',
+            ],
         ],
         'assembly' => 'Assembly of :day (:minutes)',
         'tabs' => [
@@ -985,6 +993,8 @@ return [
             'unsaid' => 'Not said',
             'no_day' => 'No date',
             'no_voucher' => 'No voucher',
+            'forgotten_voucher' => 'Voucher deleted at the end of its period',
+            'unsaid_or_forgotten' => 'Not said, or deleted at the end of its period',
             'reversal' => 'Reversal',
             'unshared' => 'The activity also has :amount of income of grants not assigned to any. It is not in this account.',
             'only_shared' => 'Of a shared expense: only what is assigned counts in the total.',
@@ -1003,6 +1013,7 @@ return [
             'no_expenses' => 'This grant has no expenses assigned.',
             'only_links' => '{1} 1 voucher is only a link and is not in the ZIP.|[2,*] :count vouchers are only a link and are not in the ZIP.',
             'without_voucher' => '{1} 1 expense has no voucher.|[2,*] :count expenses have no voucher.',
+            'forgotten' => '{1} 1 expense had vouchers that were deleted at the end of their period.|[2,*] :count expenses had vouchers that were deleted at the end of their period.',
             'told_in_sheet' => 'The sheet inside says which ones.',
             'spent_before' => 'The vouchers of what was spent before the treasury was used (:amount) are not on the site. Add them by hand.',
             'explanation' => 'A ZIP is prepared with the files of the expenses assigned to the grant and a spreadsheet that says which expense each one is of.',
@@ -1040,6 +1051,7 @@ return [
                 'file' => 'File',
                 'link' => 'Only a link',
                 'nothing' => 'No voucher',
+                'forgotten' => 'Deleted at the end of its period',
             ],
             'total' => 'Total',
             'refusals' => [
@@ -1103,6 +1115,7 @@ return [
     'entries' => [
         'forgotten' => [
             'title' => '{0} Who paid or was paid and the notes were deleted on :day, at the end of their period. It had no vouchers.|{1} Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had 1 voucher.|[2,*] Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had :count vouchers.',
+            'nothing' => 'The period to keep the data of this entry ended on :day. It said nobody who paid or was paid, and had no notes nor vouchers.',
             'explained' => 'The amount, the date, the category and the concept are kept. It takes no more vouchers. The period is chosen in Settings → Privacy.',
         ],
         'navigation' => 'Treasury',

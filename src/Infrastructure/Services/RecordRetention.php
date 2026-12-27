@@ -41,6 +41,9 @@ final readonly class RecordRetention implements RecordRetentionInterface
     /** Entries of each transaction: whoever writes in the treasury waits for one at most */
     public const int BATCH = 100;
 
+    /** Changes of deleted entries of each transaction */
+    private const int CHANGES = 500;
+
     /** What of a change goes; the vouchers whole, as they do */
     private const array FIELDS = ['counterparty', 'notes', 'voucher_file', 'voucher_url', 'voucher_document_number', 'voucher_issued_on', 'voucher_issuer_tax_id'];
 
@@ -65,14 +68,20 @@ final readonly class RecordRetention implements RecordRetentionInterface
         }
 
         $forgotten = 0;
+        $years = $this->approvedBefore($before);
 
-        foreach ($this->approvedBefore($before) as $year) {
+        foreach ($years as $year) {
             do {
                 $some = DB::transaction(fn (): int => $this->forgetSomeOf($year, $before));
                 $forgotten += $some;
             } while ($some === self::BATCH);
+        }
 
-            DB::transaction(fn () => $this->forgetWhatNeverGotIn($year));
+        $last = $years->last();
+
+        // Years are approved in order, so everything until the end of the last one is over
+        if ($last instanceof TreasuryFiscalYearModel) {
+            DB::transaction(fn () => $this->forgetWhatNeverGotIn($last->ends_on->format('Y-m-d'), $before));
         }
 
         $this->forgetDeletedEntries($before);
@@ -137,6 +146,7 @@ final readonly class RecordRetention implements RecordRetentionInterface
 
         foreach ($entries as $entry) {
             $had = count($this->vouchers->of($entry->id)->vouchers);
+            $hadNothing = $had === 0 && $entry->counterparty === null && $entry->notes === null;
 
             if ($had > 0) {
                 $this->vouchers->replace($entry->id, new VoucherList);
@@ -149,7 +159,7 @@ final readonly class RecordRetention implements RecordRetentionInterface
                 // A reversal has to say why
                 'notes' => $entry->reverses_entry_id === null ? null : (string) __('treasury::personal_data.retention.placeholder'),
                 'forgotten_at' => now(),
-                'forgotten_vouchers' => $had,
+                'forgotten_vouchers' => $hadNothing ? null : $had,
             ])->save();
         }
 
@@ -204,22 +214,22 @@ final readonly class RecordRetention implements RecordRetentionInterface
     }
 
     /**
-     * What is of the days of the year and in no entry: the texts of the bank nobody dealt with, and the
-     * vouchers that wait with a payment
+     * What is of those days and in no entry: the texts of the bank nobody dealt with, and the vouchers that
+     * wait with a payment, also one of before the first year. These not until they have waited as long:
+     * a payment may be said to be of an old day today.
      */
-    private function forgetWhatNeverGotIn(TreasuryFiscalYearModel $year): void
+    private function forgetWhatNeverGotIn(string $until, DateTimeImmutable $before): void
     {
         $this->lock->acquire();
-        [$from, $to] = [$year->starts_on->format('Y-m-d'), $year->ends_on->format('Y-m-d')];
 
         TreasuryStatementLineModel::query()
             ->whereNot(static fn (Builder $silent): Builder => $silent->whereNull('text')->whereNull('discard_note'))
-            ->whereDate('occurred_on', '>=', $from)
-            ->whereDate('occurred_on', '<=', $to)
+            ->whereDate('occurred_on', '<=', $until)
             ->update(['text' => null, 'discard_note' => null]);
 
         TreasuryVoucherModel::query()
-            ->whereHas('payment', static fn (Builder $payments): Builder => $payments->whereDate('paid_on', '>=', $from)->whereDate('paid_on', '<=', $to))
+            ->whereHas('payment', static fn (Builder $payments): Builder => $payments->whereDate('paid_on', '<=', $until))
+            ->whereNotIn('payment_id', TreasuryVoucherModel::query()->whereNotNull('payment_id')->where('updated_at', '>=', $this->timezone->toStorage($before))->select('payment_id'))
             ->pluck('payment_id')
             ->unique()
             ->each(fn (?string $paymentId): array => $this->vouchers->dropKept((string) $paymentId));
@@ -237,10 +247,26 @@ final readonly class RecordRetention implements RecordRetentionInterface
             return;
         }
 
-        $this->changesOfEntries()
-            ->where('created_at', '<', $this->timezone->toStorage(min($before, $approved)))
-            ->whereNotIn('subject_id', TreasuryEntryModel::query()->select('id'))
-            ->chunkById(500, fn (Collection $changes) => $this->forgetIn($changes));
+        $last = null;
+
+        do {
+            $changes = DB::transaction(function () use ($before, $approved, $last): Collection {
+                // Read and written with the treasury held, or a name taken out meanwhile would come back
+                $this->lock->acquire();
+                $changes = $this->changesOfEntries()
+                    ->where('created_at', '<', $this->timezone->toStorage(min($before, $approved)))
+                    ->whereNotIn('subject_id', TreasuryEntryModel::query()->select('id'))
+                    ->when($last !== null, static fn (Builder $query): Builder => $query->where('id', '>', $last))
+                    ->orderBy('id')
+                    ->limit(self::CHANGES)
+                    ->lockForUpdate()
+                    ->get();
+                $this->forgetIn($changes);
+
+                return $changes;
+            });
+            $last = $changes->last()?->id;
+        } while ($changes->count() === self::CHANGES);
     }
 
     /**

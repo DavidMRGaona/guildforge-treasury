@@ -36,6 +36,7 @@ final class VouchersSheet
                 self::text('there_is.'.match (true) {
                     $line->name !== null => 'file',
                     $line->isOnlyLink() => 'link',
+                    $line->expense->lostItsVouchers() => 'forgotten',
                     default => 'nothing',
                 }),
             ], $vouchers->lines),

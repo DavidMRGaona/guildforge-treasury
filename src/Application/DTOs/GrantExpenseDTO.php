@@ -22,6 +22,7 @@ final readonly class GrantExpenseDTO
      * @param  Money  $sharedLeft  what is left of that part once its reversals are counted; zero for a reversal
      * @param  bool  $isOfActivity  of the one the grant pays for
      * @param  bool  $isReversal  undoes another, whose vouchers say what it was
+     * @param  int|null  $forgottenVouchers  how many went at the end of their period, with who was paid; null while it keeps them
      */
     public function __construct(
         public string $entryId,
@@ -37,7 +38,16 @@ final readonly class GrantExpenseDTO
         public Money $sharedLeft,
         public bool $isOfActivity,
         public bool $isReversal = false,
+        public ?int $forgottenVouchers = null,
     ) {}
+
+    /**
+     * Whether it has no voucher because those it had went
+     */
+    public function lostItsVouchers(): bool
+    {
+        return $this->vouchers->vouchers === [] && (int) $this->forgottenVouchers > 0;
+    }
 
     /**
      * What it adds to what the activity costs: of one of another activity, only what is of the grant

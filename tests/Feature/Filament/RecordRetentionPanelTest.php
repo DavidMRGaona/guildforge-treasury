@@ -14,6 +14,8 @@ use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EquityMovement;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
@@ -74,9 +76,49 @@ final class RecordRetentionPanelTest extends ModuleTestCase
 
         $this->travelTo('2037-03-02 10:00:00');
         $this->closingPage()->assertSee('acabó el 01/03/2037. 1 entrada los conserva');
-        app(RecordRetentionInterface::class)->forgetOld();
-        $this->closingPage()->assertSee('se borraron al acabar su plazo, el 01/03/2037.');
+    }
 
+    public function test_a_year_does_not_say_that_it_keeps_what_went(): void
+    {
+        $this->approvedInMarch();
+        $this->travelTo('2037-03-02 10:00:00');
+        app(RecordRetentionInterface::class)->forgetOld();
+        $policies = [
+            FakeRetentionPolicy::defaults(),
+            FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountingRecords, 6),
+            FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountingRecords, 15),
+            FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords),
+            FakeRetentionPolicy::failing(),
+        ];
+
+        foreach ($policies as $policy) {
+            $this->keptFor($policy);
+            $this->closingPage()->assertSee('se borraron al acabar su plazo. Los últimos, el 02/03/2037.')->assertDontSee('se guardan')->assertDontSee('Se guardan')->assertDontSee('acabó el');
+        }
+    }
+
+    public function test_a_year_that_keeps_only_some_says_both(): void
+    {
+        $loan = $this->anEquityCategory();
+        app(EntryServiceInterface::class)->create($this->entryData(EntryKind::Equity, 5_000, '2026-02-01', categoryId: $loan->id, movement: EquityMovement::LoanReceived, counterparty: 'Ana Pérez'), new VoucherList, null);
+        // It has nothing to keep nor to lose
+        $this->anEntry(EntryKind::Transfer, toAccountId: $this->anAccount('Caja')->id);
+        $this->approvedInMarch();
+        $this->travelTo('2037-03-02 10:00:00');
+        app(RecordRetentionInterface::class)->forgetOld();
+
+        $this->closingPage()->assertSee('justificantes de 1 entrada ya se borraron al acabar su plazo. 1 entrada los conserva: espera a una subvención o un préstamo');
+        $this->keptFor(FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::AccountingRecords, 15));
+        $this->closingPage()->assertSee('ya se borraron al acabar su plazo. Los demás se guardan hasta el 01/03/2042, o más');
+        $this->keptFor(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
+        $this->closingPage()->assertSee('ya se borraron al acabar su plazo. Los demás se guardan sin fecha de fin');
+        $this->keptFor(FakeRetentionPolicy::failing());
+        $this->closingPage()->assertSee('ya se borraron al acabar su plazo. De los demás no se puede leer ahora');
+    }
+
+    public function test_a_year_that_lost_nothing_says_why_there_is_no_day(): void
+    {
+        $this->approvedInMarch();
         $this->keptFor(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
         $this->closingPage()->assertSee('Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.');
 
@@ -99,6 +141,19 @@ final class RecordRetentionPanelTest extends ModuleTestCase
             ->assertDontSee('Imprenta Ruiz')
             ->assertSee('se borraron el 02/03/2037, al acabar su plazo. Tenía 2 justificantes.')
             ->assertSee('Ya no admite justificantes.')
+            ->assertActionHidden(EntryActions::VOUCHERS);
+    }
+
+    public function test_one_with_nothing_to_delete_does_not_say_that_something_went(): void
+    {
+        $transfer = $this->anEntry(EntryKind::Transfer, toAccountId: $this->anAccount('Caja')->id);
+        $this->approvedInMarch();
+        $this->travelTo('2037-03-02 10:00:00');
+        app(RecordRetentionInterface::class)->forgetOld();
+
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $transfer->id])
+            ->assertSee('acabó el 02/03/2037. No tenía proveedor o pagador, notas ni justificantes.')
+            ->assertDontSee('borraron')
             ->assertActionHidden(EntryActions::VOUCHERS);
     }
 

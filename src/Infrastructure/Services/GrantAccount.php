@@ -116,6 +116,7 @@ final readonly class GrantAccount implements GrantAccountInterface
                     sharedLeft: Money::fromCents($entry->spentLeftOf($grant->id)),
                     isOfActivity: $isOfActivity,
                     isReversal: $entry->reverses_entry_id !== null,
+                    forgottenVouchers: $entry->forgotten_vouchers,
                 );
             }
         }

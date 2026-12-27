@@ -92,7 +92,7 @@ Lleva la memoria, la relación de todos los gastos de la actividad, las desviaci
 
 En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Si hubo gastos antes de usar la tesorería, sale solo el total: añade a mano su detalle. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: se descargan aparte.
 
-Los proveedores y los justificantes de la actividad se guardan hasta que la subvención esté **Cerrada** y acabe su plazo, que cuenta desde el último día para justificar. Después la cuenta sale sin ellos. Si vuelven a comprobarla antes, cambia su estado para que deje de estar cerrada y no se borrará nada suyo.
+Los proveedores y los justificantes de la actividad se guardan hasta que la subvención esté **Cerrada** y acabe su plazo, que cuenta desde el último día para justificar. Después la cuenta sale sin ellos. Si vuelven a comprobarla antes, cambia su estado para que deje de estar cerrada y no se borrará nada suyo. Si su actividad está archivada, antes hay que recuperarla.
 
 ## Descargar los justificantes
 

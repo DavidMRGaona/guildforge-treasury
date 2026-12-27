@@ -8,6 +8,10 @@ use App\Application\Privacy\Services\RetentionPolicyInterface;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Modules\Treasury\Application\DTOs\NameMatchDTO;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
+use Modules\Treasury\Application\Services\NameRemovalInterface;
+use Modules\Treasury\Application\Services\NameSearchInterface;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Grant;
@@ -16,6 +20,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Services\UsualCategories;
@@ -93,6 +98,36 @@ final class SimultaneousRecordRetentionTest extends ModuleTestCase
 
             $this->forget();
             $this->assertNull(DB::table('treasury_entries')->where('id', $entry)->value('forgotten_at'));
+        });
+    }
+
+    /** Or the whole list it read would be written back, with the name in it */
+    public function test_the_history_of_what_was_deleted_waits_for_a_name_that_is_being_taken_out(): void
+    {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            app(UsualCategories::class)->create();
+            $year = $this->firstYear();
+            $entry = app(EntryServiceInterface::class)->create($this->entryData(counterparty: 'Ana García'), new VoucherList, null);
+            $this->deleteEntry($entry->id);
+            // Not so long ago: nothing else is to go, which would wait on its own
+            $this->travelTo('2037-01-10 10:00:00');
+            $this->approved($year);
+            $this->travelTo('2037-03-01 10:00:00');
+            $name = SearchedName::fromString('Ana García');
+            $removal = app(NameRemovalInterface::class);
+            $keys = array_map(static fn (NameMatchDTO $match): string => $match->key(), app(NameSearchInterface::class)->find([$name]));
+            $this->assertNotSame([], $keys);
+            $first = DB::getDefaultConnection();
+            DB::beginTransaction();
+            $removal->remove($name, $keys, null);
+            DB::setDefaultConnection($other);
+            DB::statement("SET lock_timeout = '200ms'");
+            $this->assertThrows($this->forget(...), $this->waitsFor('treasury_locks'));
+            DB::connection($first)->commit();
+
+            $this->forget();
+            $this->assertStringNotContainsString('Ana Garc', (string) DB::table('treasury_changes')->pluck('changes')->implode(' '));
         });
     }
 

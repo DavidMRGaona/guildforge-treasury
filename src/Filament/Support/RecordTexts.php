@@ -9,6 +9,8 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use App\Domain\Privacy\Exceptions\RetentionPolicyUnavailableException;
 use DateTimeImmutable;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 
@@ -18,25 +20,38 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 final class RecordTexts
 {
     /**
-     * Of a year whose accounts are approved. What cannot be read is said, never taken for no end
+     * Of a year whose accounts are approved: what went already, whatever the period says today, and until
+     * when the rest is kept. What cannot be read is said, never taken for no end
      */
     public static function ofYear(string $fiscalYearId): string
     {
+        $gone = TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->whereNotNull('forgotten_vouchers');
+        $left = TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->whereNull('forgotten_at')
+            ->where(static fn (Builder $kept): Builder => $kept->whereNotNull('counterparty')->orWhereNotNull('notes')->orWhereHas('vouchers'))
+            ->count();
+        $last = (clone $gone)->latest('forgotten_at')->first(['id', 'forgotten_at'])?->forgotten_at;
+
+        return match (true) {
+            $last === null => self::kept($fiscalYearId, $left, ''),
+            $left === 0 => self::text('gone', ['day' => self::day($last)]),
+            default => self::counted('some', $gone->count()).' '.self::kept($fiscalYearId, $left, 'rest.'),
+        };
+    }
+
+    /**
+     * Until when those that have them keep them
+     *
+     * @param  string  $of  the texts of the rest, when some went already
+     */
+    private static function kept(string $fiscalYearId, int $left, string $of): string
+    {
         $ends = app(RecordRetentionInterface::class)->endsOn($fiscalYearId);
 
-        if (! $ends instanceof DateTimeImmutable) {
-            return self::text(self::isOff() ? 'none' : 'unreadable');
-        }
-
-        $day = app(TimezoneServiceInterface::class)->format($ends, 'd/m/Y');
-
-        if ($ends > now()) {
-            return self::text('until', ['day' => $day]);
-        }
-
-        $left = TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->whereNull('forgotten_at')->count();
-
-        return trans_choice('treasury::messages.closing.records.over', $left, ['day' => $day, 'count' => $left]);
+        return match (true) {
+            ! $ends instanceof DateTimeImmutable => self::text($of.(self::isOff() ? 'none' : 'unreadable')),
+            $ends > now() => self::text($of.'until', ['day' => self::day($ends)]),
+            default => self::counted($of.'over', $left, ['day' => self::day($ends)]),
+        };
     }
 
     /**
@@ -44,10 +59,16 @@ final class RecordTexts
      */
     public static function forgotten(TreasuryEntryModel $entry): ?string
     {
-        return $entry->forgotten_at === null ? null : trans_choice('treasury::messages.entries.forgotten.title', (int) $entry->forgotten_vouchers, [
-            'day' => app(TimezoneServiceInterface::class)->format($entry->forgotten_at, 'd/m/Y'),
-            'count' => (int) $entry->forgotten_vouchers,
-        ]);
+        return match (true) {
+            $entry->forgotten_at === null => null,
+            $entry->forgotten_vouchers === null => TreasuryTexts::text('entries.forgotten.nothing', ['day' => self::day($entry->forgotten_at)]),
+            default => trans_choice('treasury::messages.entries.forgotten.title', $entry->forgotten_vouchers, ['day' => self::day($entry->forgotten_at), 'count' => $entry->forgotten_vouchers]),
+        };
+    }
+
+    private static function day(DateTimeInterface $at): string
+    {
+        return app(TimezoneServiceInterface::class)->format($at, 'd/m/Y');
     }
 
     private static function isOff(): bool
@@ -65,5 +86,13 @@ final class RecordTexts
     private static function text(string $key, array $replace = []): string
     {
         return TreasuryTexts::text('closing.records.'.$key, $replace);
+    }
+
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function counted(string $key, int $count, array $replace = []): string
+    {
+        return trans_choice('treasury::messages.closing.records.'.$key, $count, ['count' => $count, ...$replace]);
     }
 }

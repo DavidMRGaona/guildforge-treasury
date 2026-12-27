@@ -142,9 +142,17 @@ return [
         'records' => [
             'label' => 'Proveedores y justificantes',
             'until' => 'Los proveedores, las notas y los justificantes de este ejercicio se guardan hasta el :day. Los de subvenciones o préstamos pueden durar más.',
-            'over' => '{0} Los proveedores, las notas y los justificantes de este ejercicio se borraron al acabar su plazo, el :day.|{1} El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. 1 entrada los conserva: espera a una subvención o un préstamo, o los perderá esta noche.|[2,*] El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. :count entradas los conservan: esperan a una subvención o un préstamo, o los perderán esta noche.',
+            'over' => '{0} El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. No queda ninguno guardado.|{1} El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. 1 entrada los conserva: espera a una subvención o un préstamo, o los perderá esta noche.|[2,*] El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. :count entradas los conservan: esperan a una subvención o un préstamo, o los perderán esta noche.',
             'none' => 'Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.',
             'unreadable' => 'Ahora no se puede leer hasta cuándo se guardan. Mientras tanto no se borra nada.',
+            'gone' => 'Los proveedores, las notas y los justificantes de este ejercicio se borraron al acabar su plazo. Los últimos, el :day.',
+            'some' => '{1} Los proveedores, las notas y los justificantes de 1 entrada ya se borraron al acabar su plazo.|[2,*] Los proveedores, las notas y los justificantes de :count entradas ya se borraron al acabar su plazo.',
+            'rest' => [
+                'until' => 'Los demás se guardan hasta el :day, o más si son de subvenciones o préstamos.',
+                'over' => '{1} 1 entrada los conserva: espera a una subvención o un préstamo, o los perderá esta noche.|[2,*] :count entradas los conservan: esperan a una subvención o un préstamo, o los perderán esta noche.',
+                'none' => 'Los demás se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.',
+                'unreadable' => 'De los demás no se puede leer ahora hasta cuándo se guardan. Mientras tanto no se borra nada.',
+            ],
         ],
         'assembly' => 'Asamblea del :day (:minutes)',
         'tabs' => [
@@ -985,6 +993,8 @@ return [
             'unsaid' => 'Sin indicar',
             'no_day' => 'Sin fecha',
             'no_voucher' => 'Sin justificante',
+            'forgotten_voucher' => 'Justificante borrado al acabar su plazo',
+            'unsaid_or_forgotten' => 'Sin indicar o borrado al acabar su plazo',
             'reversal' => 'Contraasiento',
             'unshared' => 'En la actividad hay además :amount cobrados de subvenciones sin imputar a ninguna. No están en esta cuenta.',
             'only_shared' => 'De un gasto común: en el total solo cuenta lo imputado.',
@@ -1003,6 +1013,7 @@ return [
             'no_expenses' => 'Esta subvención no tiene gastos imputados.',
             'only_links' => '{1} 1 justificante es solo un enlace y no va en el ZIP.|[2,*] :count justificantes son solo un enlace y no van en el ZIP.',
             'without_voucher' => '{1} 1 gasto no tiene justificante.|[2,*] :count gastos no tienen justificante.',
+            'forgotten' => '{1} 1 gasto tenía justificantes que se borraron al acabar su plazo.|[2,*] :count gastos tenían justificantes que se borraron al acabar su plazo.',
             'told_in_sheet' => 'La hoja que va dentro dice cuáles son.',
             'spent_before' => 'Los justificantes de lo gastado antes de empezar a usar la tesorería (:amount) no están en la web. Añádelos a mano.',
             'explanation' => 'Se prepara un ZIP con los ficheros de los gastos imputados a la subvención y una hoja de cálculo que dice de qué gasto es cada uno.',
@@ -1040,6 +1051,7 @@ return [
                 'file' => 'Fichero',
                 'link' => 'Solo un enlace',
                 'nothing' => 'Sin justificante',
+                'forgotten' => 'Borrado al acabar su plazo',
             ],
             'total' => 'Total',
             'refusals' => [
@@ -1103,6 +1115,7 @@ return [
     'entries' => [
         'forgotten' => [
             'title' => '{0} El proveedor o pagador y las notas se borraron el :day, al acabar su plazo. No tenía justificantes.|{1} El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía 1 justificante.|[2,*] El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía :count justificantes.',
+            'nothing' => 'El plazo para guardar los datos de esta entrada acabó el :day. No tenía proveedor o pagador, notas ni justificantes.',
             'explained' => 'El importe, la fecha, la partida y el concepto se conservan. Ya no admite justificantes. El plazo se elige en Configuración → Privacidad.',
         ],
         'navigation' => 'Tesorería',
