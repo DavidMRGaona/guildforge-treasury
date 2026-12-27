@@ -94,15 +94,19 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
      */
     public function test_the_tasks_of_the_module_are_those_the_policy_was_written_with(): void
     {
-        $this->assertSame(['treasury:history', 'treasury:payments', 'treasury:remind-grants', 'treasury:statements', 'treasury:voucher-archives'], array_keys($this->tasks()));
+        $this->assertSame(['treasury:history', 'treasury:payments', 'treasury:records', 'treasury:remind-grants', 'treasury:statements', 'treasury:voucher-archives'], array_keys($this->tasks()));
     }
 
     /**
-     * «no se borran con el paso del tiempo»: a period for them (treasury#39) changes this sentence too
+     * «Los importes, las fechas, los conceptos y las cuentas aprobadas no se borran con el paso del tiempo»,
+     * and the rest goes with the period of the label (treasury#39)
      */
-    public function test_no_time_deletes_the_entries_the_vouchers_nor_the_approved_accounts(): void
+    public function test_the_names_and_the_vouchers_go_when_the_policy_says_and_no_time_deletes_the_rest(): void
     {
-        $this->assertStringContainsString('Las anotaciones, los justificantes y las cuentas aprobadas no se borran con el paso del tiempo.', $this->line('Contabilidad'));
+        $line = $this->line('Contabilidad');
+        $this->assertStringContainsString('Los importes, las fechas, los conceptos y las cuentas aprobadas no se borran con el paso del tiempo.', $line);
+        $this->assertStringContainsString('El nombre de quien paga o cobra, las notas y los justificantes se conservan '.RetentionLabel::AccountingRecords->token().'.', $line);
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
         $year = $this->firstYear();
         $this->anEntry(vouchers: [new Voucher(null, 'https://example.org/factura.pdf', 'F-1', new DateTimeImmutable('2026-03-01'), 'B12345674')]);
         $this->approved($year);
@@ -112,8 +116,13 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
 
         $this->travelTo('2086-06-15 10:00:00');
         $this->aNightGoesBy();
+        $this->assertEquals($before, $kept(), 'It is the period of the label that deletes');
 
-        $this->assertEquals($before, $kept());
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::defaults());
+        $this->aNightGoesBy();
+        [$entries, $vouchers, $accounts] = $kept();
+        $goes = array_flip(['counterparty', 'notes', 'forgotten_at', 'forgotten_vouchers']);
+        $this->assertEquals([array_diff_key((array) $before[0][0], $goes), [], $before[2]], [array_diff_key((array) $entries[0], $goes), $vouchers, $accounts]);
     }
 
     /**

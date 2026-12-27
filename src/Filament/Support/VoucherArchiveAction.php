@@ -118,6 +118,7 @@ final class VoucherArchiveAction
         $said = [
             ...$vouchers->onlyLinks() === 0 ? [] : [self::counted('only_links', $vouchers->onlyLinks())],
             ...$vouchers->withoutVoucher() === 0 ? [] : [self::counted('without_voucher', $vouchers->withoutVoucher())],
+            ...$vouchers->lostTheirs() === 0 ? [] : [self::counted('forgotten', $vouchers->lostTheirs())],
         ];
 
         return $files === 0 ? [] : [...$said, ...$said === [] ? [] : [self::text('told_in_sheet')]];

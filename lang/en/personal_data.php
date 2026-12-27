@@ -38,6 +38,10 @@ return [
         'erasure' => 'There are treasury texts with the email of this account. The site cannot tell whether they are only about the same person, so it does not change them on its own. The administration looks at them and removes what it should on the "Remove a name" page of the Treasury. The date is the last day to answer.',
     ],
 
+    'retention' => [
+        'placeholder' => '[text deleted at the end of its period]',
+    ],
+
     'removal' => [
         'placeholder' => '[name removed]',
         'navigation' => 'Remove a name',

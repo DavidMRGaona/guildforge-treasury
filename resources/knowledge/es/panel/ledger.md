@@ -56,7 +56,7 @@ Una entrada admite varios, 20 como máximo. Cada uno es un fichero, un enlace a 
 - **Solo se abren desde la web** y con permiso para ver la tesorería. Un enlace copiado no le sirve a nadie de fuera.
 - Al descargarlo, el fichero se llama como el día y el concepto de su entrada.
 
-Para añadir o cambiar justificantes después, abre la entrada y pulsa **Justificantes**. Se puede también con el ejercicio cerrado o aprobado.
+Para añadir o cambiar justificantes después, abre la entrada y pulsa **Justificantes**. Se puede también con el ejercicio cerrado o aprobado, hasta que acabe el plazo en que se guardan. Lo explica la guía de la tesorería, en "Guardar los justificantes".
 
 > [!WARNING]
 > Quitar un fichero o cambiarlo por otro lo borra para siempre, también en un ejercicio aprobado. Al borrar una entrada se borran también los suyos.

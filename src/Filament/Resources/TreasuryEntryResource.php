@@ -41,6 +41,7 @@ use Modules\Treasury\Filament\Support\EntryForm;
 use Modules\Treasury\Filament\Support\GrantActions;
 use Modules\Treasury\Filament\Support\GrantShareFields;
 use Modules\Treasury\Filament\Support\PaymentActions;
+use Modules\Treasury\Filament\Support\RecordTexts;
 use Modules\Treasury\Filament\Support\SettleFields;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
@@ -133,6 +134,10 @@ final class TreasuryEntryResource extends BaseResource
                 ->description(TreasuryTexts::text('payments.review.explained'))
                 ->warning()
                 ->visible(PaymentActions::isToReview(...)),
+            Callout::make(static fn (TreasuryEntryModel $record): string => (string) RecordTexts::forgotten($record))
+                ->description(TreasuryTexts::text('entries.forgotten.explained'))
+                ->info()
+                ->visible(static fn (TreasuryEntryModel $record): bool => $record->forgotten_at !== null),
             Section::make()
                 ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
                 ->schema([

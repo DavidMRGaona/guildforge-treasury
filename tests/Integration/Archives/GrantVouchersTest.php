@@ -18,6 +18,7 @@ use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Infrastructure\Archives\GrantVouchers;
 use Modules\Treasury\Infrastructure\Archives\VouchersSheet;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ReadsExports;
 use Modules\Treasury\Tests\Support\SpendsGrants;
@@ -118,6 +119,19 @@ final class GrantVouchersTest extends ModuleTestCase
         ]], $this->workbook($bytes));
         $vouchers = $this->of($grant);
         $this->assertSame([1, 1, 16], [$vouchers->onlyLinks(), $vouchers->withoutVoucher(), $vouchers->bytes()]);
+    }
+
+    public function test_an_expense_whose_vouchers_went_is_not_one_without_any(): void
+    {
+        $grant = $this->aGrant();
+        $entry = $this->spent($grant, 1_000);
+        $this->spent($grant, 1_000);
+        TreasuryEntryModel::query()->whereKey($entry->id)->update(['forgotten_at' => now(), 'forgotten_vouchers' => 1]);
+
+        $vouchers = $this->of($grant);
+
+        $this->assertSame([1, 1], [$vouchers->withoutVoucher(), $vouchers->lostTheirs()]);
+        $this->assertEqualsCanonicalizing(['Borrado al acabar su plazo', 'Sin justificante'], array_map(static fn (array $row): mixed => $row[10], [...VouchersSheet::of($vouchers)->rows]));
     }
 
     /**

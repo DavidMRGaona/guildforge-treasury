@@ -30,6 +30,11 @@ final readonly class EloquentEntryRepository implements EntryRepositoryInterface
         return $this->toEntity(TreasuryEntryModel::query()->lockForUpdate()->find($id));
     }
 
+    public function isForgotten(string $id): bool
+    {
+        return TreasuryEntryModel::query()->whereKey($id)->whereNotNull('forgotten_at')->exists();
+    }
+
     public function save(Entry $entry): void
     {
         $model = TreasuryEntryModel::query()->find($entry->id) ?? (new TreasuryEntryModel)->forceFill(['id' => $entry->id]);

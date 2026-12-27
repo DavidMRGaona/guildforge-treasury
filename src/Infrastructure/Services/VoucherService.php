@@ -34,6 +34,10 @@ final readonly class VoucherService implements VoucherServiceInterface
         DB::transaction(function () use ($entryId, $vouchers, $read, $actorId): void {
             // The entry alone: no rule of theirs looks at the fiscal years
             $this->entries->lock($entryId) ?? throw EntryNotFoundException::withId($entryId);
+            if ($this->entries->isForgotten($entryId)) {
+                throw EntryRefusedException::because(EntryRefusal::Forgotten);
+            }
+
             $before = $this->vouchers->of($entryId);
 
             if (! hash_equals($before->fingerprint(), $read)) {

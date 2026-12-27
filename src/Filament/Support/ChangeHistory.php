@@ -60,6 +60,9 @@ final class ChangeHistory
     /** The field that holds an account of the site, whose name is read when shown */
     private const string PERSON = 'checked_by';
 
+    /** What stands for the data RecordRetention took out of a change */
+    private const string FORGOTTEN = 'forgotten';
+
     /** What the payments of other modules and the statements of the bank write by themselves */
     private const array AUTOMATIC = [ChangeAction::Entered->value, ChangeAction::Followed->value, ChangeAction::ChangeWaits->value, ChangeAction::Annulled->value, ChangeAction::TakenOut->value, ChangeAction::SourceLost->value, ChangeAction::MatchedAlone->value];
 
@@ -286,6 +289,11 @@ final class ChangeHistory
      */
     private static function line(array $change, array $people): array
     {
+        // What went at the end of its period says so, and nothing it was nor became
+        if ($change['field'] === self::FORGOTTEN) {
+            return ['text' => self::text('fields.'.self::FORGOTTEN), 'whole' => null];
+        }
+
         $from = self::value($change['field'], $change['from'], $people);
         $to = self::value($change['field'], $change['to'], $people);
         $start = self::whereTheyDiffer($from, $to);

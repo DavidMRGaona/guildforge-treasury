@@ -46,11 +46,19 @@ final readonly class GrantVouchersDTO
     }
 
     /**
-     * How many expenses have no voucher at all
+     * How many expenses never had a voucher
      */
     public function withoutVoucher(): int
     {
-        return count(array_filter($this->lines, static fn (GrantVoucherDTO $line): bool => ! $line->voucher instanceof Voucher));
+        return count(array_filter($this->lines, static fn (GrantVoucherDTO $line): bool => ! $line->voucher instanceof Voucher && ! $line->expense->lostItsVouchers()));
+    }
+
+    /**
+     * How many expenses had some, which went at the end of their period
+     */
+    public function lostTheirs(): int
+    {
+        return count(array_filter($this->lines, static fn (GrantVoucherDTO $line): bool => $line->expense->lostItsVouchers()));
     }
 
     /**

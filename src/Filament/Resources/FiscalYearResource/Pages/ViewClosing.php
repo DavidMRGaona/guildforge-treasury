@@ -34,6 +34,7 @@ use Modules\Treasury\Filament\Support\ClosingActions;
 use Modules\Treasury\Filament\Support\ClosingExport;
 use Modules\Treasury\Filament\Support\ClosingNotices;
 use Modules\Treasury\Filament\Support\ClosingTables;
+use Modules\Treasury\Filament\Support\RecordTexts;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
@@ -239,6 +240,10 @@ final class ViewClosing extends Page
                 ->label($this->text('approved_in'))
                 ->visible(static fn (): bool => $row()?->assembly_on !== null)
                 ->state(fn (): string => $this->text('assembly', ['day' => $row()?->assembly_on?->format('d/m/Y') ?? '', 'minutes' => (string) $row()?->minutes])),
+            TextEntry::make('records')
+                ->label($this->text('records.label'))
+                ->visible(fn (): bool => $this->year()->isApproved())
+                ->state(fn (): string => RecordTexts::ofYear($this->year()->id)),
         ];
     }
 
