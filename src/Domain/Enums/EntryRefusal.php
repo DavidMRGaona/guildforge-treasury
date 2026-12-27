@@ -88,4 +88,7 @@ enum EntryRefusal: string
 
     /** Nothing is left there of the grant that is given back: what is pending is of something else */
     case RepaysNothingLeft = 'repays_nothing_left';
+
+    /** Undoing less of an entry would settle, for a grant that gave money back, more than was left of it: the rest is of something else */
+    case SettlesOfOthers = 'settles_of_others';
 }

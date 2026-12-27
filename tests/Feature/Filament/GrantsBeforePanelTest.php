@@ -167,6 +167,43 @@ final class GrantsBeforePanelTest extends ModuleTestCase
         $this->assertSame(0, $this->leftOf($left));
     }
 
+    /**
+     * Less is of the grant than when it was given back, and what is left there is of something else: saving
+     * another concept does not take it
+     */
+    public function test_saving_it_again_never_settles_what_is_of_something_else(): void
+    {
+        $left = TreasuryPendingModel::query()->where('concept', 'Factura vieja')->sole()->id;
+        $grant = $this->aGrantWithMoneyLeft(4_000);
+        $entry = $this->anEntry(cents: 3_000, on: '2026-02-01', categoryId: $this->usual('Reintegro de subvenciones'), grants: [$this->share($grant, GrantShareKind::Repaid, 3_000)], settles: $left);
+        $this->anEntry(cents: 1_500, on: '2026-02-02', grants: [$this->share($grant, GrantShareKind::Spent, 1_500)], settles: $left);
+        $this->assertSame(500, $this->leftOf($left));
+
+        Livewire::test(EditTreasuryEntry::class, ['record' => $entry->id])
+            ->assertFormSet(['settles_whole' => false])
+            ->assertSee('Salda 25,00 € y quedan 10,00 €.')
+            ->fillForm(['concept' => 'Otro'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(1_000, $this->leftOf($left));
+    }
+
+    public function test_when_several_are_linked_the_one_that_settles_nothing_is_said(): void
+    {
+        $grant = $this->aGrantWithMoneyLeft(4_000);
+        $left = TreasuryPendingModel::query()->where('concept', 'Factura vieja')->sole()->id;
+        $entries = array_map(fn (int $cents, string $concept): string => $this->anEntry(cents: $cents, on: '2026-02-01', concept: $concept, grants: [$this->share($grant, GrantShareKind::Repaid, $cents)])->id, [4_000, 500], ['Primera', 'Segunda']);
+
+        Livewire::test(ViewTreasuryPending::class, ['record' => $left])
+            ->mountAction(PendingActions::SETTLE)
+            ->fillForm(['entries' => $entries])
+            ->callMountedAction()
+            ->assertNotified('A la subvención de la entrada "01/02/2026 · Segunda · 5,00 €" ya no le queda nada en este pendiente. Quita esa entrada de la selección. No se ha vinculado ninguna.');
+
+        $this->assertSame(5_000, $this->leftOf($left));
+    }
+
     public function test_choosing_what_is_pending_without_saying_which_grant_is_given_back_is_told(): void
     {
         $this->aGrant();

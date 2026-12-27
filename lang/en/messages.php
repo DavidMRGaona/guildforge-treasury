@@ -1236,6 +1236,7 @@ return [
             'repays_not_of_opening' => 'A repayment only settles something to be paid of the opening. Choose another one or take it out.',
             'repays_several' => 'A repayment that settles something pending is of one grant only. Enter one entry for each.',
             'repays_nothing_left' => 'Nothing is left of this grant in what is pending. Take it out of the entry, or check in the page of the grant what had come in and been spent before.',
+            'settles_of_others' => 'Undoing less would settle more than this grant had left at the opening. First edit its other repayment and take the pending item out of it. Once this reversal is changed or deleted, choose it there again.',
             'follows_its_source' => 'It comes from another module and follows its source: correct it there.',
             'matched' => 'It matches a line of the bank. To change its kind, amount or account, undo the match first in Statements.',
             'changed_meanwhile' => 'Somebody changed the entry while you had the page open and nothing was saved. Reload it to see how it is now.',
@@ -1315,6 +1316,7 @@ return [
             'submit' => 'Link',
             'done' => '{1} 1 entry linked.|[2,*] :count entries linked.',
             'too_many' => 'You have chosen more entries than it takes: the first ones settle it already. None has been linked.',
+            'nothing_left' => 'The grant of the entry ":entry" has nothing left in this pending item. Take that entry out of the selection. None has been linked.',
             'changed_meanwhile' => 'Some of the entries changed while the dialog was open and none has been linked. Close it and open it again to see how they are.',
         ],
         'write_off' => [

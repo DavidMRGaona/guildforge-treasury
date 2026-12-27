@@ -119,9 +119,20 @@ final class SettleFields
     {
         return [
             self::PENDING => $entry->settles?->pendingId,
-            self::WHOLE => $entry->settles instanceof SettledPending && $entry->settles->amount->cents > self::worthOf($entry)->cents,
+            self::WHOLE => self::isWhole($entry),
             self::LEFT => self::leftOf($entry->settles?->pendingId, $entry->settles->amount ?? Money::zero()),
         ];
+    }
+
+    /**
+     * Whether nothing was to be left of it. Of money given back that is so only while nothing is: less may
+     * be of the grant than when it was saved, and what is left there is of something else
+     */
+    private static function isWhole(Entry $entry): bool
+    {
+        return $entry->settles instanceof SettledPending
+            && $entry->settles->amount->cents > self::worthOf($entry)->cents
+            && ($entry->grants->repaid()->cents === 0 || self::leftOf($entry->settles->pendingId, Money::zero()) === '0');
     }
 
     /**

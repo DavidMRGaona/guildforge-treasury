@@ -1236,6 +1236,7 @@ return [
             'repays_not_of_opening' => 'Un reintegro solo puede saldar un pendiente de pago de la apertura. Elige otro o quítalo.',
             'repays_several' => 'Un reintegro que salda un pendiente solo puede ser de una subvención. Apunta una entrada por cada una.',
             'repays_nothing_left' => 'A esta subvención ya no le queda nada en ese pendiente. Quítalo de la entrada, o revisa en su ficha lo cobrado y lo gastado antes.',
+            'settles_of_others' => 'Si deshaces menos, a esta subvención se le saldaría más de lo que le quedaba al abrir. Edita antes su otra devolución y quítale el pendiente. Después de cambiar o borrar este contraasiento, vuelve a elegirlo en ella.',
             'follows_its_source' => 'Llega de otro módulo y sigue a su origen: corrígela allí.',
             'matched' => 'Casa con una línea del banco. Para cambiarle el tipo, el importe o la cuenta, deshaz antes la pareja en Extractos.',
             'changed_meanwhile' => 'Alguien ha cambiado la entrada mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
@@ -1315,6 +1316,7 @@ return [
             'submit' => 'Vincular',
             'done' => '{1} 1 entrada vinculada.|[2,*] :count entradas vinculadas.',
             'too_many' => 'Has elegido más entradas de las que hacen falta: con las primeras ya queda saldado. No se ha vinculado ninguna.',
+            'nothing_left' => 'A la subvención de la entrada ":entry" ya no le queda nada en este pendiente. Quita esa entrada de la selección. No se ha vinculado ninguna.',
             'changed_meanwhile' => 'Alguna de las entradas ha cambiado mientras tenías el diálogo abierto y no se ha vinculado ninguna. Ciérralo y vuelve a abrirlo para ver cómo están.',
         ],
         'write_off' => [

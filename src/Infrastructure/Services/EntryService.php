@@ -116,7 +116,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
             $this->refuse(hash_equals($entry->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $this->refuse($this->sharesRefusal(null, $entry));
-            $this->refuse($entry->isReversal() && ! $this->settling->mayBeSettledAgain($entry) ? EntryRefusal::PendingSettled : null);
+            $this->refuse($entry->isReversal() ? $this->settling->refusalToSettleAgain($entry) : null);
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -191,7 +191,13 @@ final readonly class EntryService implements EntryServiceInterface
                 $year = $this->yearOf($before);
                 $this->refuse($this->stateRefusal($year));
                 $this->refuse($before->amount->cents === $amounts[$before->id]->cents && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
-                $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $before->grants, $year, null));
+
+                try {
+                    $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $before->grants, $year, null));
+                } catch (EntryRefusedException $refused) {
+                    throw EntryRefusedException::because($refused->reason, $before->id);
+                }
+
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $before->id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
             }

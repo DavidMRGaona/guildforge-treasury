@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Integration;
 
+use Closure;
 use DateTimeImmutable;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
@@ -15,9 +16,11 @@ use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\BalanceSection;
 use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Accounts\ActivityOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
@@ -26,6 +29,7 @@ use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
@@ -280,10 +284,10 @@ final class GrantsGivenBackTest extends ModuleTestCase
      *
      * @return array{Grant, string, FiscalYear}
      */
-    private function aGrantLeftWith(int $euros): array
+    private function aGrantLeftWith(int $euros, int $others = 0): array
     {
         $this->travelTo('2026-06-15 10:00:00');
-        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', $euros * 100)]));
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', ($euros + $others) * 100)]));
         $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, data: ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents((1_000 - $euros) * 100))]), null);
 
         return [$grant, TreasuryPendingModel::query()->sole()->id, $year];
@@ -369,6 +373,91 @@ final class GrantsGivenBackTest extends ModuleTestCase
     private function accounts(FiscalYear $year): AnnualAccounts
     {
         return app(ClosingServiceInterface::class)->show($year->id)->accounts;
+    }
+
+    /**
+     * 500 € are pending, and 400 € of them are of the grant. It gives back 100 € in 2026, which are undone
+     * in 2027, when it gives back 400 € after all and is cut to 500 €
+     */
+    public function test_giving_back_again_what_was_undone_never_settles_what_is_of_others(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400, others: 100);
+        $first = $this->givenBack($grant, 100, '2026-02-01', $pending, 0, false);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $year = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->undo($first, $grant, 100, 100, '2027-02-01');
+        $undone = TreasuryEntryModel::query()->where('reverses_entry_id', $first->id)->sole()->id;
+        $second = $this->givenBack($grant, 400, '2027-02-02', $pending, 0, false);
+        $before = app(GrantRepositoryInterface::class)->find($grant->id)?->before;
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, data: ['granted' => Money::fromCents(50_000), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => $before ?? new GrantBefore]));
+
+        $shares = fn (int $euros): array => [$this->share($grant, GrantShareKind::Repaid, $euros * 100)];
+        $less = fn (int $euros): Closure => fn () => $this->editEntry($undone, $this->entryData(cents: $euros * 100, on: '2027-02-01', notes: 'Error', grants: $shares($euros)));
+
+        foreach ([fn () => $this->deleteEntry($undone), $less(50)] as $change) {
+            try {
+                $change();
+                $this->fail('It settled what is of others');
+            } catch (EntryRefusedException $refused) {
+                $this->assertSame(EntryRefusal::SettlesOfOthers, $refused->reason);
+            }
+        }
+
+        // What does not undo less is nobody's business
+        $this->editEntry($undone, $this->entryData(cents: 10_000, on: '2027-02-03', notes: 'Otro motivo', grants: $shares(100)));
+
+        // As it is told: without what is pending in the other one, and then with it again
+        $repaid = fn (?string $settles) => $this->editEntry($second->id, $this->entryData(cents: 40_000, on: '2027-02-02', categoryId: $this->usual('Reintegro de subvenciones'), grants: $shares(400), settles: $settles));
+        $repaid(null);
+        $this->deleteEntry($undone);
+        $repaid($pending);
+
+        $this->assertSame([100, 0, -100], $this->told($year));
+    }
+
+    /**
+     * It paid 100 € of what was left, which are undone, and all of it is given back then
+     */
+    public function test_nor_does_paying_again_what_was_undone(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400, others: 100);
+        $spent = [$this->share($grant, GrantShareKind::Spent, 10_000)];
+        $paid = $this->anEntry(cents: 10_000, on: '2026-02-01', grants: $spent, settles: $pending);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $undone = $this->reverse($paid->id, new ReversalDataDTO(new DateTimeImmutable('2027-02-01'), Money::fromCents(10_000), 'Contraasiento', 'Error', new GrantShareList($spent)));
+        $second = $this->givenBack($grant, 400, '2027-02-02', $pending, 0, false);
+
+        try {
+            $this->deleteEntry($undone->id);
+            $this->fail('It settled what is of others');
+        } catch (EntryRefusedException $refused) {
+            $this->assertSame(EntryRefusal::SettlesOfOthers, $refused->reason);
+        }
+
+        $this->deleteEntry($second->id);
+        $this->deleteEntry($undone->id);
+        $this->assertSame(40_000, $this->leftOf($pending));
+    }
+
+    /**
+     * A bill of the opening that a grant pays is no money left of it, so nothing is left to compare with
+     */
+    public function test_a_bill_undone_and_paid_after_all_is_settled_again(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(100, others: 300);
+        $spent = [$this->share($grant, GrantShareKind::Spent, 40_000)];
+        $paid = $this->anEntry(cents: 40_000, on: '2026-02-01', grants: $spent, settles: $pending);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $undone = $this->reverse($paid->id, new ReversalDataDTO(new DateTimeImmutable('2027-02-01'), Money::fromCents(40_000), 'Contraasiento', 'Error', new GrantShareList($spent)));
+
+        $this->deleteEntry($undone->id);
+
+        $this->assertSame(0, $this->leftOf($pending));
     }
 
     /**

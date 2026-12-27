@@ -84,7 +84,7 @@ final class PendingActions
                     ->label(self::text('link.entries'))
                     ->helperText(static fn (TreasuryPendingModel $record): ?string => self::all($record)->count() > self::OFFERED ? self::text('link.oldest', ['count' => (string) self::OFFERED]) : null)
                     ->options(static fn (TreasuryPendingModel $record): array => self::entries($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [
-                        $entry->id => $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(Money::fromCents($entry->amount_cents)),
+                        $entry->id => self::optionOf($entry),
                     ])->all())
                     ->descriptions(static fn (TreasuryPendingModel $record): array => self::entries($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [$entry->id => $entry->category->name ?? ''])->all())
                     ->searchable()
@@ -118,6 +118,7 @@ final class PendingActions
                     EntryActions::tell(match ($refused->reason) {
                         EntryRefusal::ChangedMeanwhile => self::text('link.changed_meanwhile'),
                         EntryRefusal::PendingSettled => self::text('link.too_many'),
+                        EntryRefusal::RepaysNothingLeft => self::nothingLeftFor(self::entries($record)->firstWhere('id', $refused->entryId)),
                         default => EntryActions::refusal($refused->reason),
                     });
                     $action->halt();
@@ -315,6 +316,24 @@ final class PendingActions
             ->whereHas('fiscalYear', static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Open->value))
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * «01/02/2026 · Devolución · 100,00 €»
+     */
+    private static function optionOf(TreasuryEntryModel $entry): string
+    {
+        return $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(Money::fromCents($entry->amount_cents));
+    }
+
+    /**
+     * Which of the chosen ones settles nothing, once those before it have settled all that was left of its grant
+     */
+    private static function nothingLeftFor(?TreasuryEntryModel $entry): string
+    {
+        return $entry instanceof TreasuryEntryModel
+            ? self::text('link.nothing_left', ['entry' => self::optionOf($entry)])
+            : EntryActions::refusal(EntryRefusal::RepaysNothingLeft);
     }
 
     /**

@@ -69,13 +69,14 @@ Si se elimina el primer ejercicio para abrirlo con otro año, los datos de este 
 
 Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devolverlo después no cambia el resultado.
 
-1. **Al abrir**: apunta un pendiente por cada subvención, con lo que quedaba de ella. Es lo cobrado menos lo gastado antes.
+1. **Al abrir**: apunta un pendiente por cada subvención, con lo que quedaba de ella. Es lo cobrado menos lo gastado antes. Si juntas varias, la web no puede saber qué parte es de cada una.
 2. **Al gastarlo**: en cada gasto, elige el pendiente en **Cobra o paga un pendiente**.
 3. **Al devolverlo**: apúntalo como **Reintegro** y elige también el pendiente. Baja con cada devolución, aunque sea en años distintos.
 4. **Si al final no hay que devolverlo todo**: usa **Dar de baja** en lo que quede y contará como ingreso.
 
 - **Si devuelves más de lo que quedaba de esa subvención**, el resto cuenta como lo rebajado.
 - **Los intereses** no saldan el pendiente: cuentan como gasto.
+- **Si corriges o borras una devolución**, abre las otras que eligen ese pendiente y guárdalas de nuevo. Lo que salda cada una se decide al guardarla. Haz lo mismo si cambias en la ficha lo cobrado o lo gastado antes.
 
 ## Los plazos
 
