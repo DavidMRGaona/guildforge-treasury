@@ -341,6 +341,78 @@ final class TreasuryGrantResourceTest extends ModuleTestCase
         Livewire::test(ListTreasuryGrants::class)->mountAction(ChangeHistory::DELETED_GRANTS)->assertMountedActionModalSee(['Subvención borrada', 'Organismo: Ayuntamiento → nada']);
     }
 
+    public function test_closing_one_with_money_left_is_asked_with_how_much_there_is(): void
+    {
+        $grant = $this->aGrant();
+        $this->receive($this->model($grant), 100_000);
+        $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
+        $status = static fn (): string => TreasuryGrantModel::query()->findOrFail($grant->id)->status;
+
+        $page = Livewire::test(EditTreasuryGrant::class, ['record' => $grant->id])
+            ->fillForm(['status' => GrantStatus::Closed->value])
+            ->call('save')
+            ->assertActionMounted('closeWithMoneyLeft')
+            ->assertMountedActionModalSee(['Quedan 400,00 € sin gastar ni devolver', 'Lo que aún no haya contado cuenta en el primer ejercicio que siga abierto', 'tienen cuatro años', 'artículo 39 de la Ley 38/2003', 'de una comunidad autónoma o de una entidad privada'])
+            ->assertMountedActionModalDontSee(['que ya contaba la apertura', 'por cobrar']);
+        $this->assertSame(GrantStatus::Granted->value, $status());
+
+        // Without the box nothing is closed
+        $page->callMountedAction()->assertHasActionErrors(['confirmation' => 'accepted'])->assertActionMounted('closeWithMoneyLeft');
+        $this->assertSame(GrantStatus::Granted->value, $status());
+
+        // Somebody spends 100 € meanwhile: it is asked again with what there is now, and nothing is taken for it
+        $this->anEntry(cents: 10_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 10_000)]);
+        $page->setActionData(['confirmation' => true])->callMountedAction()
+            ->assertActionMounted('closeWithMoneyLeft')
+            ->assertMountedActionModalSee('Quedan 300,00 € sin gastar ni devolver')
+            ->assertActionDataSet(['confirmation' => false]);
+        $this->assertSame(GrantStatus::Granted->value, $status());
+
+        $page->setActionData(['confirmation' => true])->callMountedAction()->assertHasNoActionErrors()->assertRedirect(TreasuryGrantResource::getUrl('view', ['record' => $grant->id]));
+        $this->assertSame(GrantStatus::Closed->value, $status());
+        Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->assertSee('Como está cerrada, en las cuentas ya no sale como deuda de la subvención.');
+    }
+
+    public function test_closing_one_with_nothing_left_is_not_asked(): void
+    {
+        $grant = $this->aGrant();
+        $this->receive($this->model($grant), 100_000);
+        $this->anEntry(cents: 100_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 100_000)]);
+
+        Livewire::test(EditTreasuryGrant::class, ['record' => $grant->id])->fillForm(['status' => GrantStatus::Closed->value])->call('save')->assertActionNotMounted()->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('treasury_grants', ['id' => $grant->id, 'status' => GrantStatus::Closed->value]);
+    }
+
+    public function test_one_added_closed_is_asked_about_what_was_left_before_the_first_year(): void
+    {
+        $page = Livewire::test(CreateTreasuryGrant::class)
+            ->fillForm(['granter' => 'Ayuntamiento', 'reference' => '2025/3', 'activity_id' => $this->anActivity()->id, 'status' => GrantStatus::Closed->value, 'granted' => '1000', 'granted_on' => '2025-10-01'])
+            ->fillForm(['received_before' => '1000', 'spent_before' => '600'])
+            ->call('create')
+            ->assertActionMounted('closeWithMoneyLeft')
+            ->assertMountedActionModalSee(['Quedan 400,00 € que ya contaba la apertura', 'Cerrar la subvención no cambia nada de ese dinero en las cuentas', 'tienen cuatro años'])
+            ->assertMountedActionModalDontSee('sin gastar ni devolver');
+        $this->assertDatabaseCount('treasury_grants', 0);
+
+        $page->setActionData(['confirmation' => true])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertDatabaseHas('treasury_grants', ['reference' => '2025/3', 'status' => GrantStatus::Closed->value]);
+    }
+
+    /** Nobody has what never came in, so nobody can claim it */
+    public function test_what_is_still_to_be_collected_is_told_apart(): void
+    {
+        $title = 'Queda un cobro pendiente de esta subvención';
+        $modal = fn (int $counts, int $toCome, int $countsToCome) => Livewire::test(EditTreasuryGrant::class, ['record' => $this->aGrant(reference: '2026/'.$toCome)->id])
+            ->mountAction('closeWithMoneyLeft', ['counts' => $counts, 'of_the_opening' => 0, 'to_come' => $toCome, 'counts_to_come' => $countsToCome]);
+
+        $modal(0, 40_000, 0)
+            ->assertMountedActionModalSee([$title, 'Faltan por cobrar 400,00 € de la apertura', 'da de baja ese pendiente', 'Entiendo que ese cobro sigue pendiente'])
+            ->assertMountedActionModalDontSee(['sin gastar ni devolver', 'cuatro años', 'cuentan como ingreso']);
+        $modal(0, 40_001, 30_000)->assertMountedActionModalSee([$title, '300,00 € de ese cobro cuentan como ingreso'])->assertMountedActionModalDontSee('cuatro años');
+        $modal(10_000, 40_002, 0)->assertMountedActionModalSee(['Quedan 100,00 € sin gastar ni devolver', 'cuatro años', 'Faltan por cobrar 400,02 € de la apertura'])->assertMountedActionModalDontSee($title);
+    }
+
     public function test_one_changed_or_deleted_with_its_page_open_is_told(): void
     {
         $grant = $this->aGrant();

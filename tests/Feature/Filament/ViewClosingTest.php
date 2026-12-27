@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
+use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantAccountInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\AccountType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EquityKind;
@@ -22,6 +27,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ListFiscalYears;
@@ -58,6 +64,8 @@ final class ViewClosingTest extends ModuleTestCase
     protected ?string $moduleName = 'treasury';
 
     protected bool $autoEnableModule = true;
+
+    private const string MONEY_LEFT = 'Subvenciones cerradas en las que sobra dinero';
 
     private Account $bank;
 
@@ -299,6 +307,114 @@ final class ViewClosingTest extends ModuleTestCase
         $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Justified, ['granted' => Money::fromCents(1_000)]));
 
         $this->page()->assertSee('Antes de aprobar')->assertSee('Alguna subvención ha cambiado')->assertActionEnabled('approveYear')->assertSee('Queda por cobrar 20,00 €');
+    }
+
+    public function test_what_was_left_of_a_closed_grant_is_told_as_the_income_it_is(): void
+    {
+        $grant = $this->aGrant();
+        $this->anEntry(EntryKind::Income, 100_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
+        $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
+        $this->page()->assertSee('Queda sin gastar 400,00 €')->assertDontSee(self::MONEY_LEFT);
+
+        $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+        $this->page()
+            ->assertSee(self::MONEY_LEFT)
+            ->assertSee('Lo que no se ha gastado ni devuelto de ellas ya no es una deuda y cuenta como ingreso: Ayuntamiento · 2026/14.')
+            ->assertDontSee('Subvenciones cobradas y sin gastar')
+            ->assertDontSee('Queda sin gastar');
+
+        // It counted in its year: the following one has nothing to say of it
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertDontSee(self::MONEY_LEFT);
+    }
+
+    /** What it paid for was given up the year after: that year has the money, though the grant tells no income */
+    public function test_what_is_left_of_a_closed_grant_later_is_told_in_the_year_that_has_it(): void
+    {
+        $grant = $this->aGrant();
+        $this->anEntry(EntryKind::Income, 100_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
+        $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
+        $pending = $this->aPending($this->year, cents: 40_000, activityId: $grant->activityId, grantId: $grant->id);
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+        $this->page()->assertDontSee(self::MONEY_LEFT);
+
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->writeOff($pending->id, $next, 'Otros ingresos');
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertSee(self::MONEY_LEFT)->assertSee('Ayuntamiento · 2026/14');
+
+        // And only there
+        $this->approved($next);
+        $after = app(FiscalYearServiceInterface::class)->openNext(null);
+        Livewire::test(ViewClosing::class, ['record' => $after->id])->assertOk()->assertDontSee(self::MONEY_LEFT);
+    }
+
+    /** All of it had counted already, so the year after gets nothing, though there is more than what was granted */
+    public function test_a_closed_grant_cut_once_its_year_is_approved_is_not_told_in_the_next_one(): void
+    {
+        $grant = $this->aGrant();
+        $this->movesOf($grant, 100_000, 100_000);
+        $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+
+        $this->assertNothingIsLeftNextYear($grant, $this->grantData($grant->activityId, GrantStatus::Closed, ['granted' => Money::fromCents(60_000)]));
+    }
+
+    public function test_what_is_said_of_before_once_its_year_is_approved_is_not_told_in_the_next_one(): void
+    {
+        $activity = $this->anActivity()->id;
+        $data = fn (GrantStatus $status, int $spent): GrantDataDTO => $this->grantData($activity, $status, [
+            'granted' => Money::fromCents(150_000), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents($spent)),
+        ]);
+        $grant = app(GrantServiceInterface::class)->create($data(GrantStatus::Granted, 100_000), null);
+        $this->movesOf($grant, 50_000, 50_000);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed, 100_000));
+
+        $this->assertNothingIsLeftNextYear($grant, $data(GrantStatus::Closed, 60_000));
+    }
+
+    /** 900 € came in and 1.000 € were spent: what the accounts have over is still to be collected */
+    public function test_a_closed_grant_with_something_still_to_be_collected_has_no_money_left(): void
+    {
+        app(FiscalYearServiceInterface::class)->delete($this->year->id, null);
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [$this->pending(PendingDirection::Receivable, 'Subvención', 100_000)]));
+        $pendingId = TreasuryPendingModel::query()->sole()->id;
+        $activity = $this->anActivity()->id;
+        $data = fn (GrantStatus $status): GrantDataDTO => $this->grantData($activity, $status, ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(null, null, [$pendingId])]);
+        $grant = app(GrantServiceInterface::class)->create($data(GrantStatus::Granted), null);
+        $this->anEntry(EntryKind::Income, 60_000, categoryId: $this->usual('Subvenciones de la actividad'), settles: $pendingId);
+        $this->movesOf($grant, 30_000, 100_000);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+        $this->page()->assertDontSee(self::MONEY_LEFT);
+
+        // 200 € more come in, so 100 € of what came in are left
+        $this->editGrant($grant->id, $data(GrantStatus::Granted));
+        $this->movesOf($grant, 20_000, 0);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+        $this->page()->assertSee(self::MONEY_LEFT);
+    }
+
+    /**
+     * Its year approved, what is said of it is changed: it changes no figure of the next one
+     */
+    private function assertNothingIsLeftNextYear(Grant $grant, GrantDataDTO $data): void
+    {
+        $this->page()->assertDontSee(self::MONEY_LEFT);
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->closeGrant($grant->id, $data);
+
+        $this->assertSame(0, app(ClosingServiceInterface::class)->show($next->id)->accounts->balance->surplus->cents);
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertDontSee(self::MONEY_LEFT);
+    }
+
+    private function movesOf(Grant $grant, int $received, int $spent): void
+    {
+        $this->anEntry(EntryKind::Income, $received, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, $received)]);
+
+        if ($spent > 0) {
+            $this->anEntry(cents: $spent, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, $spent)]);
+        }
     }
 
     public function test_an_outdated_year_is_not_approved(): void

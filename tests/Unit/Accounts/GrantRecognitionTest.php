@@ -39,6 +39,18 @@ final class GrantRecognitionTest extends TestCase
             'closed: nothing else is expected' => [['granted' => 1_000, 'received' => 700, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 700], 700, 0, 0],
             'closed since, once the rest came in' => [['granted' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 900], 900, 0, 900],
             'closed since, once a part was given back' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'repaidInAll' => 200], 800, 0, -200],
+            // Closed with something neither spent nor given back: nobody waits for it
+            'closed with something left: it is income' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000], 1_000, 0, 0],
+            'closed with something left, owed in the year before' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000, 'before' => 600], 400, 0, 0],
+            'open again, once it had counted: it is owed again' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'before' => 1_000], -400, 0, -400],
+            'open again and given back: it costs what had counted' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'repaid' => 400, 'repaidNow' => 400, 'before' => 1_000], 0, 400, 0],
+            'closed since, and a part given back later: only the rest is income' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000, 'repaidInAll' => 100], 900, 0, -100],
+            'closed since, and a part spent later: only the rest is income' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000, 'spentInAll' => 900], 700, 0, -300],
+            'closed since, and all of it spent later: nothing changes' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000, 'spentInAll' => 1_000], 600, 0, -400],
+            'closed since, and not come in yet: nothing is income' => [['granted' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'spentInAll' => 600], 0, 0, 0],
+            'closed with something left of the opening: it was in the social fund' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'spent' => 600, 'isClosed' => true, 'receivedInAll' => 1_000, 'before' => 1_000], 0, 0, 0],
+            'closed with something left of the opening and of since' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 300, 'isClosed' => true, 'receivedInAll' => 1_500, 'before' => 1_000], 500, 0, 0],
+            'cut, and closed with nothing given back' => [['granted' => 600, 'received' => 1_000, 'spent' => 900, 'isClosed' => true, 'receivedInAll' => 1_000, 'before' => 600], 400, 0, 0],
             // What came in before the first year, or was to come in as it opened, is in its social fund
             'in the opening and not spent yet' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'before' => 1_000], 0, 0, 0],
             'in the opening and spent since: no income again' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'spent' => 300, 'before' => 1_000], 0, 0, 0],
@@ -93,7 +105,13 @@ final class GrantRecognitionTest extends TestCase
                             }
 
                             foreach ([false, true] as $isClosed) {
-                                $this->compare($before, $spent, $granted, $years, $isClosed);
+                                $this->compare($before, $spent, $granted, $years, [$isClosed, $isClosed, $isClosed]);
+                                $compared += 3;
+                            }
+
+                            // Each year approved before the next one: closed, it opens again to give money back, and is closed for good or not
+                            foreach ([[true, false, true], [true, true, false], [false, true, true]] as $closed) {
+                                $this->compare($before, $spent, $granted, $years, $closed, areApproved: true);
                                 $compared += 3;
                             }
                         }
@@ -145,15 +163,29 @@ final class GrantRecognitionTest extends TestCase
     /**
      * @param  list<int>  $granted
      * @param  list<array{int, int, int}>  $years
+     * @param  list<bool>  $closed  whether it was at the end of each year
+     * @param  bool  $areApproved  whether each year was approved before anything of the next one was known
      */
-    private function compare(int $before, int $spent, array $granted, array $years, bool $isClosed): void
+    private function compare(int $before, int $spent, array $granted, array $years, array $closed, bool $areApproved = false): void
     {
         $euros = static fn (int $amount): Money => Money::fromCents($amount * 100);
         $paper = new GrantOnPaper($before, $spent);
-        [$inAll, $backInAll] = [$before + array_sum(array_column($years, 0)), array_sum(array_column($years, 2))];
         [$repaid, $position] = [0, 0];
 
         foreach ($years as $number => [$in, $out, $back]) {
+            $isClosed = $closed[$number];
+            // All that was known when the accounts of the year were made
+            $known = $areApproved ? array_slice($years, 0, $number + 1) : $years;
+            [$inAll, $backInAll] = [$before + array_sum(array_column($known, 0)), array_sum(array_column($known, 2))];
+            $spentInAll = $spent + array_sum(array_column($known, 1));
+            $inTheEnd = new GrantOnPaper($before, $spent);
+
+            foreach ($known as [$laterIn, $laterOut, $laterBack]) {
+                $inTheEnd->comesIn($laterIn);
+                $inTheEnd->isSpent($laterOut);
+                $inTheEnd->isGivenBack($laterBack, 0);
+            }
+
             // As the accounts do: from where the ones of the year before left it
             $earnedBefore = $position + $paper->came - $repaid;
             $paper->granted = $granted[$number];
@@ -163,13 +195,13 @@ final class GrantRecognitionTest extends TestCase
             $repaid += $back;
             $told = new GrantRecognition(
                 granted: $euros($granted[$number]), isGrantedByThen: true, isClosed: $isClosed, received: $euros($paper->came), spent: $euros($paper->spent), repaid: $euros($repaid),
-                receivedInYear: $euros($in), repaidInYear: $euros($back), receivedInAll: $euros($inAll), repaidInAll: $euros($backInAll),
-                earnedBefore: $euros($earnedBefore), already: $euros($before), lost: Money::zero(),
+                receivedInYear: $euros($in), repaidInYear: $euros($back), receivedInAll: $euros($inAll), repaidInAll: $euros($backInAll), spentInAll: $euros($spentInAll),
+                earnedBefore: $euros($earnedBefore), already: $euros($before), lost: Money::zero(), lostInAll: Money::zero(),
             );
-            $owed = $paper->owed($isClosed ? $inAll - $backInAll : null);
+            $owed = $isClosed ? $paper->owedOnceClosed($inAll - $backInAll, $inTheEnd->leftSinceTheOpening()) : $paper->owed(null);
             $was = $position;
             $position = intdiv($told->position()->cents, 100);
-            $case = json_encode(['before' => $before, 'spent' => $spent, 'granted' => $granted, 'years' => $years, 'closed' => $isClosed, 'year' => $number + 1]);
+            $case = json_encode(['before' => $before, 'spent' => $spent, 'granted' => $granted, 'years' => $years, 'closed' => $closed, 'approved' => $areApproved, 'year' => $number + 1]);
 
             // What the grant tells, and what is left of the opening, are all that is owed and no more
             if ($owed !== $paper->leftOfTheOpening - $position) {
@@ -187,6 +219,18 @@ final class GrantRecognitionTest extends TestCase
             if ($told->income()->minus($told->repaidCost())->cents !== ($position - $was + $in - $back) * 100) {
                 $this->fail('Another result in '.$case);
             }
+
+            // What closing it lets go is what would be owed were it open, less what is owed all the same
+            $ifOpen = max(0, $paper->owed(null) - $paper->leftOfTheOpening);
+
+            if ($told->letGo()->cents !== ($isClosed ? max(0, $ifOpen - max(0, -$position)) * 100 : 0)) {
+                $this->fail('Another amount let go in '.$case);
+            }
+        }
+
+        // Closed, in the end it owes nothing: all that came in since the opening and stayed was income
+        if ($closed[2] && $position !== 0) {
+            $this->fail('Something is left of one closed: '.json_encode([$before, $spent, $granted, $years]));
         }
     }
 
@@ -209,9 +253,11 @@ final class GrantRecognitionTest extends TestCase
             repaidInYear: $euros('repaidNow'),
             receivedInAll: $euros('receivedInAll'),
             repaidInAll: $euros('repaidInAll'),
+            spentInAll: $euros(isset($data['spentInAll']) ? 'spentInAll' : 'spent'),
             earnedBefore: $euros('before'),
             already: $euros('already'),
             lost: $euros('lost'),
+            lostInAll: $euros('lost'),
         );
 
         $this->assertSame([$income, $cost, $position], array_map(

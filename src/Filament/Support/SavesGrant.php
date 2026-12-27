@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantRefusal;
+use Modules\Treasury\Domain\Exceptions\GrantLeavesMoneyException;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 
@@ -20,6 +21,8 @@ use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
  */
 trait SavesGrant
 {
+    use ConfirmsMoneyLeft;
+
     /**
      * @param  array<string, mixed>  $data
      * @param  Closure(GrantDataDTO, ?string): Grant  $save  given who saves it
@@ -27,7 +30,11 @@ trait SavesGrant
     protected function saveGrant(array $data, Closure $save): Grant
     {
         try {
-            return $save(GrantForm::read($data), EntryActions::actor());
+            return $save(GrantForm::read($data, $this->acceptedLeft), EntryActions::actor());
+        } catch (GrantLeavesMoneyException $asked) {
+            $this->askAboutMoneyLeft($asked->left);
+
+            throw new Halt($asked->getMessage(), $asked->getCode(), $asked);
         } catch (GrantRefusedException $refused) {
             $message = GrantActions::refusal($refused->reason);
             $field = match ($refused->reason) {

@@ -156,7 +156,7 @@ final class GrantsCutTest extends ModuleTestCase
         $this->giveBack($grant, $cents('backLater'), '2027-01-20', $next);
 
         if ($said['closed'] ?? false) {
-            $this->editGrant($grant->id, $data(true, GrantStatus::Closed));
+            $this->closeGrant($grant->id, $data(true, GrantStatus::Closed));
         }
 
         $this->assertSame([$first, $second], [$this->told($year), $this->told($next)]);

@@ -50,6 +50,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Exceptions\GrantLeavesMoneyException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
@@ -259,6 +260,18 @@ trait CreatesTreasury
     protected function editGrant(string $id, GrantDataDTO $data, ?string $actorId = null): Grant
     {
         return app(GrantServiceInterface::class)->update($id, $data, app(GrantRepositoryInterface::class)->find($id)?->fingerprint() ?? '', $actorId);
+    }
+
+    /**
+     * Edits a grant as editGrant(), and when it is closed with money left over, takes it
+     */
+    protected function closeGrant(string $id, GrantDataDTO $data, ?string $actorId = null): Grant
+    {
+        try {
+            return $this->editGrant($id, $data, $actorId);
+        } catch (GrantLeavesMoneyException $asked) {
+            return $this->editGrant($id, $data->accepting($asked->left), $actorId);
+        }
     }
 
     protected function share(Grant $grant, GrantShareKind $kind, int $cents): GrantShare

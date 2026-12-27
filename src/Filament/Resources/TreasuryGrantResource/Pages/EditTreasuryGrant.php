@@ -83,6 +83,11 @@ final class EditTreasuryGrant extends EditRecord
         return $record->refresh();
     }
 
+    protected function saveClosing(): void
+    {
+        $this->save();
+    }
+
     protected function getRedirectUrl(): string
     {
         return TreasuryGrantResource::getUrl('view', ['record' => $this->getRecord()]);

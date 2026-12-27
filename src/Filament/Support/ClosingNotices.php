@@ -73,7 +73,7 @@ final class ClosingNotices
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
             self::named('grants_closed', array_values(array_map(
                 static fn (GrantOutcome $grant): string => $grant->label(),
-                array_filter($accounts->grants, static fn (GrantOutcome $grant): bool => $grant->status === GrantStatus::Closed && $grant->position->cents !== 0),
+                array_filter($accounts->grants, static fn (GrantOutcome $grant): bool => $grant->leavesMoneyInYear()),
             )), $grantsPage),
             self::named('third_parties', $items(BalanceSection::ThirdParties), TreasuryEntryResource::getUrl()),
             self::named('third_party_advances', $items(BalanceSection::ThirdPartyAdvances), TreasuryEntryResource::getUrl()),

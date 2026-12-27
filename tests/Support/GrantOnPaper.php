@@ -72,6 +72,29 @@ final class GrantOnPaper
         return $owed >= 0 || $final !== null ? $owed : max($owed, min(0, $this->came - $this->granted));
     }
 
+    /**
+     * What is left in the end of what came in since the opening, neither spent nor given back: once the
+     * grant is closed nobody waits for it, and it is the association's. Asked once all has happened.
+     */
+    public function leftSinceTheOpening(): int
+    {
+        return max(0, $this->kept - $this->spent) - $this->leftOfTheOpening;
+    }
+
+    /**
+     * What is owed of one closed: what was kept in the end is right, and of what is there now, what will
+     * stay is owed to nobody from the day it is there. The opening's is as it was.
+     *
+     * @param  int  $final  what was kept in the end
+     * @param  int  $stays  leftSinceTheOpening(), in the end
+     */
+    public function owedOnceClosed(int $final, int $stays): int
+    {
+        $owed = $this->owed($final);
+
+        return $owed <= $this->leftOfTheOpening ? $owed : max($this->leftOfTheOpening, $owed - $stays);
+    }
+
     private function takeFromTheOpening(int $euros): int
     {
         $taken = min($this->leftOfTheOpening, $euros);
