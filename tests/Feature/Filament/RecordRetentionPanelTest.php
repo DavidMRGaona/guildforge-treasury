@@ -6,6 +6,7 @@ namespace Modules\Treasury\Tests\Feature\Filament;
 
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use Illuminate\Contracts\View\View;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
@@ -108,11 +109,13 @@ final class RecordRetentionPanelTest extends ModuleTestCase
         $this->travelTo('2037-03-02 10:00:00');
         app(RecordRetentionInterface::class)->forgetOld();
 
-        $history = $this->entryPage()->instance()->getAction(ChangeHistory::ENTRY)?->record(TreasuryEntryModel::query()->find($this->entry->id))->getModalContent()?->render();
+        $content = $this->entryPage()->instance()->getAction(ChangeHistory::ENTRY)?->record(TreasuryEntryModel::query()->find($this->entry->id))->getModalContent();
+        $this->assertInstanceOf(View::class, $content);
+        $history = $content->render();
 
-        $this->assertStringContainsString('Proveedor o pagador, notas o justificantes: borrado al acabar su plazo', (string) $history);
-        $this->assertStringContainsString('10,00', (string) $history);
-        $this->assertStringNotContainsString('Imprenta', (string) $history);
+        $this->assertStringContainsString('Proveedor o pagador, notas o justificantes: borrado al acabar su plazo', $history);
+        $this->assertStringContainsString('10,00', $history);
+        $this->assertStringNotContainsString('Imprenta', $history);
     }
 
     private function keptFor(FakeRetentionPolicy $policy): void
@@ -126,11 +129,17 @@ final class RecordRetentionPanelTest extends ModuleTestCase
         $this->approved($this->year);
     }
 
+    /**
+     * @return Testable<ViewClosing>
+     */
     private function closingPage(): Testable
     {
         return Livewire::test(ViewClosing::class, ['record' => $this->year->id]);
     }
 
+    /**
+     * @return Testable<ViewTreasuryEntry>
+     */
     private function entryPage(): Testable
     {
         return Livewire::test(ViewTreasuryEntry::class, ['record' => $this->entry->id]);

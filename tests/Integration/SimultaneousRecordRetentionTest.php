@@ -10,10 +10,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
+use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Services\UsualCategories;
@@ -77,12 +79,9 @@ final class SimultaneousRecordRetentionTest extends ModuleTestCase
     public function test_a_grant_that_is_being_opened_again_is_waited_for_and_keeps_its_own(): void
     {
         $this->onTwoConnections(function (string $other): void {
-            $grant = null;
-            $entry = $this->anOldEntry(function () use (&$grant): array {
-                $grant = $this->aGrant();
-
-                return ['activityId' => $grant->activityId, 'grants' => [$this->share($grant, GrantShareKind::Spent, 1_000)]];
-            });
+            $entry = $this->anOldEntry(isOfGrant: true);
+            $grant = app(GrantRepositoryInterface::class)->find((string) DB::table('treasury_grants')->value('id'));
+            $this->assertInstanceOf(Grant::class, $grant);
             $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
             $first = DB::getDefaultConnection();
             DB::beginTransaction();
@@ -99,21 +98,26 @@ final class SimultaneousRecordRetentionTest extends ModuleTestCase
 
     /**
      * One of a year approved longer ago than the period
-     *
-     * @param  (Closure(): array<string, mixed>)|null  $of
      */
-    private function anOldEntry(?Closure $of = null): string
+    private function anOldEntry(bool $isOfGrant = false): string
     {
         $this->travelTo('2026-06-15 10:00:00');
         // Another of these tests may have deleted them
         app(UsualCategories::class)->create();
         $year = $this->firstYear();
-        $entry = $this->anEntry(...[...($of instanceof Closure ? $of() : [])])->id;
+        $entry = $isOfGrant ? $this->anEntryOfAGrant() : $this->anEntry()->id;
         $this->travelTo('2027-03-01 10:00:00');
         $this->approved($year);
         $this->travelTo('2040-01-01 10:00:00');
 
         return $entry;
+    }
+
+    private function anEntryOfAGrant(): string
+    {
+        $grant = $this->aGrant();
+
+        return $this->anEntry(activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 1_000)])->id;
     }
 
     private function forget(): int
