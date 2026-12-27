@@ -16,8 +16,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantMod
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * «Cuenta justificativa» of a grant: its sheet to print and its workbook. Both only read, so they are
- * marked for a read-only impersonation, and both need `treasury.view_any`.
+ * «Cuenta justificativa» of a grant: its sheet to print, its workbook and its vouchers together. The
+ * first two only read, so they are marked for a read-only impersonation. All need `treasury.view_any`.
  */
 final class GrantAccountActions
 {
@@ -30,7 +30,7 @@ final class GrantAccountActions
      */
     public static function menu(): ActionGroup
     {
-        return ActionGroup::make([self::print(), self::xlsx()])
+        return ActionGroup::make([self::print(), self::xlsx(), VoucherArchiveAction::make()])
             ->label(GrantAccountTexts::text('label'))
             ->icon('heroicon-o-document-text')
             ->color('gray')

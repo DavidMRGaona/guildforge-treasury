@@ -14,12 +14,15 @@ use Modules\Treasury\Application\DTOs\NameMatchDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\NameRemovalInterface;
 use Modules\Treasury\Application\Services\NameSearchInterface;
+use Modules\Treasury\Application\Services\VoucherArchivesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
+use Modules\Treasury\Tests\Support\KeepsVoucherArchives;
+use Modules\Treasury\Tests\Support\SpendsGrants;
 use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -32,6 +35,8 @@ final class UninstallTest extends ModuleTestCase
 {
     use CreatesTreasury;
     use FollowsPayments;
+    use KeepsVoucherArchives;
+    use SpendsGrants;
     use StoresVoucherFiles;
 
     protected ?string $moduleName = 'treasury';
@@ -83,6 +88,22 @@ final class UninstallTest extends ModuleTestCase
         $this->assertDatabaseMissing('treasury_annual_accounts', ['names_removed_at' => null]);
 
         $this->uninstalled();
+    }
+
+    /**
+     * The ZIPs have data of people, and nobody would know of them any more
+     */
+    public function test_the_zips_of_vouchers_go_with_it(): void
+    {
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $this->spent($grant, 1_000, vouchers: [$this->withFile()]);
+        app(VoucherArchivesInterface::class)->request($grant->id, null);
+        $this->assertCount(1, $this->archiveFiles());
+
+        $this->uninstalled();
+
+        $this->assertDirectoryDoesNotExist($this->archiveFolder());
     }
 
     private function uninstalled(): void

@@ -59,6 +59,8 @@ final class NameSearchTest extends ModuleTestCase
         'treasury_statement_imports.format', 'treasury_statement_imports.imported_by',
         'treasury_statement_lines.text_key', 'treasury_statement_lines.discard_reason', 'treasury_statement_lines.discarded_by',
         'treasury_statement_matches.matched_by',
+        // Ids of vouchers, and a random name
+        'treasury_voucher_archives.status', 'treasury_voucher_archives.file', 'treasury_voucher_archives.fingerprint', 'treasury_voucher_archives.unreadable',
         'treasury_vouchers.file_path', 'treasury_vouchers.file_kind',
         'treasury_write_offs.created_by',
     ];

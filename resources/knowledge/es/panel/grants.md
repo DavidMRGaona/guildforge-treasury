@@ -5,7 +5,7 @@ summary: Qué gastos cuentan, qué plazos hay, qué hay que anunciar y cómo sal
 category: association
 audience: panel
 order: 55
-keywords: [transparencia, portal de transparencia, publicar, subvención, subvencion, subvenciones, ayuda, ayudas, ayuntamiento, convocatoria, bases, justificar, justificación, cuenta justificativa, memoria de actuación, plazo, prórroga, imputar, remanente, reintegro, devolver, publicidad, logotipo, cartel, premio, nif, factura]
+keywords: [transparencia, portal de transparencia, publicar, subvención, subvencion, subvenciones, ayuda, ayudas, ayuntamiento, convocatoria, bases, justificar, justificación, cuenta justificativa, memoria de actuación, plazo, prórroga, imputar, remanente, reintegro, devolver, publicidad, logotipo, cartel, premio, nif, factura, justificantes, zip, descargar]
 related: [treasury.panel.budgets, treasury.panel.ledger, treasury.panel.closing, treasury.panel.treasury]
 conditions:
   permissions:
@@ -13,7 +13,7 @@ conditions:
 ---
 Una subvención paga una actividad concreta, dentro de unos plazos, y hay que demostrar en qué se gastó. La tesorería guarda sus datos, suma lo que se le imputa y prepara la cuenta justificativa. Lo que manda siempre son **las bases de la convocatoria**: léelas antes de gastar.
 
-Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descargar la cuenta justificativa, **Ver la tesorería**.
+Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descargar la cuenta justificativa y los justificantes, **Ver la tesorería**.
 
 ## Los pasos
 
@@ -88,7 +88,24 @@ Es la **simplificada** (artículo 75 del Real Decreto 887/2006). Vale para subve
 
 Lleva la memoria, la relación de todos los gastos de la actividad, las desviaciones frente al presupuesto, los demás ingresos y los cobros con lo que ha sobrado. Para que salga completa, cada gasto necesita proveedor, y cada justificante su número, su fecha de emisión y el NIF.
 
-En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Si hubo gastos antes de usar la tesorería, sale solo el total: añade a mano su detalle. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: descárgalos uno a uno desde cada entrada si os los piden.
+En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Si hubo gastos antes de usar la tesorería, sale solo el total: añade a mano su detalle. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: se descargan aparte.
+
+## Descargar los justificantes
+
+Si os piden las facturas y los tiques, abre **Cuenta justificativa** en la ficha y elige **Descargar los justificantes**.
+
+1. Mira cuántos ficheros hay y si falta alguno. Los justificantes que son solo un enlace no van en el ZIP.
+2. Pulsa **Preparar el ZIP**. Puedes cerrar la ventana: te llega un aviso a la campana cuando está listo.
+3. Pulsa **Descargar el ZIP**.
+
+- **Qué lleva**: los ficheros de los gastos imputados a la subvención, numerados en el orden de la cuenta justificativa. Los gastos anulados con un contraasiento no van.
+- **Lo gastado antes de usar la tesorería**: sus justificantes no están en la web, así que no van en el ZIP. Añádelos a mano.
+- **La relación de justificantes**: una hoja de cálculo dentro del ZIP que dice de qué gasto es cada fichero, y qué gastos tienen solo un enlace o no tienen nada.
+- **Cuánto dura**: tres días. Se borra antes si cambia algo de lo que lleva, por ejemplo un concepto o un justificante. Siempre puedes preparar otro.
+- **Quién lo descarga**: cualquiera con **Ver la tesorería**. Solo recibe el aviso quien lo ha pedido.
+- **El máximo** son 200 MB entre todos los ficheros. Si os pasáis, descárgalos uno a uno desde cada entrada.
+
+El ZIP lleva los datos de las personas que salen en las facturas. Entrégalo solo a quien concede la subvención y borra tu copia cuando ya no la necesites: la web no puede borrarla por ti.
 
 ## Si sobra dinero
 
@@ -115,6 +132,7 @@ La ficha avisa de lo que conviene mirar antes de justificar: gastos fuera de pla
 - **No puedes elegir la subvención en una entrada**: tiene que estar **Concedida**, o **Justificada** para un cobro o un reintegro. Un ingreso, además, tiene que estar en la partida de subvenciones.
 - **"Cobros de subvenciones sin imputar"**: hay un ingreso que no dice de cuál es. Ábrelo en el libro y dilo.
 - **No sale un gasto en Imputar gastos**: comprueba que tenga puesta la actividad y que su ejercicio esté abierto.
+- **"No se ha podido preparar"**: si dice qué fichero falla, ábrelo desde su entrada. Si tampoco se abre allí, quítalo y vuelve a adjuntarlo. Si dice que ahora no se pueden leer los ficheros guardados, espera un rato antes de quitar nada. Mientras falle uno no hay ZIP, para que no presentes uno al que le falta algo.
 - **No puedes borrarla**: tiene cobros, gastos o pendientes imputados, o datos de antes de usar la tesorería. Quítaselos antes o déjala en **Cerrada**. Si ya sale en unas cuentas cerradas o aprobadas, solo queda **Cerrada**.
 - **No sale el apartado de lo de antes**: la **Fecha de concesión** tiene que ser anterior al primer ejercicio, y la subvención, estar **Concedida**, **Justificada** o **Cerrada**.
 - **No puedes cambiar su actividad**: tiene entradas de un ejercicio aprobado.

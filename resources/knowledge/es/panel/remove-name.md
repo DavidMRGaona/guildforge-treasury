@@ -58,6 +58,8 @@ En su lugar queda "[nombre retirado]", o "[…]" si no cabe. Un NIF o un IBAN se
 
 Si una subvención se llamaba así, se borran sus avisos de la campana. El del plazo se vuelve a mandar sin el nombre. Quien la tuviera silenciada tiene que silenciarla otra vez.
 
+Si un ZIP de justificantes preparado para una subvención lleva ese texto, se borra al momento. Hay que preparar otro.
+
 ## Lo que hay que hacer a mano
 
 - **Los ficheros de los justificantes.** La página no mira dentro. Ábrelos y, si hace falta, cámbialos por otros.

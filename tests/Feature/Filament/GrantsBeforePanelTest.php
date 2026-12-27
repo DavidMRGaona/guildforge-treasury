@@ -37,6 +37,7 @@ use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasury
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\GrantAccountActions;
+use Modules\Treasury\Filament\Support\VoucherArchiveAction;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
@@ -182,6 +183,16 @@ final class GrantsBeforePanelTest extends ModuleTestCase
 
         // Without any expense in the ledger it is said as well
         $this->assertStringContainsString($byHand, Livewire::test(PrintGrantAccount::class, ['record' => $this->under(new GrantBefore(spent: Money::fromCents(40_000)))->id])->html());
+    }
+
+    /** With a voucher to download or without any */
+    public function test_the_zip_of_vouchers_says_that_those_of_before_are_not_in_it(): void
+    {
+        $dialog = static fn (Grant $grant) => Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->mountAction(VoucherArchiveAction::NAME);
+
+        $dialog($this->under(new GrantBefore(spent: Money::fromCents(50_000))))
+            ->assertMountedActionModalSee('Los justificantes de lo gastado antes de empezar a usar la tesorería (500,00 €) no están en la web. Añádelos a mano.');
+        $dialog($this->under(new GrantBefore(Money::fromCents(50_000))))->assertMountedActionModalDontSee('no están en la web');
     }
 
     public function test_its_history_and_every_refusal_have_their_text(): void
