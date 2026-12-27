@@ -98,6 +98,7 @@ final class VoucherArchivesTest extends ModuleTestCase
         $this->assertSame(['Relación de justificantes.xlsx', '001 2026-03-01 Dados de Ana García F-1.pdf', '002 2026-03-01 Dados de Ana García F-2.png'], array_keys($files));
         $this->assertSame(['%PDF-1.4 uno', 'dos'], array_slice(array_values($files), 1));
         $this->assertCount(4, $this->workbook($files['Relación de justificantes.xlsx'])['Justificantes']);
+        $this->assertSame('Justificantes Ayuntamiento · 2026/14', $this->titleOf($files['Relación de justificantes.xlsx']));
         Notification::assertSentToTimes($this->user, VoucherArchiveNotification::class, 1);
     }
 
@@ -284,6 +285,7 @@ final class VoucherArchivesTest extends ModuleTestCase
             'not of the grant any more' => [static fn (self $test): Entry => $test->editEntry($test->entry->id, $test->spending($test->grant, 1_000, 0, 'Dados de Ana García'))],
             'an entry deleted' => [static fn (self $test) => $test->deleteEntry($test->entry->id)],
             'another expense' => [static fn (self $test): Entry => $test->spent($test->grant, 500)],
+            'the grant with another name' => [static fn (self $test) => $test->editGrant($test->grant->id, $test->grantData($test->grant->activityId, data: ['granter' => 'Diputación']))],
             'a category with another name' => [static fn (self $test) => $test->editCategory($test->usual('Premios en especie'), new CategoryDataDTO('Premios', CategoryType::Expense, ModelLine::OtherCosts, isPrize: true))],
         ];
     }

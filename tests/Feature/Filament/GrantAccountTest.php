@@ -158,6 +158,7 @@ final class GrantAccountTest extends ModuleTestCase
             ->assertActionHasUrl(GrantAccountActions::PRINT, TreasuryGrantResource::getUrl('account', ['record' => $grant->id]))
             ->callAction(GrantAccountActions::XLSX)
             ->assertFileDownloaded('cuenta-justificativa-ayuntamiento-202614.xlsx');
+        $this->assertSame('Cuenta justificativa Ayuntamiento · 2026/14', $this->titleOf((string) base64_decode((string) data_get($page->__get('effects'), 'download.content'), true)));
         foreach ([GrantAccountActions::PRINT, GrantAccountActions::XLSX] as $name) {
             $this->assertTrue(ReadOnlyActions::allows($page->instance()->getAction($name) ?? $this->fail($name)));
         }
@@ -353,6 +354,6 @@ final class GrantAccountTest extends ModuleTestCase
      */
     private function read(Grant $grant): array
     {
-        return $this->workbook(app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id))));
+        return $this->workbook(app(XlsxWorkbook::class)->bytes(GrantAccountTexts::sheets(app(GrantAccountInterface::class)->of($grant->id)), 'Cuenta justificativa'));
     }
 }

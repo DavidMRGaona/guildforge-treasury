@@ -43,8 +43,9 @@ final class ExportAction
      * @param  class-string<Model>  $model  whose policy decides
      * @param  Closure(object, Model|null, string): non-empty-list<ExportSheet>  $sheets  given the page, its record and the format; of CSV only the first is written
      * @param  Closure(Model|null): string  $fileName  without its extension
+     * @param  Closure(Model|null): string  $title  which document it is, for the properties of the workbook
      */
-    public static function make(string $text, string $model, Closure $sheets, Closure $fileName): Action
+    public static function make(string $text, string $model, Closure $sheets, Closure $fileName, Closure $title): Action
     {
         return ReadOnlyActions::allow(Action::make(self::NAME)
             ->label(self::text('label'))
@@ -62,10 +63,10 @@ final class ExportAction
                     ->required(),
             ])
             ->modalSubmitActionLabel(self::text('submit'))
-            ->action(static function (object $livewire, ?Model $record, array $data) use ($sheets, $fileName): ?StreamedResponse {
+            ->action(static function (object $livewire, ?Model $record, array $data) use ($sheets, $fileName, $title): ?StreamedResponse {
                 $format = $data['format'] === self::CSV ? self::CSV : self::XLSX;
 
-                return self::download(static fn (): array => $sheets($livewire, $record, $format), static fn (): string => $fileName($record), $format);
+                return self::download(static fn (): array => $sheets($livewire, $record, $format), static fn (): string => $fileName($record), static fn (): string => $title($record), $format);
             }));
     }
 
@@ -75,12 +76,13 @@ final class ExportAction
      *
      * @param  Closure(): non-empty-list<ExportSheet>  $sheets
      * @param  Closure(): string  $fileName  without its extension
+     * @param  Closure(): string  $title  which document it is, for the properties of the workbook
      */
-    public static function download(Closure $sheets, Closure $fileName, string $format = self::XLSX): ?StreamedResponse
+    public static function download(Closure $sheets, Closure $fileName, Closure $title, string $format = self::XLSX): ?StreamedResponse
     {
         try {
             $name = $fileName().'.'.$format;
-            $bytes = $format === self::CSV ? app(CsvFile::class)->bytes($sheets()[0]) : app(XlsxWorkbook::class)->bytes($sheets());
+            $bytes = $format === self::CSV ? app(CsvFile::class)->bytes($sheets()[0]) : app(XlsxWorkbook::class)->bytes($sheets(), $title());
         } catch (AnnualAccountsUnavailableException) {
             EntryActions::tell(TreasuryTexts::text('closing.unreadable.title'));
 

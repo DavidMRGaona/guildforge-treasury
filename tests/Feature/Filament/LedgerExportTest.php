@@ -89,9 +89,11 @@ final class LedgerExportTest extends ModuleTestCase
         $this->anEntry(EntryKind::Equity, 7_000, '2026-03-04', categoryId: $this->anEquityCategory('Préstamo de la federación', EquityKind::Loan)->id, movement: EquityMovement::LoanReceived, concept: 'Préstamo');
         $this->anEntry(EntryKind::Income, 1_050, '2026-03-05', concept: 'Rifa');
 
-        $sheets = $this->workbook($this->export(Livewire::test(ListTreasuryEntries::class), 'xlsx'));
+        $bytes = $this->export(Livewire::test(ListTreasuryEntries::class), 'xlsx');
+        $sheets = $this->workbook($bytes);
         $bank = 'Banco';
 
+        $this->assertSame('Libro de tesorería 15/06/2026', $this->titleOf($bytes));
         $this->assertSame(['Libro', 'Resumen'], array_keys($sheets));
         // The newest first, as in the list
         $this->assertSame([

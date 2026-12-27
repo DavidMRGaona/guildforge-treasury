@@ -8,6 +8,7 @@ use App\Application\Spreadsheets\FormulaGuard;
 use DateTimeInterface;
 use ErrorException;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Str;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\DateTimeCell;
@@ -19,6 +20,7 @@ use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Common\Exception\OpenSpoutException;
 use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Options;
+use OpenSpout\Writer\XLSX\Properties;
 use OpenSpout\Writer\XLSX\Writer;
 use RuntimeException;
 
@@ -41,6 +43,9 @@ final readonly class XlsxWorkbook
 
     private const string FOLDER = 'treasury-export-';
 
+    /** What XML cannot hold, however it is escaped */
+    private const string NOT_IN_XML = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]/u';
+
     /** Longer than any export takes: a folder older than this is of one that was cut short */
     private const int LEFT_AFTER_SECONDS = 3600;
 
@@ -51,10 +56,11 @@ final readonly class XlsxWorkbook
 
     /**
      * @param  non-empty-list<ExportSheet>  $sheets
+     * @param  string  $title  which document it is, for its properties: never who made it
      *
      * @throws RuntimeException when it cannot be written
      */
-    public function bytes(array $sheets): string
+    public function bytes(array $sheets, string $title): string
     {
         // All of it in a folder of its own: what is written has names in it, and openspout leaves its
         // parts behind when it cannot put them together
@@ -67,7 +73,7 @@ final readonly class XlsxWorkbook
         }
 
         try {
-            $this->write($folder, $sheets);
+            $this->write($folder, $sheets, $title);
             $bytes = file_get_contents($folder.DIRECTORY_SEPARATOR.self::FILE);
         } catch (OpenSpoutException $exception) {
             throw new RuntimeException('The export could not be written', $exception->getCode(), previous: $exception);
@@ -101,10 +107,12 @@ final readonly class XlsxWorkbook
     /**
      * @param  non-empty-list<ExportSheet>  $sheets
      */
-    private function write(string $folder, array $sheets): void
+    private function write(string $folder, array $sheets, string $title): void
     {
         $options = new Options;
         $options->setTempFolder($folder);
+        // The ones left out would go with the name of openspout, which escapes the title itself
+        $options->setProperties(new Properties(title: $this->oneLine($title), application: null, creator: null, lastModifiedBy: null));
         $writer = new Writer($options);
         $writer->openToFile($folder.DIRECTORY_SEPARATOR.self::FILE);
 
@@ -117,6 +125,11 @@ final readonly class XlsxWorkbook
             // Also after a failure, or its files stay open
             $writer->close();
         }
+    }
+
+    private function oneLine(string $text): string
+    {
+        return Str::squish((string) preg_replace(self::NOT_IN_XML, '', mb_scrub($text)));
     }
 
     private function writeSheet(Writer $writer, ExportSheet $sheet): void

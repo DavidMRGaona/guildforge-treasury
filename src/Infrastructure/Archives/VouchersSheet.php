@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Infrastructure\Archives;
 
+use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\GrantVoucherDTO;
 use Modules\Treasury\Application\DTOs\GrantVouchersDTO;
 use Modules\Treasury\Infrastructure\Export\ExportSheet;
@@ -44,8 +45,19 @@ final class VouchersSheet
         );
     }
 
-    private static function text(string $key): string
+    /**
+     * What the ZIP is called, as it reads
+     */
+    public static function title(GrantVouchersDTO $vouchers): string
     {
-        return (string) __('treasury::messages.grants.vouchers.'.$key);
+        return Str::ucfirst(self::text('file_name', ['grant' => $vouchers->grant]));
+    }
+
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private static function text(string $key, array $replace = []): string
+    {
+        return (string) __('treasury::messages.grants.vouchers.'.$key, $replace);
     }
 }

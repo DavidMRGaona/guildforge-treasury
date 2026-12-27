@@ -165,7 +165,7 @@ final class AnnualAccountsOutTest extends ModuleTestCase
         TreasuryAnnualAccountsModel::query()->update(['figures' => '{}']);
 
         $this->get(FiscalYearResource::getUrl('accounts-sheet', ['record' => $next->id]))->assertOk()->assertSee('No se puede leer la copia de las cuentas')->assertDontSee(['€', 'window.print()']);
-        ExportAction::download(static fn (): array => ClosingExport::sheets(app(ClosingServiceInterface::class)->show($next->id), null), static fn (): string => 'x');
+        ExportAction::download(static fn (): array => ClosingExport::sheets(app(ClosingServiceInterface::class)->show($next->id), null), static fn (): string => 'x', static fn (): string => 'X');
         $page->assertNotified('No se puede leer la copia de las cuentas');
     }
 
@@ -267,7 +267,7 @@ final class AnnualAccountsOutTest extends ModuleTestCase
 
         $this->closed($this->year);
         $page = Livewire::test(ViewClosing::class, ['record' => $this->year->id]);
-        $this->export($page, ExportAction::XLSX);
+        $this->assertSame('Cuentas anuales del ejercicio 2026', $this->titleOf($this->export($page, ExportAction::XLSX)));
         $page->assertFileDownloaded('cuentas-2026-sin-aprobar.xlsx');
     }
 
