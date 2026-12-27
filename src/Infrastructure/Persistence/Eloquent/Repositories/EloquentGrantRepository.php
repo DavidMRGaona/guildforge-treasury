@@ -22,22 +22,18 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
     {
         $model = TreasuryGrantModel::query()->find($id);
 
-        return $model instanceof TreasuryGrantModel ? new Grant(
-            id: $model->id,
-            granter: $model->granter,
-            reference: $model->reference,
-            activityId: $model->activity_id,
-            status: GrantStatus::from($model->status),
-            purpose: $model->purpose,
-            requested: $this->money($model->requested_cents),
-            granted: $this->money($model->granted_cents),
-            grantedOn: $this->day($model->granted_on),
-            runsFrom: $this->day($model->runs_from),
-            runsUntil: $this->day($model->runs_until),
-            justifyBy: $this->day($model->justify_by),
-            report: $model->report,
-            notes: $model->notes,
-        ) : null;
+        return $model instanceof TreasuryGrantModel ? $this->grant($model) : null;
+    }
+
+    public function awarded(): array
+    {
+        return array_values(TreasuryGrantModel::query()
+            ->whereIn('status', GrantStatus::awarded())
+            ->orderBy('granted_on')
+            ->orderBy('id')
+            ->get()
+            ->map($this->grant(...))
+            ->all());
     }
 
     public function names(): array
@@ -96,6 +92,26 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
 
         return TreasuryGrantShareModel::query()->where('grant_id', $id)->whereHas('entry.fiscalYear', $approved)->exists()
             || TreasuryPendingModel::query()->where('grant_id', $id)->whereHas('fiscalYear', $approved)->exists();
+    }
+
+    private function grant(TreasuryGrantModel $model): Grant
+    {
+        return new Grant(
+            id: $model->id,
+            granter: $model->granter,
+            reference: $model->reference,
+            activityId: $model->activity_id,
+            status: GrantStatus::from($model->status),
+            purpose: $model->purpose,
+            requested: $this->money($model->requested_cents),
+            granted: $this->money($model->granted_cents),
+            grantedOn: $this->day($model->granted_on),
+            runsFrom: $this->day($model->runs_from),
+            runsUntil: $this->day($model->runs_until),
+            justifyBy: $this->day($model->justify_by),
+            report: $model->report,
+            notes: $model->notes,
+        );
     }
 
     private function money(?int $cents): ?Money

@@ -747,6 +747,7 @@ return [
         'create' => 'Añadir una subvención',
         'see_entries' => 'Ver sus entradas',
         'no_report' => 'Sin escribir todavía',
+        'unsaid' => 'Sin indicar',
         'empty' => [
             'heading' => 'No hay subvenciones',
             'description' => 'Añade cada una cuando la solicites, con la actividad que paga. Si esperabas ver alguna, revisa los filtros.',

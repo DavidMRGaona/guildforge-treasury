@@ -11,6 +11,13 @@ interface GrantRepositoryInterface
     public function find(string $id): ?Grant;
 
     /**
+     * Every one somebody gave, also justified and closed, by the day it was granted
+     *
+     * @return list<Grant>
+     */
+    public function awarded(): array;
+
+    /**
      * What each one is called, by id
      *
      * @return array<string, string>
