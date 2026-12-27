@@ -28,7 +28,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingM
 final readonly class OpeningOfGrantsToPay
 {
     /**
-     * @param  array<string, int>  $again  what is pending again by the end of the year, once undone; in cents, by grant
+     * @param  array<string, int>  $again  what is still pending by the end of the year of those that give it back; in cents, by grant
      * @param  array<string, int>  $settledInYear  what giving money back settled in the year; below zero when more was undone
      */
     private function __construct(
@@ -40,29 +40,37 @@ final readonly class OpeningOfGrantsToPay
     {
         $byThen = TreasuryFiscalYearModel::query()->where('position', '<=', $year->position)->pluck('id')->all();
         $entries = self::entries()->whereIn('year', $byThen);
-        [$again, $settledInYear] = [[], []];
+        // Only giving money back says that what is pending was left of the grant: what it pays for may be a bill
+        $givers = $entries->where('kind', GrantShareKind::Repaid->value);
+        [$chosen, $settledInYear, $pendingBy, $left] = [[], [], [], []];
 
-        foreach ($entries as $entry) {
-            if ($entry->kind === GrantShareKind::Repaid->value && $entry->year === $year->id) {
+        foreach ($givers as $entry) {
+            $chosen[$entry->pending] = array_values(array_unique([...$chosen[$entry->pending] ?? [], $entry->grant]));
+
+            if ($entry->year === $year->id) {
                 $settledInYear[$entry->grant] = ($settledInYear[$entry->grant] ?? 0) + $entry->settled;
             }
         }
 
+        if ($chosen === []) {
+            return new self([], []);
+        }
+
         $pendings = TreasuryPendingModel::query()
-            ->whereKey($entries->pluck('pending')->unique()->all())
+            ->whereKey(array_keys($chosen))
             ->withSum(['entries as settled_by_then' => static fn ($settling) => $settling->whereIn('fiscal_year_id', $byThen)], 'settled_cents')
             ->withSum(['writeOffs as given_up_by_then' => static fn ($writeOffs) => $writeOffs->whereIn('fiscal_year_id', $byThen)], 'amount_cents')
             ->get();
 
         foreach ($pendings as $pending) {
-            $left = $pending->amount_cents - abs(self::cents($pending->getAttribute('settled_by_then'))) - self::cents($pending->getAttribute('given_up_by_then'));
-
-            foreach (OpeningGivenBack::pendingAgain($left, self::settledAfterEach($entries->where('pending', $pending->id))) as $grantId => $cents) {
-                $again[$grantId] = ($again[$grantId] ?? 0) + $cents;
-            }
+            $pendingBy[$pending->id] = $pending->amount_cents - abs(self::cents($pending->getAttribute('settled_by_then'))) - self::cents($pending->getAttribute('given_up_by_then'));
         }
 
-        return new self($again, $settledInYear);
+        foreach (self::leftAtTheOpening($givers->pluck('grant')->unique()->values()->all(), $year) as $grantId => $cents) {
+            $left[$grantId] = $cents - self::settledBy($entries->where('grant', $grantId));
+        }
+
+        return new self(OpeningGivenBack::stillPendingOf($left, $pendingBy, $chosen), $settledInYear);
     }
 
     /**
@@ -74,7 +82,7 @@ final readonly class OpeningOfGrantsToPay
      */
     public static function leftOf(string $grantId, FiscalYear $last, ?string $exceptEntryId): Money
     {
-        return Money::fromCents(max(0, self::leftAtTheOpening($grantId, $last) - self::settledBy(self::entries($grantId)->where('original', '!==', $exceptEntryId))));
+        return Money::fromCents(max(0, self::leftAtTheOpening([$grantId], $last)[$grantId] - self::settledBy(self::entries($grantId)->where('original', '!==', $exceptEntryId))));
     }
 
     /**
@@ -102,26 +110,36 @@ final readonly class OpeningOfGrantsToPay
         $settledAfter = self::settledBy($after);
 
         return $settledAfter > self::settledBy($entries)
-            && $settledAfter > self::leftAtTheOpening($grantId, $last)
+            && $settledAfter > self::leftAtTheOpening([$grantId], $last)[$grantId]
             // What only pays has no such limit: it may be a bill that the opening had
             && self::settledBy($after->where('kind', GrantShareKind::Repaid->value)) > 0;
     }
 
     /**
-     * What had come in of a grant and was not spent when the first year opened, as its page says; below
+     * What had come in of each grant and was not spent when the first year opened, as its page says; below
      * zero when more was spent
+     *
+     * @param  list<string>  $grantIds
+     * @param  FiscalYear  $year  until when what it had to collect may have been lost
+     * @return array<string, int> in cents, by grant
      */
-    private static function leftAtTheOpening(string $grantId, FiscalYear $last): int
+    private static function leftAtTheOpening(array $grantIds, FiscalYear $year): array
     {
-        $grant = TreasuryGrantModel::query()->find($grantId);
-        $toCollect = (int) TreasuryPendingModel::query()->ofOpeningToCollect()->where('grant_id', $grantId)->sum('amount_cents');
-        $lost = OpeningOfGrants::until($last)->lostInAll[$grantId] ?? 0;
+        $grants = TreasuryGrantModel::query()->findMany($grantIds)->keyBy('id');
+        $opening = OpeningOfGrants::until($year);
+        $left = [];
 
-        return (int) $grant?->received_before_cents + $toCollect - $lost - (int) $grant?->spent_before_cents;
+        foreach ($grantIds as $grantId) {
+            $grant = $grants->get($grantId);
+            $left[$grantId] = (int) $grant?->received_before_cents + ($opening->toCollect[$grantId] ?? 0) - ($opening->lost[$grantId] ?? 0) - (int) $grant?->spent_before_cents;
+        }
+
+        return $left;
     }
 
     /**
-     * What entries of one grant settle in all, whatever they settle
+     * What entries of one grant settle in all, whatever they settle, with what undoes them. Each settles for
+     * the grant no more than what is shared to it.
      *
      * @param  Collection<int, Settling>  $entries
      */
@@ -129,15 +147,15 @@ final readonly class OpeningOfGrantsToPay
     {
         $settled = 0;
 
-        foreach ($entries->groupBy('pending') as $ofOne) {
-            $settled += array_sum(array_map(static fn (array $after): int => (int) end($after), self::settledAfterEach($ofOne)));
+        foreach ($entries->groupBy('original') as $ofOne) {
+            $settled += (int) min($ofOne->sum('settled'), $ofOne->sum('shared'));
         }
 
         return $settled;
     }
 
     /**
-     * Every entry of a grant that settles any of it, and what undoes each, in the order they were entered
+     * Every entry of a grant that settles any of it, and what undoes each
      *
      * @return Collection<int, Settling>
      */
@@ -158,26 +176,6 @@ final readonly class OpeningOfGrantsToPay
                 'id' => (string) $row->id, 'original' => (string) $row->original, 'pending' => (string) $row->pending, 'grant' => (string) $row->grant_id, 'kind' => (string) $row->kind,
                 'year' => (string) $row->fiscal_year_id, 'settled' => -self::cents($row->settled_cents), 'shared' => self::cents($row->counted_cents),
             ]);
-    }
-
-    /**
-     * Of one thing pending: what the entries of each grant settle in all after each of them. An entry
-     * settles for a grant no more than what is shared to it.
-     *
-     * @param  Collection<int, Settling>  $entries
-     * @return array<string, list<int>> in cents, by grant
-     */
-    private static function settledAfterEach(Collection $entries): array
-    {
-        [$left, $after] = [[], []];
-
-        foreach ($entries as $entry) {
-            [$settled, $shared] = $left[$entry->grant][$entry->original] ?? [0, 0];
-            $left[$entry->grant][$entry->original] = [$settled + $entry->settled, $shared + $entry->shared];
-            $after[$entry->grant][] = array_sum(array_map(min(...), $left[$entry->grant]));
-        }
-
-        return $after;
     }
 
     private static function cents(mixed $sum): int
