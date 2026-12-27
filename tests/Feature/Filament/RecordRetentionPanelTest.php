@@ -152,7 +152,7 @@ final class RecordRetentionPanelTest extends ModuleTestCase
         app(RecordRetentionInterface::class)->forgetOld();
 
         Livewire::test(ViewTreasuryEntry::class, ['record' => $transfer->id])
-            ->assertSee('acabó el 02/03/2037. No tenía proveedor o pagador, notas ni justificantes.')
+            ->assertSee('acabó el 02/03/2037. Ese día no tenía proveedor o pagador, notas ni justificantes.')
             ->assertDontSee('borraron')
             ->assertActionHidden(EntryActions::VOUCHERS);
     }

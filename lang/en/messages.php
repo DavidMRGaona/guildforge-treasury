@@ -1115,7 +1115,7 @@ return [
     'entries' => [
         'forgotten' => [
             'title' => '{0} Who paid or was paid and the notes were deleted on :day, at the end of their period. It had no vouchers.|{1} Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had 1 voucher.|[2,*] Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had :count vouchers.',
-            'nothing' => 'The period to keep the data of this entry ended on :day. It said nobody who paid or was paid, and had no notes nor vouchers.',
+            'nothing' => 'The period to keep the data of this entry ended on :day. That day it said nobody who paid or was paid, and had no notes nor vouchers.',
             'explained' => 'The amount, the date, the category and the concept are kept. It takes no more vouchers. The period is chosen in Settings → Privacy.',
         ],
         'navigation' => 'Treasury',

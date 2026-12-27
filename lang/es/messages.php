@@ -1115,7 +1115,7 @@ return [
     'entries' => [
         'forgotten' => [
             'title' => '{0} El proveedor o pagador y las notas se borraron el :day, al acabar su plazo. No tenía justificantes.|{1} El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía 1 justificante.|[2,*] El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía :count justificantes.',
-            'nothing' => 'El plazo para guardar los datos de esta entrada acabó el :day. No tenía proveedor o pagador, notas ni justificantes.',
+            'nothing' => 'El plazo para guardar los datos de esta entrada acabó el :day. Ese día no tenía proveedor o pagador, notas ni justificantes.',
             'explained' => 'El importe, la fecha, la partida y el concepto se conservan. Ya no admite justificantes. El plazo se elige en Configuración → Privacidad.',
         ],
         'navigation' => 'Tesorería',

@@ -418,6 +418,23 @@ final class RecordRetentionTest extends ModuleTestCase
         $this->assertSame([[null, null], ['BIZUM DE LUIS GIL', 'De la cena']], $lines(), 'Nobody has approved the next year');
     }
 
+    public function test_what_never_got_in_goes_up_to_the_last_year_that_is_over(): void
+    {
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->waitingWithOneOf('2027-12-31');
+        $this->travelTo('2028-01-10 10:00:00');
+        $this->importFile((string) TreasuryAccountModel::query()->value('id'), $this->norma43($this->norma43Account([['260305', -500, 'BIZUM DE ANA PEREZ'], ['271231', -700, 'BIZUM DE LUIS GIL']], from: '260301', to: '271231')), fileAccount: 0);
+        $this->approvedOn('2028-02-01 10:00:00');
+        $this->approved($next);
+        $this->assertSame(2, TreasuryStatementLineModel::query()->whereNotNull('text')->count());
+
+        $this->travelTo('2036-01-01 10:00:00');
+        $this->forget();
+
+        $this->assertSame(0, TreasuryStatementLineModel::query()->whereNotNull('text')->count());
+        $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
     public function test_an_entry_whose_data_went_takes_no_more_vouchers(): void
     {
         $entry = $this->paidTo('Ana Pérez', vouchers: [$this->withFile()]);
