@@ -156,13 +156,14 @@ final class ViewClosing extends Page
                     ]),
                     $this->tab('balance', [$this->table(static fn (AnnualAccounts $accounts): array => ClosingTables::balance($accounts->balance))]),
                     $this->tab('budget', [
-                        TextEntry::make('budget_version')->hiddenLabel()->state(fn (): string => $this->budget()),
+                        TextEntry::make('budget_version')->label($this->text('budget_version'))->hiddenLabel()->state(fn (): string => $this->budget()),
                         $this->table(static fn (AnnualAccounts $accounts): array => ClosingTables::budget($accounts->budget)),
                     ]),
                     $this->tab('activities', [$this->tableOrNothing('activities', static fn (AnnualAccounts $accounts): array => ClosingTables::activities($accounts->activities))]),
                     $this->tab('grants', [$this->tableOrNothing('grants', static fn (AnnualAccounts $accounts): array => ClosingTables::grants($accounts->grants))]),
                     $this->tab('report', [
                         TextEntry::make('report')
+                            ->label($this->text('tabs.report'))
                             ->hiddenLabel()
                             ->state(fn (): ?string => $this->closing()->report->text)
                             ->extraAttributes(['style' => 'white-space: pre-line; overflow-wrap: anywhere'])
@@ -292,7 +293,7 @@ final class ViewClosing extends Page
         return Section::make()
             ->contained(false)
             ->schema([
-                TextEntry::make('no_'.$name)->hiddenLabel()->state($this->text($name.'.none'))->visible($isEmpty),
+                TextEntry::make('no_'.$name)->label($this->text('tabs.'.$name))->hiddenLabel()->state($this->text($name.'.none'))->visible($isEmpty),
                 $this->table($table)->hidden($isEmpty),
             ]);
     }

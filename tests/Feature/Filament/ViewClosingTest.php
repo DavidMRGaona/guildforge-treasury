@@ -115,7 +115,8 @@ final class ViewClosingTest extends ModuleTestCase
             ->assertSee('Hay saldos sin comprobar el 31/12/2026')
             ->assertSee('no coinciden con el libro: Banco, Caja.')
             ->assertSee('Un cobro de subvenciones sin imputar')
-            ->assertSee('Un gasto de una actividad subvencionada sin imputar')
+            ->assertSee('Un gasto de una actividad subvencionada sin imputar del todo')
+            ->assertSee('Si falta algo por imputar, saldrá menos. Si el resto lo paga la asociación, está bien así.')
             ->assertSee('Ayuntamiento · 2026/14 (1.000,00 €)')
             ->assertSee('Entradas de otros (50,00 €)')
             ->assertSee('Hay un borrador del presupuesto sin aprobar')
@@ -149,7 +150,7 @@ final class ViewClosingTest extends ModuleTestCase
         // What neither of them settles is still to be shared
         $this->anEntry(EntryKind::Income, 500, '2027-01-12', categoryId: $grants);
         $this->anEntry(EntryKind::Expense, 500, '2027-01-12', activityId: $grant->activityId);
-        $this->page($second)->assertSee('Un cobro de subvenciones sin imputar')->assertSee('Un gasto de una actividad subvencionada sin imputar');
+        $this->page($second)->assertSee('Un cobro de subvenciones sin imputar')->assertSee('Un gasto de una actividad subvencionada sin imputar del todo');
         $this->assertNotSame($income->id, TreasuryEntryResource::grantUnshared(TreasuryEntryModel::query())->sole()->id);
     }
 

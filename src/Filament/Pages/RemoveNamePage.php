@@ -38,6 +38,7 @@ use Modules\Treasury\Domain\Enums\TextPlace;
 use Modules\Treasury\Domain\Exceptions\NameRemovalRefusedException;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\NameMatches;
 
 /**
@@ -52,6 +53,7 @@ final class RemoveNamePage extends Page implements HasTable
     use ChecksPermissions;
     use HasKnowledgeGuideAction;
     use InteractsWithTable;
+    use KeepsToAPageWithRows;
     use SafeModuleNavigation;
 
     public const string REMOVE = 'removeName';

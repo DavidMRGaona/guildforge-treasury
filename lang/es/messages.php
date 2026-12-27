@@ -148,6 +148,7 @@ return [
             'grants' => 'Subvenciones',
             'report' => 'Memoria',
         ],
+        'budget_version' => 'Versión del presupuesto',
         'columns' => [
             'amount' => 'Importe',
             'book' => 'Libro',
@@ -316,8 +317,8 @@ return [
                 'link' => 'Ver los cobros',
             ],
             'grant_expenses' => [
-                'title' => '{1} Un gasto de una actividad subvencionada sin imputar|[2,*] :count gastos de actividades subvencionadas sin imputar',
-                'text' => 'De cada subvención cuenta como ingreso lo que se ha gastado de ella. Si falta algún gasto, saldrá menos.',
+                'title' => '{1} Un gasto de una actividad subvencionada sin imputar del todo|[2,*] :count gastos de actividades subvencionadas sin imputar del todo',
+                'text' => 'De cada subvención cuenta como ingreso lo que se ha gastado de ella. Si falta algo por imputar, saldrá menos. Si el resto lo paga la asociación, está bien así.',
                 'link' => 'Ir a las subvenciones',
             ],
             'grants_unspent' => [
@@ -1108,6 +1109,7 @@ return [
         ],
         'to_review' => '{1} 1 cobro con el origen no disponible.|[2,*] :count cobros con el origen no disponible.',
         'not_entered' => '{1} 1 cobro automático sin apuntar.|[2,*] :count cobros automáticos sin apuntar.',
+        'not_changed' => '{1} 1 cobro automático con un cambio sin apuntar.|[2,*] :count cobros automáticos con un cambio sin apuntar.',
         'totals' => 'Ingresos: :income · Gastos: :expenses · Diferencia: :difference. No cuentan los traspasos ni los préstamos, fianzas y fondos de terceros.',
         'grant_totals' => 'De esta subvención: cobrado :received · aplicado :spent · reintegrado :repaid.',
         'shortfalls' => [
@@ -1250,6 +1252,7 @@ return [
             'changed' => 'Esta entrada salda :settled, y no :told',
             'changed_why' => 'Mientras la apuntabas ha cambiado lo que quedaba de ese pendiente. Lo que no salda cuenta en el resultado de este ejercicio. Si no es lo que querías, cámbiala.',
             'told' => ':pending · salda :settled · cuenta en el ejercicio: :counted',
+            'told_label' => 'Qué salda',
         ],
         'link' => [
             'label' => 'Vincular entradas',
@@ -1837,6 +1840,8 @@ return [
         'waits' => [
             'fiscal_year' => 'Pendiente de ejercicio',
             'open_year' => 'Pendiente de un ejercicio abierto',
+            'change' => 'Cambio pendiente de un ejercicio abierto',
+            'annulment' => 'Anulación pendiente de un ejercicio abierto',
             'day' => 'Con fecha futura',
             'account' => 'Sin cuenta elegida en los ajustes',
             'cap' => 'Por encima de 999.999,99 €',
@@ -1845,6 +1850,9 @@ return [
         'waits_help' => [
             'fiscal_year' => 'Se apunta solo cuando se abra el ejercicio de su fecha.',
             'open_year' => 'Su ejercicio está aprobado. Se apunta solo cuando haya otro abierto.',
+            'change' => 'Ya está en el libro, en un ejercicio aprobado. El cambio se apunta solo cuando haya otro abierto.',
+            'change_of_amount' => 'En el libro sigue con :amount, en un ejercicio aprobado. El cambio se apunta solo cuando haya otro abierto.',
+            'annulment' => 'Sigue en el libro, en un ejercicio aprobado. Se deshace sola cuando haya otro abierto.',
             'day' => 'Se apunta solo cuando llegue el día.',
             'account' => 'Elige las cuentas en Configuración → Tesorería.',
             'cap' => 'Revisa el importe en su origen.',
@@ -1856,6 +1864,8 @@ return [
         ],
         'source' => [
             'none' => 'Ningún módulo activo ofrece cobros.',
+            'list' => 'Orígenes',
+            'state' => 'Estado',
             'inactive' => 'Sus cobros no se apuntan todavía.',
             'passing' => 'Comparando sus cobros con el libro. Puedes cerrar esta página.',
             'read' => 'Comparado con el libro el :when.',
@@ -1863,11 +1873,13 @@ return [
             'failed' => 'No se ha podido leer entero el :when. Lo que no se ha leído se queda como está, y se vuelve a intentar cada noche.',
             'never' => 'Todavía no se ha comparado con el libro.',
             'rejected' => '{1} Un cobro no se ha podido leer y no está en el libro. Revísalo en su origen.|[2,*] :count cobros no se han podido leer y no están en el libro. Revísalos en su origen.',
+            'rejected_label' => 'Cobros que no se han podido leer',
         ],
         'activate' => [
             'label' => 'Traer los cobros de ":source"',
             'heading' => '¿Traer los cobros de ":source"?',
             'description' => 'Se apuntan los cobros desde el :since, y desde ahora cada uno nuevo. Siguen a su origen: no se borran a mano, y el importe, la fecha y el concepto se corrigen allí.',
+            'told' => 'Qué se va a apuntar',
             'count' => '{0} Ahora no hay ninguno que apuntar.|{1} Ahora se apunta 1 cobro, por :total.|[2,*] Ahora se apuntan :count cobros, por :total.',
             'account' => ':name: :count, por :total',
             'waiting' => '{1} 1 cobro queda sin apuntar por ahora. Verás el motivo en esta página.|[2,*] :count cobros quedan sin apuntar por ahora. Verás los motivos en esta página.',
@@ -2004,6 +2016,7 @@ return [
                 'account' => 'Cuenta',
                 'file' => 'Fichero del banco',
                 'file_account' => 'Cuenta del fichero',
+                'is_of' => 'Qué fichero es',
                 'is_this_account' => 'He comprobado que el fichero es de esta cuenta',
                 'header_row' => 'Fila con los títulos de la tabla',
                 'day' => 'Fecha',

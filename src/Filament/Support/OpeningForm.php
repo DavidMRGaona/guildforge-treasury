@@ -199,6 +199,7 @@ final class OpeningForm
     private static function rowsOf(string $name): Repeater
     {
         return Repeater::make($name)
+            ->label(self::text('sections.'.$name))
             ->hiddenLabel()
             ->defaultItems(0)
             ->maxItems(self::MAX_ROWS)

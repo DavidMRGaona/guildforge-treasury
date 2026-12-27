@@ -50,6 +50,7 @@ final class GrantShareFields
             })
             ->schema([
                 Repeater::make(self::NAME)
+                    ->label(self::text('title'))
                     ->hiddenLabel()
                     ->addActionLabel(self::text('add'))
                     ->defaultItems(0)

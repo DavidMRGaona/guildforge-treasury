@@ -10,11 +10,13 @@ use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\FiscalYearActions;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListFiscalYears extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
 
     protected static string $resource = FiscalYearResource::class;
 

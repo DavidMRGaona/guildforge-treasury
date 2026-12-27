@@ -148,6 +148,7 @@ return [
             'grants' => 'Grants',
             'report' => 'Report',
         ],
+        'budget_version' => 'Version of the budget',
         'columns' => [
             'amount' => 'Amount',
             'book' => 'Ledger',
@@ -316,8 +317,8 @@ return [
                 'link' => 'See the payments',
             ],
             'grant_expenses' => [
-                'title' => '{1} One expense of an activity with a grant not shared|[2,*] :count expenses of activities with a grant not shared',
-                'text' => 'What counts as income of each grant is what was spent of it. If an expense is missing, it is less.',
+                'title' => '{1} One expense of an activity with a grant not wholly shared|[2,*] :count expenses of activities with a grant not wholly shared',
+                'text' => 'What counts as income of each grant is what was spent of it. If something is still to be shared, it is less. If the association pays the rest, it is right as it is.',
                 'link' => 'Go to the grants',
             ],
             'grants_unspent' => [
@@ -1108,6 +1109,7 @@ return [
         ],
         'to_review' => '{1} 1 payment whose source is not available.|[2,*] :count payments whose source is not available.',
         'not_entered' => '{1} 1 automatic payment not entered.|[2,*] :count automatic payments not entered.',
+        'not_changed' => '{1} 1 automatic payment with a change not entered.|[2,*] :count automatic payments with a change not entered.',
         'totals' => 'Income: :income · Expenses: :expenses · Difference: :difference. Transfers and loans, deposits and money held for others do not count.',
         'grant_totals' => 'Of this grant: received :received · spent :spent · repaid :repaid.',
         'shortfalls' => [
@@ -1250,6 +1252,7 @@ return [
             'changed' => 'This entry settles :settled, and not :told',
             'changed_why' => 'What was left of it changed while you were writing. What it does not settle counts in the result of this year. If that is not what you wanted, change it.',
             'told' => ':pending · settles :settled · counts in the year: :counted',
+            'told_label' => 'What it settles',
         ],
         'link' => [
             'label' => 'Link entries',
@@ -1837,6 +1840,8 @@ return [
         'waits' => [
             'fiscal_year' => 'Waiting for its fiscal year',
             'open_year' => 'Waiting for an open fiscal year',
+            'change' => 'A change waiting for an open fiscal year',
+            'annulment' => 'Undoing it waits for an open fiscal year',
             'day' => 'On a day to come',
             'account' => 'No account chosen in the settings',
             'cap' => 'Above €999,999.99',
@@ -1845,6 +1850,9 @@ return [
         'waits_help' => [
             'fiscal_year' => 'It is entered by itself once the fiscal year of its day is opened.',
             'open_year' => 'Its fiscal year is approved. It is entered by itself once another one is open.',
+            'change' => 'It is in the ledger already, in an approved fiscal year. The change is entered by itself once another one is open.',
+            'change_of_amount' => 'The ledger still says :amount, in an approved fiscal year. The change is entered by itself once another one is open.',
+            'annulment' => 'It is still in the ledger, in an approved fiscal year. It is undone by itself once another one is open.',
             'day' => 'It is entered by itself when the day comes.',
             'account' => 'Choose the accounts in Settings → Treasury.',
             'cap' => 'Check the amount at its source.',
@@ -1856,6 +1864,8 @@ return [
         ],
         'source' => [
             'none' => 'No active module offers payments.',
+            'list' => 'Sources',
+            'state' => 'State',
             'inactive' => 'Its payments are not entered yet.',
             'passing' => 'Comparing its payments with the ledger. You can close this page.',
             'read' => 'Compared with the ledger on :when.',
@@ -1863,11 +1873,13 @@ return [
             'failed' => 'It could not be read whole on :when. What was not read stays as it is, and it is tried again every night.',
             'never' => 'Not compared with the ledger yet.',
             'rejected' => '{1} One payment could not be read and is not in the ledger. Check it at its source.|[2,*] :count payments could not be read and are not in the ledger. Check them at their source.',
+            'rejected_label' => 'Payments that could not be read',
         ],
         'activate' => [
             'label' => 'Bring in the payments of ":source"',
             'heading' => 'Bring in the payments of ":source"?',
             'description' => 'Payments from :since on are entered, and every new one from now on. They follow their source: they are not deleted by hand, and the amount, the day and the concept are corrected there.',
+            'told' => 'What will be entered',
             'count' => '{0} There are none to enter now.|{1} 1 payment is entered now, for :total.|[2,*] :count payments are entered now, for :total.',
             'account' => ':name: :count, for :total',
             'waiting' => '{1} 1 payment is not entered for now. You will see why on this page.|[2,*] :count payments are not entered for now. You will see why on this page.',
@@ -2004,6 +2016,7 @@ return [
                 'account' => 'Account',
                 'file' => 'File of the bank',
                 'file_account' => 'Account of the file',
+                'is_of' => 'Which file it is',
                 'is_this_account' => 'I have checked that the file is of this account',
                 'header_row' => 'Row with the titles of the table',
                 'day' => 'Date',

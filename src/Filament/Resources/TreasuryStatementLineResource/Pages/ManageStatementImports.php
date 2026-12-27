@@ -24,6 +24,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\StatementImportActions;
 use Modules\Treasury\Filament\Support\StatementTexts;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -38,6 +39,7 @@ final class ManageStatementImports extends Page implements HasTable
     use InteractsWithTable {
         bootedInteractsWithTable as private bootTable;
     }
+    use KeepsToAPageWithRows;
 
     protected static string $resource = TreasuryStatementLineResource::class;
 

@@ -57,12 +57,14 @@ Si el cobro cambia o se anula en su módulo, depende de cómo esté el ejercicio
 
 ## Los que están sin apuntar
 
-La página enseña los que esperan y el motivo:
+Encima del libro se avisa de cuántos no están en él y, aparte, de cuántos tienen un cambio sin apuntar. La página enseña los que esperan y el motivo:
 
 | Motivo | Qué hacer |
 |---|---|
 | **Pendiente de ejercicio** | Nada: entra al abrir el ejercicio de su fecha |
 | **Pendiente de un ejercicio abierto** | Abre el ejercicio siguiente |
+| **Cambio pendiente de un ejercicio abierto** | Abre el ejercicio siguiente. El cobro ya está en el libro, y lo que espera es el cambio |
+| **Anulación pendiente de un ejercicio abierto** | Abre el ejercicio siguiente. El cobro sigue en el libro hasta entonces |
 | **Con fecha futura** | Nada: entra cuando llegue el día |
 | **Sin cuenta elegida en los ajustes** | Elige las cuentas en **Configuración**, **Tesorería** |
 | **Por encima de 999.999,99 €** | Revisa el importe en su origen |

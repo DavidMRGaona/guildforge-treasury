@@ -44,7 +44,7 @@ El estado se puede volver atrás para corregir algo, con dos límites:
 Imputar es decir qué parte de un gasto paga la subvención. Puede ser todo, una parte, o repartirse entre varias, sin pasar del importe.
 
 - **En la entrada**: en **Subvenciones**, pulsa **Imputar a una subvención** y escribe el importe.
-- **Varios a la vez**: en la ficha de la subvención, pulsa **Imputar gastos**. Salen los de su actividad que aún no están imputados.
+- **Varios a la vez**: en la ficha de la subvención, pulsa **Imputar gastos**. Salen los de su actividad que no están imputados del todo.
 
 Las cuotas y los demás cobros automáticos no se imputan a ninguna.
 

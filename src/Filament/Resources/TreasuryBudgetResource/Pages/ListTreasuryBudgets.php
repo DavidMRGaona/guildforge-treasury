@@ -8,10 +8,12 @@ use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 
 final class ListTreasuryBudgets extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
 
     protected static string $resource = TreasuryBudgetResource::class;
 

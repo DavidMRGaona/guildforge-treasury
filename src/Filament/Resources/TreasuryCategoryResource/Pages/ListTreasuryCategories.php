@@ -11,10 +11,12 @@ use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 
 final class ListTreasuryCategories extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
 
     protected static string $resource = TreasuryCategoryResource::class;
 

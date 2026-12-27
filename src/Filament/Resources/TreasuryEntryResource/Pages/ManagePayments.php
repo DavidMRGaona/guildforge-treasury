@@ -32,6 +32,7 @@ use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\ShowsPayers;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -47,6 +48,7 @@ final class ManagePayments extends Page implements HasTable
     use InteractsWithTable {
         bootedInteractsWithTable as private bootTable;
     }
+    use KeepsToAPageWithRows;
     use ShowsPayers;
 
     protected static string $resource = TreasuryEntryResource::class;
@@ -69,7 +71,7 @@ final class ManagePayments extends Page implements HasTable
         $sources = array_map($this->section(...), $this->sources());
 
         return $schema->components([
-            ...($sources === [] ? [TextEntry::make('none')->hiddenLabel()->state($this->text('source.none'))] : $sources),
+            ...($sources === [] ? [TextEntry::make('none')->label($this->text('source.list'))->hiddenLabel()->state($this->text('source.none'))] : $sources),
             EmbeddedTable::make(),
         ]);
     }
@@ -106,7 +108,7 @@ final class ManagePayments extends Page implements HasTable
                 TextColumn::make('waits_for')
                     ->label($this->text('fields.waits_for'))
                     ->state($this->reason(...))
-                    ->description(fn (TreasuryPaymentModel $record): string => $this->text('waits_help.'.($record->waits_for ?? $record->state)))
+                    ->description($this->help(...))
                     ->wrap()
                     ->visibleFrom('md'),
                 TextColumn::make('source')
@@ -116,7 +118,7 @@ final class ManagePayments extends Page implements HasTable
                     ->visibleFrom('2xl'),
                 TextColumn::make('amount')
                     ->label($this->text('fields.amount'))
-                    ->state(static fn (TreasuryPaymentModel $record): string => TreasuryTexts::money(Money::fromCents((int) $record->amount_cents)))
+                    ->state(static fn (TreasuryPaymentModel $record): string => TreasuryTexts::money(Money::fromCents((int) ($record->waiting_cents ?? $record->amount_cents))))
                     ->alignment(Alignment::End),
             ])
             ->recordActions([
@@ -183,9 +185,11 @@ final class ManagePayments extends Page implements HasTable
         return Section::make($source->label)
             ->schema([
                 TextEntry::make($name)
+                    ->label($this->text('source.state'))
                     ->hiddenLabel()
                     ->state(fn (): string => $this->stateOf($now())),
                 TextEntry::make($name.'_rejected')
+                    ->label($this->text('source.rejected_label'))
                     ->hiddenLabel()
                     ->visible(static fn (): bool => $now()->rejectedCount > 0)
                     ->color('danger')
@@ -233,6 +237,16 @@ final class ManagePayments extends Page implements HasTable
             $payment->state === PaymentState::BeforeStart->value ? $this->text('waits.before_start') : null,
             $payment->unavailable_since === null ? null : $this->text('review.notice'),
         ]));
+    }
+
+    /**
+     * What happens to it next, and what the ledger says meanwhile when it says it already
+     */
+    private function help(TreasuryPaymentModel $payment): string
+    {
+        return $payment->waiting_cents === null || $payment->waiting_cents === $payment->amount_cents
+            ? $this->text('waits_help.'.($payment->waits_for ?? $payment->state))
+            : $this->text('waits_help.change_of_amount', ['amount' => TreasuryTexts::money(Money::fromCents((int) $payment->amount_cents))]);
     }
 
     private function vouchersOf(TreasuryPaymentModel $payment): string
