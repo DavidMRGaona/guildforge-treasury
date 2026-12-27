@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\KeepOutOfSearchEngines;
 use App\Http\Middleware\ThrottleWhereListed;
 use Illuminate\Support\Facades\Route;
+use Modules\Treasury\Http\Controllers\VoucherArchiveController;
 use Modules\Treasury\Http\Controllers\VoucherFileController;
 use Modules\Treasury\TreasuryServiceProvider;
 
@@ -17,3 +18,12 @@ Route::get('admin/tesoreria/justificantes/{voucher}', VoucherFileController::cla
         ThrottleWhereListed::class.':'.TreasuryServiceProvider::VOUCHERS_LIMITER,
     ])
     ->name('treasury.vouchers.file');
+
+// The ZIP with the vouchers of a grant, for whoever may export its account. The same of its id
+Route::get('admin/tesoreria/subvenciones/{grant}/justificantes', VoucherArchiveController::class)
+    ->middleware([
+        'auth',
+        KeepOutOfSearchEngines::class,
+        ThrottleWhereListed::class.':'.TreasuryServiceProvider::VOUCHERS_LIMITER,
+    ])
+    ->name('treasury.grants.vouchers');

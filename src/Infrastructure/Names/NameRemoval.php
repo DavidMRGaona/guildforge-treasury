@@ -21,6 +21,7 @@ use Modules\Treasury\Domain\Enums\TextPlace;
 use Modules\Treasury\Domain\Exceptions\NameRemovalRefusedException;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
+use Modules\Treasury\Infrastructure\Archives\VoucherArchiveWatch;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
 /**
@@ -35,6 +36,7 @@ final readonly class NameRemoval implements NameRemovalInterface
         private GrantRemindersInterface $reminders,
         private TreasuryWriteLock $lock,
         private NameRewriter $rewriter,
+        private VoucherArchiveWatch $archives,
     ) {}
 
     public function remove(SearchedName $name, array $chosen, ?string $actorId): NameRemovalDTO
@@ -61,6 +63,8 @@ final readonly class NameRemoval implements NameRemovalInterface
 
             $years = $this->mark($rows);
             $this->tell($matches, $actorId);
+            // What it was written on does not know: a ZIP of vouchers may have the name in it
+            $this->archives->changed();
             Log::info('A name was taken out of the treasury', ['actor_id' => $actorId, 'texts' => count($matches)]);
 
             return new NameRemovalDTO(count($matches), $years);

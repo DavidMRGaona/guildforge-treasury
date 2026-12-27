@@ -52,6 +52,7 @@ use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
 use Modules\Treasury\Application\Services\StatementStandingsInterface;
 use Modules\Treasury\Application\Services\TreasuryBalancesInterface;
 use Modules\Treasury\Application\Services\TreasurySettingsInterface;
+use Modules\Treasury\Application\Services\VoucherArchivesInterface;
 use Modules\Treasury\Application\Services\VoucherFilesInterface;
 use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Console\Commands\RemindGrantDeadlines;
@@ -76,6 +77,8 @@ use Modules\Treasury\Filament\Pages\RemoveNamePage;
 use Modules\Treasury\Filament\Pages\TreasurySettingsPage;
 use Modules\Treasury\Filament\Widgets\GrantsToJustifyWidget;
 use Modules\Treasury\Filament\Widgets\TreasuryBalancesWidget;
+use Modules\Treasury\Infrastructure\Archives\VoucherArchives;
+use Modules\Treasury\Infrastructure\Archives\VoucherArchiveWatch;
 use Modules\Treasury\Infrastructure\Legal\TreasuryPolicyPieces;
 use Modules\Treasury\Infrastructure\Names\NameRemoval;
 use Modules\Treasury\Infrastructure\Names\NameSearch;
@@ -84,9 +87,11 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivity
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceCheckModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBudgetModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategoryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementImportModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
@@ -141,6 +146,7 @@ use Modules\Treasury\Infrastructure\Services\VoucherService;
 use Modules\Treasury\Jobs\ForgetOldHistoryJob;
 use Modules\Treasury\Jobs\LookOverStatementsJob;
 use Modules\Treasury\Jobs\PassAllPaymentsJob;
+use Modules\Treasury\Jobs\PruneVoucherArchivesJob;
 use Modules\Treasury\Listeners\NoteAnnouncedPayment;
 use Modules\Treasury\Policies\TreasuryAccountPolicy;
 use Modules\Treasury\Policies\TreasuryActivityPolicy;
@@ -163,6 +169,9 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
 {
     /** Mail category: the deadlines to justify the grants */
     public const string MAIL_GRANTS = 'treasury.grants';
+
+    /** Notice category, only in the bell: what became of the ZIP of vouchers somebody asked for */
+    public const string MAIL_VOUCHERS = 'treasury.vouchers';
 
     /** Rate limit of the files of the vouchers, per account */
     public const string VOUCHERS_LIMITER = 'treasury-vouchers';
@@ -219,6 +228,8 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(StatementMatchServiceInterface::class, StatementMatchService::class);
         $this->app->bind(StatementStandingsInterface::class, StatementStandings::class);
         $this->app->bind(TreasuryBalancesInterface::class, TreasuryBalances::class);
+        $this->app->bind(VoucherArchivesInterface::class, VoucherArchives::class);
+        $this->app->scoped(VoucherArchiveWatch::class);
         $this->app->bind(VoucherFilesInterface::class, VoucherFiles::class);
         $this->app->bind(VoucherServiceInterface::class, VoucherService::class);
         $this->app->bind(TreasurySettingsInterface::class, TreasurySettingsService::class);
@@ -234,6 +245,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
 
         Event::listen(PaymentAnnounced::class, NoteAnnouncedPayment::class);
         $this->keepMediaUsagesUpToDate();
+        $this->watchVoucherArchives();
         RateLimiter::for(self::VOUCHERS_LIMITER, static fn (Request $request): array => [
             Limit::perMinute(60)->by('minute:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
             Limit::perHour(600)->by('hour:'.($request->user()?->getAuthIdentifier() ?? $request->ip())),
@@ -248,6 +260,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             // Once the payments of the night are in the ledger, for the fees to go with their line
             $schedule->job(new LookOverStatementsJob)->dailyAt('05:00')->timezone($zone)->name('treasury:statements');
             $schedule->job(new ForgetOldHistoryJob)->dailyAt('05:15')->timezone($zone)->name('treasury:history');
+            $schedule->job(new PruneVoucherArchivesJob)->hourly()->name('treasury:voucher-archives');
             // In the morning: it also sends mails
             $schedule->command('treasury:remind-grants')->dailyAt('07:30')->timezone($zone)->withoutOverlapping(60);
         });
@@ -267,6 +280,16 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
                 audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, TreasuryPermissions::MANAGE),
                 icon: 'credit-card',
                 site: true,
+            ),
+            MailCategoryDTO::optional(
+                key: self::MAIL_VOUCHERS,
+                section: 'treasury::messages.title',
+                label: 'treasury::messages.grants.vouchers.notices.category',
+                description: 'treasury::messages.grants.vouchers.notices.category_description',
+                audience: static fn (object $user): bool => app(AuthorizationServiceInterface::class)->can($user, TreasuryPermissions::VIEW_ANY),
+                icon: 'credit-card',
+                site: true,
+                mail: false,
             ),
         ];
     }
@@ -380,5 +403,21 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
 
         TreasuryVoucherModel::saved($observer->saved(...));
         TreasuryVoucherModel::deleted($observer->deleted(...));
+    }
+
+    /**
+     * What the ZIP of the vouchers of a grant is made of. A deletion made with a query is told by the
+     * history, and what «Quitar un nombre» writes tells it itself.
+     */
+    private function watchVoucherArchives(): void
+    {
+        $changed = static function (): void {
+            app(VoucherArchiveWatch::class)->changed();
+        };
+
+        foreach ([TreasuryVoucherModel::class, TreasuryEntryModel::class, TreasuryGrantShareModel::class, TreasuryCategoryModel::class, TreasuryChangeModel::class] as $model) {
+            $model::saved($changed);
+            $model::deleted($changed);
+        }
     }
 }

@@ -228,11 +228,7 @@ final class VoucherFields
 
     private static function kindAndSize(PrivateFileKind $kind, int $bytes): string
     {
-        $megabytes = $bytes / (1024 * 1024);
-
-        return self::text('file', ['kind' => $kind->label(), 'size' => $megabytes >= 1
-            ? number_format($megabytes, 1, TreasuryTexts::text('common.decimal_separator'), '').' MB'
-            : max(1, (int) round($bytes / 1024)).' KB']);
+        return self::text('file', ['kind' => $kind->label(), 'size' => TreasuryTexts::size($bytes)]);
     }
 
     /**

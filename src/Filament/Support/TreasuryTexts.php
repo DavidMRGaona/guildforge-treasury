@@ -53,6 +53,18 @@ final class TreasuryTexts
         };
     }
 
+    /**
+     * "2,4 MB", "180 KB"
+     */
+    public static function size(int $bytes): string
+    {
+        $megabytes = $bytes / (1024 * 1024);
+
+        return $megabytes >= 1
+            ? number_format($megabytes, 1, self::text('common.decimal_separator'), '').' MB'
+            : max(1, (int) round($bytes / 1024)).' KB';
+    }
+
     public static function period(DateTimeInterface $from, DateTimeInterface $to): string
     {
         return self::text('common.period', ['from' => $from->format('d/m/Y'), 'to' => $to->format('d/m/Y')]);
