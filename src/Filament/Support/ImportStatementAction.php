@@ -99,6 +99,7 @@ final class ImportStatementAction
                     ->label(self::text('steps.contents'))
                     ->schema([
                         TextEntry::make('is_of')
+                            ->label(self::text('fields.is_of'))
                             ->hiddenLabel()
                             ->state(static fn (Get $get): string => self::told($get)),
                         Radio::make('file_account')

@@ -63,6 +63,8 @@ La página enseña los que esperan y el motivo:
 |---|---|
 | **Pendiente de ejercicio** | Nada: entra al abrir el ejercicio de su fecha |
 | **Pendiente de un ejercicio abierto** | Abre el ejercicio siguiente |
+| **Cambio pendiente de un ejercicio abierto** | Abre el ejercicio siguiente. El cobro ya está en el libro, y lo que espera es el cambio |
+| **Anulación pendiente de un ejercicio abierto** | Abre el ejercicio siguiente. El cobro sigue en el libro hasta entonces |
 | **Con fecha futura** | Nada: entra cuando llegue el día |
 | **Sin cuenta elegida en los ajustes** | Elige las cuentas en **Configuración**, **Tesorería** |
 | **Por encima de 999.999,99 €** | Revisa el importe en su origen |

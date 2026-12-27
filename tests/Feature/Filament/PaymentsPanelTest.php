@@ -106,6 +106,39 @@ final class PaymentsPanelTest extends ModuleTestCase
         }
     }
 
+    public function test_what_waits_to_change_what_the_ledger_says_is_told_as_such(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->followPayments();
+        $ids = array_map(static fn (int $n): string => '0197b1f0-0000-7000-8000-00000000020'.$n, [1, 2, 3]);
+
+        foreach ($ids as $id) {
+            $this->paid(3_500, id: $id);
+            $this->announce(PaymentNotice::Recorded, $id);
+        }
+
+        $this->approved($this->year);
+        $this->paid(3_200, id: $ids[0]);
+        $this->announce(PaymentNotice::Changed, $ids[0]);
+        // The same amount through another account
+        $this->paid(3_500, method: PaymentMethod::Cash, id: $ids[1]);
+        $this->announce(PaymentNotice::Changed, $ids[1]);
+        $this->annulAtItsSource($ids[2]);
+
+        $page = Livewire::test(ManagePayments::class);
+
+        foreach ([
+            [$ids[0], '32,00 €', 'Cambio pendiente de un ejercicio abierto', 'En el libro sigue con 35,00 €, en un ejercicio aprobado. El cambio se apunta solo cuando haya otro abierto.'],
+            [$ids[1], '35,00 €', 'Cambio pendiente de un ejercicio abierto', 'Ya está en el libro, en un ejercicio aprobado. El cambio se apunta solo cuando haya otro abierto.'],
+            [$ids[2], '35,00 €', 'Anulación pendiente de un ejercicio abierto', 'Sigue en el libro, en un ejercicio aprobado. Se deshace sola cuando haya otro abierto.'],
+        ] as [$id, $amount, $reason, $help]) {
+            $payment = $this->payment($id);
+            $page->assertTableColumnStateSet('amount', $amount, $payment)
+                ->assertTableColumnStateSet('waits_for', $reason, $payment)
+                ->assertTableColumnHasDescription('waits_for', $help, $payment);
+        }
+    }
+
     public function test_the_payments_come_in_when_somebody_asks_after_seeing_what_will(): void
     {
         $this->paid();

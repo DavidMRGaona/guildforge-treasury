@@ -92,6 +92,7 @@ final class PaymentActions
                 Hidden::make('preview'),
                 ...array_map(Hidden::make(...), [self::APPROVED, self::APPROVED_WHY, self::CLOSED, self::CLOSED_WHY, self::BUT_APPROVED]),
                 TextEntry::make('told')
+                    ->label(self::text('activate.told'))
                     ->hiddenLabel()
                     ->state(static fn (Get $get): array => explode("\n", self::kept($get, 'preview')))
                     ->listWithLineBreaks(),

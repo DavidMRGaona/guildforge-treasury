@@ -15,6 +15,12 @@ enum WaitReason: string
     /** Its year is approved and no other takes entries */
     case OpenYear = 'open_year';
 
+    /** An approved year says it already, and no other takes what changed of it */
+    case Change = 'change';
+
+    /** An approved year says it, and no other takes what undoes it */
+    case Annulment = 'annulment';
+
     /** Its day has not come */
     case Day = 'day';
 

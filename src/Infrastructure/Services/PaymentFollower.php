@@ -209,7 +209,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             $year = $this->placement->openYear();
 
             if (! $year instanceof FiscalYear) {
-                $payment->wait(WaitReason::OpenYear);
+                $payment->waitToBeAnnulled();
                 $this->payments->save($payment);
 
                 return false;
@@ -408,7 +408,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
                 $this->changes->add(ChangeSubject::Entry, $entry->id, ChangeAction::ChangeWaits, $before->changesTo($terms), null);
             }
 
-            $payment->wait(WaitReason::OpenYear);
+            $payment->waitToChange($terms);
 
             return;
         }

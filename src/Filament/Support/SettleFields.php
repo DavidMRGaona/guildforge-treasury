@@ -70,6 +70,7 @@ final class SettleFields
                     // Paid with as much or more, nothing is left whatever is said here
                     ->visible(self::isForLess(...)),
                 TextEntry::make('settles_told')
+                    ->label(self::text('told_label'))
                     ->hiddenLabel()
                     ->visible(static fn (Get $get): bool => self::left($get) instanceof Money && self::amount($get) instanceof Money)
                     ->state(self::beforehand(...)),

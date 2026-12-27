@@ -7,6 +7,7 @@ namespace Modules\Treasury\Domain\Entities;
 use DateTimeImmutable;
 use Modules\Treasury\Domain\Enums\PaymentState;
 use Modules\Treasury\Domain\Enums\WaitReason;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\PaymentTerms;
 
 /**
@@ -30,6 +31,8 @@ final class SourcePayment
         /** What its entry settled when it left the ledger, for when it is entered again */
         public private(set) ?string $settledPendingId = null,
         public private(set) bool $settledWhole = false,
+        /** What its source says now, while a change of what the ledger follows waits */
+        public private(set) ?Money $waitingAmount = null,
     ) {}
 
     public function isUnavailable(): bool
@@ -83,10 +86,18 @@ final class SourcePayment
     /**
      * What the ledger says of it stays as it is, and what changed waits
      */
-    public function wait(WaitReason $reason): void
+    public function waitToChange(PaymentTerms $terms): void
     {
-        $this->become(PaymentState::Waiting);
-        $this->waitsFor = $reason;
+        $this->wait(WaitReason::Change);
+        $this->waitingAmount = $terms->amount;
+    }
+
+    /**
+     * What the ledger says of it stays as it is, and undoing it waits
+     */
+    public function waitToBeAnnulled(): void
+    {
+        $this->wait(WaitReason::Annulment);
     }
 
     public function beBeforeStart(PaymentTerms $terms): void
@@ -135,9 +146,16 @@ final class SourcePayment
         $this->keptAt = $now;
     }
 
+    private function wait(WaitReason $reason): void
+    {
+        $this->become(PaymentState::Waiting);
+        $this->waitsFor = $reason;
+    }
+
     private function become(PaymentState $state): void
     {
         $this->state = $state;
         $this->waitsFor = null;
+        $this->waitingAmount = null;
     }
 }

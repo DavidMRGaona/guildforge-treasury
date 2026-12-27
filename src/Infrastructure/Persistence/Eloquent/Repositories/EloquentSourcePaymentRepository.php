@@ -60,6 +60,7 @@ final readonly class EloquentSourcePaymentRepository implements SourcePaymentRep
             'kept_at' => $payment->keptAt,
             'settled_pending_id' => $payment->settledPendingId,
             'settled_whole' => $payment->settledWhole,
+            'waiting_cents' => $payment->waitingAmount?->cents,
         ])->save();
     }
 
@@ -109,6 +110,7 @@ final readonly class EloquentSourcePaymentRepository implements SourcePaymentRep
             keptAt: $model->kept_at?->toDateTimeImmutable(),
             settledPendingId: $model->settled_pending_id,
             settledWhole: $model->settled_whole,
+            waitingAmount: $model->waiting_cents === null ? null : Money::fromCents($model->waiting_cents),
         );
     }
 }

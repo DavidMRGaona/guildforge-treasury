@@ -557,11 +557,12 @@ final class PaymentFollowerTest extends ModuleTestCase
         $this->paid(2_500, '2025-05-01');
         $this->announce(PaymentNotice::Changed);
         $this->announce(PaymentNotice::Changed);
-        $this->assertSame(['waiting', 'open_year'], [$this->payment()?->state, $this->payment()?->waits_for]);
+        // What the ledger says of it, and what it will say
+        $this->assertSame(['waiting', 'change', 3_000, 2_500], $this->waiting());
 
         InMemoryPaymentSource::remove(self::FEE);
         $this->announce(PaymentNotice::Changed);
-        $this->assertSame(['entered', null], [$this->payment()?->state, $this->payment()?->waits_for]);
+        $this->assertSame(['entered', null, 3_000, null], $this->waiting());
         app(PaymentFollowerInterface::class)->keep((string) $this->payment()?->id, null);
 
         $this->assertSame(['entered', null], [$this->payment()?->state, $this->payment()?->waits_for]);
@@ -570,6 +571,31 @@ final class PaymentFollowerTest extends ModuleTestCase
             [['entered', []], ['change_waits', ['source_amount: 3000 → 2500']], ['source_lost', []], ['kept', []]],
             array_map(static fn (array $change): array => [$change[0], $change[2]], $this->history(ChangeSubject::Entry, $this->theEntry()->id)),
         );
+    }
+
+    public function test_a_change_that_waits_says_the_last_amount_and_none_once_it_is_entered_or_annulled(): void
+    {
+        $this->paid(on: '2025-05-01');
+        $this->announce(PaymentNotice::Recorded);
+        $this->approved($this->year);
+        $second = $this->secondYear();
+        $this->closeYear($second->id);
+        $this->paid(2_500, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->paid(2_800, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame(['waiting', 'change', 3_000, 2_800], $this->waiting());
+
+        $this->annulAtItsSource();
+        $this->assertSame(['waiting', 'annulment', 3_000, null], $this->waiting());
+
+        // Its source has it again, with another amount
+        $this->paid(2_800, '2025-05-01');
+        $this->announce(PaymentNotice::Changed);
+        $this->assertSame(['waiting', 'change', 3_000, 2_800], $this->waiting());
+
+        $this->reopenYear($second->id);
+        $this->assertSame(['entered', null, 2_800, null], $this->waiting());
     }
 
     public function test_another_amount_in_an_approved_year_is_undone_and_said_again(): void
@@ -634,7 +660,7 @@ final class PaymentFollowerTest extends ModuleTestCase
 
         $this->annulAtItsSource();
         $this->assertCount(1, $this->entered());
-        $this->assertSame(['waiting', 'open_year'], [$this->payment()?->state, $this->payment()?->waits_for]);
+        $this->assertSame(['waiting', 'annulment', 3_000, null], $this->waiting());
 
         $this->reopenYear($second->id);
         $this->assertSame([
@@ -643,6 +669,18 @@ final class PaymentFollowerTest extends ModuleTestCase
         ], $this->entered());
         $this->assertSame('annulled', $this->payment()?->state);
         $this->assertDatabaseCount('treasury_payment_notices', 0);
+    }
+
+    /**
+     * How it is, what it waits for, the amount the ledger follows and the one that waits
+     *
+     * @return array{string|null, string|null, int|null, int|null}
+     */
+    private function waiting(): array
+    {
+        $payment = $this->payment();
+
+        return [$payment?->state, $payment?->waits_for, $payment?->amount_cents, $payment?->waiting_cents];
     }
 
     private function secondYear(): FiscalYear
