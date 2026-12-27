@@ -49,7 +49,9 @@ final class GrantRecognitionTest extends TestCase
             'cut, with all of it in the opening: the rest is owed' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'before' => 1_000], -200, 0, -200],
             'cut, and given back the year after' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 800], 0, 0, 0],
             'cut and given back at once: a cost' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 1_000], 0, 200, 0],
-            'cut, and nothing of it had been spent' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'before' => 1_000], -200, 0, -200],
+            'cut, and nothing of it had been spent: it was the opening that knew' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'before' => 1_000], 0, 0, 0],
+            'cut, and a part of it had not been spent' => [['granted' => 600, 'received' => 1_000, 'already' => 1_000, 'spent' => 900, 'before' => 1_000], -300, 0, -300],
+            'cut and given back the year after, closed since: this one knew' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'repaidInAll' => 200, 'before' => 1_000], -200, 0, -200],
             'cut, and what was cut given up' => [['granted' => 600, 'received' => 1_000, 'already' => 1_000, 'lost' => 400, 'spent' => 1_000, 'before' => 1_000], 0, 0, 0],
             'cut once closed: it is what came in' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'before' => 1_000], 0, 0, 0],
             // Of what was to come in as it opened, what was given up or settled for less
@@ -63,6 +65,43 @@ final class GrantRecognitionTest extends TestCase
             'lost, and closed once something else came in the year after' => [['granted' => 1_000, 'received' => 400, 'already' => 400, 'lost' => 400, 'spent' => 900, 'isClosed' => true, 'receivedInAll' => 500, 'before' => 400], 500, 0, 500],
             'closed with nothing else expected' => [['granted' => 1_000, 'received' => 600, 'already' => 600, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 600, 'before' => 600], 0, 0, 0],
         ];
+    }
+
+    /**
+     * Whether it came in before the first year or since, the same is owed: with it in the opening, what
+     * was not spent is there as something to be paid, and the rest is told of the grant
+     */
+    public function test_as_much_is_owed_of_what_came_in_before_as_of_what_came_in_since(): void
+    {
+        $steps = [0, 300, 700, 1_000, 1_200];
+        $euros = static fn (int $amount): Money => Money::fromCents($amount * 100);
+        $compared = 0;
+
+        foreach ([600, 1_000] as $received) {
+            foreach ($steps as $spent) {
+                foreach ([300, 800, 1_000] as $granted) {
+                    foreach ([0, 100, 500] as $repaid) {
+                        foreach ([0, 100] as $repaidLater) {
+                            foreach ([false, true] as $isClosed) {
+                                $position = static fn (int $already): int => intdiv(new GrantRecognition(
+                                    granted: $euros($granted), isGrantedByThen: true, isClosed: $isClosed, received: $euros($received), spent: $euros($spent), repaid: $euros($repaid),
+                                    receivedInYear: $euros($received - $already), repaidInYear: $euros($repaid), receivedInAll: $euros($received), repaidInAll: $euros($repaid + $repaidLater),
+                                    earnedBefore: $euros($already), already: $euros($already), lost: Money::zero(),
+                                )->position()->cents, 100);
+                                $since = $position(0);
+                                // What is given back is what was owed first, and what had not been spent after it
+                                $toBePaid = min(max(0, $received - $spent), max(0, -$since));
+
+                                $this->assertSame($since, $position($received) - $toBePaid, "$received in, $spent spent, $granted granted, $repaid given back and $repaidLater later".($isClosed ? ', closed' : ''));
+                                $compared++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        $this->assertSame(360, $compared);
     }
 
     /**

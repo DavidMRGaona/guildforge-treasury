@@ -74,19 +74,22 @@ final readonly class GrantRecognition
     }
 
     /**
-     * Above zero, what is to be collected; below, what is owed
+     * Above zero, what is to be collected; below, what is owed. What the opening had and was not spent
+     * is no debt of here: whoever says that it is to be paid has it there already, and to whoever does
+     * not, giving it back costs then.
      */
     public function position(): Money
     {
         $left = $this->due()->minus($this->kept());
 
-        return $left->isPositive() ? Money::fromCents(max(0, $left->cents - $this->stillLost()->cents)) : $left;
+        return Money::fromCents($left->isPositive()
+            ? max(0, $left->cents - $this->stillLost()->cents)
+            : min(0, $left->cents + $this->unspentOfTheOpening()->cents));
     }
 
     /**
-     * What it pays for of what was spent. What came in over what was granted was never earned: giving
-     * that back takes nothing away. What the opening counted is earned though it was not spent, while
-     * it is not given back nor lost, nor less was granted after all.
+     * What of it may be kept: what was spent, up to what was granted. What came in over that was never
+     * earned: giving it back takes nothing away.
      */
     private function due(): Money
     {
@@ -97,9 +100,12 @@ final readonly class GrantRecognition
             default => $this->upToGranted($this->came()),
         };
 
-        $ofTheOpening = min($this->already->minus($this->lost)->cents, $this->kept()->cents, $this->isClosed ? PHP_INT_MAX : $this->granted->cents);
+        return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
+    }
 
-        return Money::fromCents(max(0, min($this->spent->cents, $most->cents), $ofTheOpening));
+    private function unspentOfTheOpening(): Money
+    {
+        return Money::fromCents(max(0, $this->already->minus($this->lost)->minus($this->spent)->cents));
     }
 
     /**
