@@ -9,6 +9,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Widgets\Widget;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -165,6 +166,24 @@ final class PagesWithRowsTest extends ModuleTestCase
         $page->assertSee('No hay');
     }
 
+    public function test_a_dialog_opened_on_its_own_does_not_read_the_list_again(): void
+    {
+        foreach (range(1, 12) as $day) {
+            $this->anEntry(on: sprintf('2026-03-%02d', $day));
+        }
+
+        $entry = TreasuryEntryModel::query()->orderBy('occurred_on')->firstOrFail();
+        $page = $this->onTheSecondPage(ListTreasuryEntries::class);
+        DB::enableQueryLog();
+
+        $page->mountAction(TestAction::make('delete')->table($entry))->assertActionMounted(TestAction::make('delete')->table($entry));
+        $this->assertSame(0, $this->timesTheListWasRead());
+
+        $page->setActionData(['confirmation' => true])->callMountedAction();
+        $this->assertSame(1, $this->timesTheListWasRead());
+        $this->assertShows($page, 2, 1);
+    }
+
     public function test_every_list_of_the_module_does_it(): void
     {
         $lists = [];
@@ -172,7 +191,7 @@ final class PagesWithRowsTest extends ModuleTestCase
         foreach (File::allFiles(dirname(__DIR__, 3).'/src/Filament') as $file) {
             $class = $this->classIn($file);
 
-            // A widget shows one page and no more
+            // A widget has no action that takes a row away, and is drawn anew with the dashboard
             if (class_exists($class) && is_a($class, HasTable::class, true) && ! is_a($class, Widget::class, true)) {
                 $lists[$class] = in_array(KeepsToAPageWithRows::class, class_uses_recursive($class), true);
             }
@@ -180,6 +199,11 @@ final class PagesWithRowsTest extends ModuleTestCase
 
         $this->assertGreaterThan(10, count($lists));
         $this->assertSame([], array_keys($lists, false, true));
+    }
+
+    private function timesTheListWasRead(): int
+    {
+        return count(array_filter(DB::getQueryLog(), static fn (array $query): bool => str_contains((string) $query['query'], 'limit 10 offset 10')));
     }
 
     private function classIn(SplFileInfo $file): string

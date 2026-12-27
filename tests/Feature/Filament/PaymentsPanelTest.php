@@ -137,6 +137,33 @@ final class PaymentsPanelTest extends ModuleTestCase
                 ->assertTableColumnStateSet('waits_for', $reason, $payment)
                 ->assertTableColumnHasDescription('waits_for', $help, $payment);
         }
+
+        // The three are in the ledger: what is not is their change
+        Livewire::test(ListTreasuryEntries::class)
+            ->assertSee('3 cobros automáticos con un cambio sin apuntar.')
+            ->assertDontSee(['automático sin apuntar', 'automáticos sin apuntar']);
+
+        // The day of this one has not come: neither its entry nor its change are in it
+        $this->paid(on: '2027-07-01', id: 'later');
+        $this->announce(PaymentNotice::Recorded, 'later');
+        Livewire::test(ListTreasuryEntries::class)->assertSee(['1 cobro automático sin apuntar.', '3 cobros automáticos con un cambio sin apuntar.']);
+    }
+
+    public function test_undoing_the_migration_leaves_a_reason_the_version_before_reads(): void
+    {
+        $this->travelTo('2027-02-01 10:00:00');
+        $this->followPayments();
+        $this->paid();
+        $this->announce(PaymentNotice::Recorded);
+        $this->approved($this->year);
+        $this->annulAtItsSource();
+        $this->assertSame(['annulment'], TreasuryPaymentModel::query()->pluck('waits_for')->all());
+
+        $migration = require dirname(__DIR__, 3).'/database/migrations/2027_01_03_000001_add_waiting_amount_to_treasury_payments_table.php';
+        $migration->down();
+
+        $this->assertSame(['open_year'], TreasuryPaymentModel::query()->pluck('waits_for')->all());
+        $migration->up();
     }
 
     public function test_the_payments_come_in_when_somebody_asks_after_seeing_what_will(): void
@@ -630,7 +657,9 @@ final class PaymentsPanelTest extends ModuleTestCase
         $this->paid(on: '2026-07-01');
         $this->announce(PaymentNotice::Recorded);
 
-        Livewire::test(ListTreasuryEntries::class)->assertSee(['1 cobro automático sin apuntar.', TreasuryEntryResource::getUrl('payments')]);
+        Livewire::test(ListTreasuryEntries::class)
+            ->assertSee(['1 cobro automático sin apuntar.', TreasuryEntryResource::getUrl('payments')])
+            ->assertDontSee('con un cambio sin apuntar');
         Livewire::test(ManagePayments::class)->assertCanSeeTableRecords(TreasuryPaymentModel::query()->get());
     }
 

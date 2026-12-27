@@ -1046,6 +1046,7 @@ return [
         ],
         'to_review' => '{1} 1 cobro con el origen no disponible.|[2,*] :count cobros con el origen no disponible.',
         'not_entered' => '{1} 1 cobro automático sin apuntar.|[2,*] :count cobros automáticos sin apuntar.',
+        'not_changed' => '{1} 1 cobro automático con un cambio sin apuntar.|[2,*] :count cobros automáticos con un cambio sin apuntar.',
         'totals' => 'Ingresos: :income · Gastos: :expenses · Diferencia: :difference. No cuentan los traspasos ni los préstamos, fianzas y fondos de terceros.',
         'grant_totals' => 'De esta subvención: cobrado :received · aplicado :spent · reintegrado :repaid.',
         'shortfalls' => [

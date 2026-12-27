@@ -21,6 +21,11 @@ use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Identifier;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\InteractsWithModulePanel;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
@@ -45,20 +50,36 @@ final class HiddenLabelsTest extends ModuleTestCase
         $hidden = 0;
 
         foreach (File::allFiles(dirname(__DIR__, 3).'/src/Filament') as $file) {
-            // From where each component is made to where its label is hidden
-            preg_match_all('/::make\((?:(?!::make\().)*?->hiddenLabel\(\)/s', $file->getContents(), $found);
-
-            foreach ($found[0] as $component) {
+            foreach ($this->hiddenLabelsIn($file->getContents()) as $line => $hasOne) {
                 $hidden++;
 
-                if (! str_contains($component, '->label(')) {
-                    $madeUp[] = $file->getRelativePathname().': '.strtok($component, "\n");
+                if (! $hasOne) {
+                    $madeUp[] = $file->getRelativePathname().':'.$line;
                 }
             }
         }
 
         $this->assertGreaterThan(10, $hidden);
         $this->assertSame([], $madeUp);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}> the component, and whether it has a label of its own
+     */
+    public static function components(): iterable
+    {
+        yield 'with one' => ["TextInput::make('a')->label('A')->required()->hiddenLabel()", true];
+        yield 'with one said later' => ["TextInput::make('a')->hiddenLabel()->label('A')", true];
+        yield 'without one' => ["TextInput::make('a')->hiddenLabel()", false];
+        yield 'with that of what is inside' => ["Repeater::make('a')->schema([TextInput::make('b')->label('B')])->hiddenLabel()", false];
+        yield 'hidden when told' => ["TextInput::make('a')->hiddenLabel(true)", false];
+        yield 'hidden sometimes' => ["TextInput::make('a')->hiddenLabel(static fn (): bool => self::isShort())", false];
+    }
+
+    #[DataProvider('components')]
+    public function test_it_tells_which_ones_have_one(string $component, bool $hasOne): void
+    {
+        $this->assertSame([1 => $hasOne], $this->hiddenLabelsIn('<?php return '.$component.';'));
     }
 
     public function test_the_ones_of_the_pages_are_in_the_language_of_the_site(): void
@@ -96,5 +117,38 @@ final class HiddenLabelsTest extends ModuleTestCase
         foreach ($labels as $label) {
             $this->assertContains($label, $said);
         }
+    }
+
+    /**
+     * Read from the calls made on each component itself, never from those on what it has inside
+     *
+     * @return array<int, bool> whether each hidden label is somebody's, by its line
+     */
+    private function hiddenLabelsIn(string $code): array
+    {
+        $calls = new NodeFinder()->findInstanceOf(new ParserFactory()->createForHostVersion()->parse($code) ?? [], MethodCall::class);
+        $further = array_map(static fn (MethodCall $call): int => spl_object_id($call->var), $calls);
+        $found = [];
+
+        foreach ($calls as $last) {
+            // Only from the last call of each component
+            if (in_array(spl_object_id($last), $further, true)) {
+                continue;
+            }
+
+            $lines = [];
+
+            for ($call = $last; $call instanceof MethodCall; $call = $call->var) {
+                if ($call->name instanceof Identifier) {
+                    $lines[$call->name->toString()] = $call->name->getStartLine();
+                }
+            }
+
+            if (isset($lines['hiddenLabel'])) {
+                $found[$lines['hiddenLabel']] = isset($lines['label']);
+            }
+        }
+
+        return $found;
     }
 }

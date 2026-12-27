@@ -1046,6 +1046,7 @@ return [
         ],
         'to_review' => '{1} 1 payment whose source is not available.|[2,*] :count payments whose source is not available.',
         'not_entered' => '{1} 1 automatic payment not entered.|[2,*] :count automatic payments not entered.',
+        'not_changed' => '{1} 1 automatic payment with a change not entered.|[2,*] :count automatic payments with a change not entered.',
         'totals' => 'Income: :income · Expenses: :expenses · Difference: :difference. Transfers and loans, deposits and money held for others do not count.',
         'grant_totals' => 'Of this grant: received :received · spent :spent · repaid :repaid.',
         'shortfalls' => [

@@ -57,7 +57,7 @@ Si el cobro cambia o se anula en su módulo, depende de cómo esté el ejercicio
 
 ## Los que están sin apuntar
 
-La página enseña los que esperan y el motivo:
+Encima del libro se avisa de cuántos no están en él y, aparte, de cuántos tienen un cambio sin apuntar. La página enseña los que esperan y el motivo:
 
 | Motivo | Qué hacer |
 |---|---|
