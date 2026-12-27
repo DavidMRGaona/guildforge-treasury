@@ -90,6 +90,8 @@ Algunas cosas esperan más:
 - **Lo de una subvención**, con los demás gastos de su actividad, espera a que esté **Cerrada** y pase el mismo tiempo desde el fin de su plazo de justificación. Mientras no la cierres, no se borra.
 - **Lo de un préstamo, una fianza o dinero de otras personas** espera a que no quede nada por devolver.
 
+**Una entrada borrada del libro** ya no está en las cuentas, y solo queda su historial. Ahí se borran los mismos datos cuando pasa el plazo desde el día de cada cambio, aunque su ejercicio no esté aprobado o su subvención siga abierta. Solo espera lo escrito después de la última aprobación de cuentas, hasta la siguiente.
+
 La página del cierre de cada ejercicio aprobado dice hasta qué día se guardan. Si hace falta conservarlos más, por ejemplo por una inspección, pide a la administración que alargue o desactive el plazo antes de ese día. Lo que se borra no se puede recuperar.
 
 Pregunta a la gestoría cuánto tiempo conviene guardarlos. Los de una subvención se guardan mientras puedan comprobarla (artículo 14.1 de la Ley 38/2003, General de Subvenciones) y todo lo que pidan sus bases.

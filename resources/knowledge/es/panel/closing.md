@@ -97,7 +97,7 @@ Después de la asamblea:
 
 Desde entonces nada del ejercicio cambia. Se pueden seguir añadiendo justificantes, y cambiar el estado y la memoria de una subvención, sin que se muevan las cuentas.
 
-Ese día empieza a contar también el plazo en que se guardan los proveedores, las notas y los justificantes del ejercicio. La pestaña del resumen dice hasta cuándo, en **Proveedores y justificantes**. Un ejercicio que no se aprueba los guarda sin fecha de fin.
+Ese día empieza a contar también el plazo en que se guardan los proveedores, las notas y los justificantes del ejercicio. La pestaña del resumen dice hasta cuándo, en **Proveedores y justificantes**. Mientras un ejercicio no se aprueba, los de sus entradas no se borran. El historial de una entrada que ya se borró del libro va aparte: lo explica la guía de la tesorería, en "Guardar los justificantes".
 
 Si después aparece un error, se corrige con un **Contraasiento** en el ejercicio abierto. Es la forma de hacerlo de esta tesorería: la norma contable lleva los errores de años anteriores a las reservas. Está explicado en la guía del libro, en "Corregir un error".
 
