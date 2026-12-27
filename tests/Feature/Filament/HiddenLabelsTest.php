@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
-use Filament\Schemas\Components\Component;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
@@ -73,10 +73,16 @@ final class HiddenLabelsTest extends ModuleTestCase
         InMemoryPaymentSource::install($this->app);
         $this->assertLabels(['Estado'], Livewire::test(ManagePayments::class)->html());
         $opening = Livewire::test(EditOpening::class, ['record' => $year->id])->assertOk()->instance();
-        $this->assertSame(['Préstamos, fianzas y fondos de terceros', 'Pendientes de cobro y de pago'], array_map(
-            static fn (string $name): string => (string) array_find($opening->getSchema('form')?->getFlatComponents(withHidden: true) ?? [], static fn (Component $component): bool => method_exists($component, 'getName') && $component->getName() === $name)?->getLabel(),
-            ['equity', 'pendings'],
-        ));
+        $this->assertInstanceOf(EditOpening::class, $opening);
+        $labels = [];
+
+        foreach ($opening->getSchema('form')?->getFlatComponents(withHidden: true) ?? [] as $component) {
+            if ($component instanceof Repeater) {
+                $labels[] = $component->getLabel();
+            }
+        }
+
+        $this->assertSame(['Préstamos, fianzas y fondos de terceros', 'Pendientes de cobro y de pago'], $labels);
     }
 
     /**
