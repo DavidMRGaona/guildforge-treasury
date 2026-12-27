@@ -137,8 +137,8 @@ final class GrantsBeforePanelTest extends ModuleTestCase
         $view = fn () => Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id]);
         $view()->assertSee(['600,00 €', 'Incluye 600,00 € de antes del 01/01/2026', 'Incluye 200,00 € de antes del 01/01/2026', 'Segundo pago de 2025 · 300,00 €'])
             ->assertSeeInOrder(['En el libro', 'Cobrado antes del 01/01/2026', '600,00 €', 'Gastado antes del 01/01/2026', '200,00 €'])
-            ->assertDontSee('Todavía no tiene cobros')
-            ->assertActionHidden('delete');
+            ->assertDontSee('Todavía no tiene cobros');
+        $view()->assertActionHidden('delete');
 
         $this->collect();
         $view()->assertSeeInOrder(['Cobrado', '900,00 €', 'Remanente', '700,00 €'])->assertSeeInOrder(['Lo que faltaba', 'Salda un pendiente de la apertura', '300,00 €']);
@@ -174,7 +174,7 @@ final class GrantsBeforePanelTest extends ModuleTestCase
 
         Livewire::test(PrintGrantAccount::class, ['record' => $grant->id])
             ->assertSeeInOrder(['Relación de gastos', 'Imprenta', 'Total', '100,00 €', '100,00 €', $byHand, 'Cobrado antes del 01/01/2026', '600,00 €', 'Lo que faltaba', '300,00 €', 'Remanente', '400,00 €']);
-        $book = $this->workbook(base64_decode((string) data_get(Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->callAction(GrantAccountActions::XLSX)->effects, 'download.content')));
+        $book = $this->workbook(base64_decode((string) data_get(Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->callAction(GrantAccountActions::XLSX)->__get('effects'), 'download.content')));
         $this->assertContains([$byHand], array_map(static fn (array $row): array => array_values(array_filter($row, filled(...))), $book['Gastos']));
         $this->assertStringContainsString('Cobrado antes del 01/01/2026', (string) json_encode($book['Cobros y reintegros'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Support;
 
 use Filament\Tables\Contracts\HasTable;
+use Illuminate\Support\Collection;
 use Modules\Treasury\Application\DTOs\GrantFiguresDTO;
 use Modules\Treasury\Application\Services\GrantFiguresInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
@@ -22,7 +23,8 @@ final class GrantSums
 
         if (! isset($known[$record])) {
             $rows = [$record];
-            foreach ($list?->getTableRecords() ?? [] as $row) {
+            $shown = $list?->getTableRecords() ?? new Collection;
+            foreach ($shown instanceof Collection ? $shown->all() : $shown->items() as $row) {
                 if ($row instanceof TreasuryGrantModel) {
                     $rows[] = $row;
                 }

@@ -132,7 +132,7 @@ final class GrantsBeforeTest extends ModuleTestCase
         $grant = $this->under(new GrantBefore(pendingIds: [$owed]));
 
         try {
-            $this->anEntry(EntryKind::Income, 60_000, categoryId: $this->ofGrants(), settles: $owed, grants: [$this->share($grant, GrantShareKind::Received, 60_000)]);
+            $this->anEntry(EntryKind::Income, 60_000, categoryId: $this->ofGrants(), grants: [$this->share($grant, GrantShareKind::Received, 60_000)], settles: $owed);
             $this->fail('It was counted twice');
         } catch (EntryRefusedException $refused) {
             $this->assertSame(EntryRefusal::SettlesAndShares, $refused->reason);
@@ -201,7 +201,7 @@ final class GrantsBeforeTest extends ModuleTestCase
         $grant = $this->under(new GrantBefore(Money::fromCents(100_000)));
         $this->assertAccounts(['treasury' => 100_000, 'payables' => 100_000], fund: 0, surplus: 0);
 
-        $this->anEntry(cents: 30_000, activityId: $grant->activityId, settles: TreasuryPendingModel::query()->sole()->id, grants: [$this->share($grant, GrantShareKind::Spent, 30_000)]);
+        $this->anEntry(cents: 30_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 30_000)], settles: TreasuryPendingModel::query()->sole()->id);
         $this->assertAccounts(['treasury' => 70_000, 'payables' => 70_000], fund: 0, surplus: 0);
         $this->assertSame([100_000, 0, 30_000, 70_000], $this->figures($grant));
     }

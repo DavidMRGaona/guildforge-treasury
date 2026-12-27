@@ -322,7 +322,7 @@ final class TreasuryEntryResource extends BaseResource
                     ->options(static fn (): array => TreasuryGrantModel::query()->orderBy('granter')->orderBy('reference')->get()->mapWithKeys(static fn (TreasuryGrantModel $grant): array => [$grant->id => $grant->label()])->all())
                     ->searchable()
                     ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
-                        ? $query->ofGrant($data['value'])
+                        ? self::ofGrant($query, $data['value'])
                         : $query),
                 SelectFilter::make('origin')
                     ->excludeWhenResolvingRecord()
@@ -413,6 +413,15 @@ final class TreasuryEntryResource extends BaseResource
     public static function urlOfGrant(string $grantId): string
     {
         return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'grant' => ['value' => $grantId]]]);
+    }
+
+    /**
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    private static function ofGrant(Builder $query, string $grantId): Builder
+    {
+        return $query->ofGrant($grantId);
     }
 
     /**
