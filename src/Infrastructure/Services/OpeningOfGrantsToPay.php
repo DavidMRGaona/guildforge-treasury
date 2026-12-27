@@ -95,7 +95,10 @@ final readonly class OpeningOfGrantsToPay
         }
 
         $after = $entries->reject(static fn (object $entry): bool => $entry->id === $reversalId)
-            ->push((object) [...(array) $undone, 'settled' => -$settled->cents, 'shared' => -$shared->cents]);
+            ->push((object) [
+                'id' => $undone->id, 'original' => $undone->original, 'pending' => $undone->pending, 'grant' => $undone->grant, 'kind' => $undone->kind,
+                'year' => $undone->year, 'settled' => -$settled->cents, 'shared' => -$shared->cents,
+            ]);
         $settledAfter = self::settledBy($after);
 
         return $settledAfter > self::settledBy($entries)
