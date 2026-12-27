@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Feature\Filament;
 
+use App\Application\Mail\DTOs\MailSubjectDTO;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Filament\Impersonation\ReadOnlyActions;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -31,6 +33,8 @@ use Modules\Treasury\Filament\Support\VoucherArchiveAction;
 use Modules\Treasury\Infrastructure\Archives\VoucherArchivePreparation;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherArchiveModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
+use Modules\Treasury\Notifications\GrantDeadlineNotification;
+use Modules\Treasury\Notifications\VoucherArchiveNotification;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\KeepsVoucherArchives;
@@ -116,9 +120,12 @@ final class VoucherArchivePanelTest extends ModuleTestCase
     public function test_it_says_that_the_store_does_not_answer(): void
     {
         $this->spent($this->grant, 1_000, vouchers: [$this->withFile('F-1'), $this->withFile('F-2'), $this->withFile('F-3')]);
+        $this->spent($this->grant, 1_000, vouchers: [$this->withFile('F-4')], on: '2026-03-02');
         $this->store()->unavailable = true;
 
-        $this->assertSays($this->dialog()->callMountedAction(), ['ahora no se pueden leer los ficheros guardados'], ['F-1']);
+        // Which ones failed too: when they are lost for good, trying later never helps. It is not said to
+        // take them out at once, since it may be the store
+        $this->assertSays($this->dialog()->callMountedAction(), ['ahora no se pueden leer los ficheros guardados', 'Los demás no se han probado', 'F-1', 'F-2', 'F-3', 'Si más tarde siguen fallando los mismos'], ['F-4', 'Si tampoco se abre allí']);
     }
 
     public function test_there_may_be_nothing_to_download(): void
@@ -211,6 +218,19 @@ final class VoucherArchivePanelTest extends ModuleTestCase
     }
 
     /**
+     * Whoever does not want to hear of the deadline still asked for this
+     */
+    public function test_whoever_muted_the_deadlines_of_the_grant_is_told(): void
+    {
+        $this->spent($this->grant, 1_000, vouchers: [$this->withFile()]);
+        app(MailSubjectMuteServiceInterface::class)->mute($this->user, new MailSubjectDTO(GrantDeadlineNotification::SUBJECT_TYPE, $this->grant->id, 'Ayuntamiento', 'treasury::messages.grants.reminders.grant'));
+
+        $this->dialog()->callMountedAction();
+
+        $this->assertDatabaseCount('site_notifications', 1);
+    }
+
+    /**
      * The bell says how the grant is called: it goes with the other notices of the grant
      */
     public function test_a_name_taken_out_of_the_grant_goes_from_the_bell_too(): void
@@ -219,11 +239,15 @@ final class VoucherArchivePanelTest extends ModuleTestCase
         $this->spent($this->grant, 1_000, vouchers: [$this->withFile()]);
         $this->dialog()->callMountedAction();
         $this->assertDatabaseCount('site_notifications', 1);
+        // What somebody muted keeps how it was called too
+        $subject = (new VoucherArchiveNotification(TreasuryVoucherArchiveModel::query()->sole()->id, $this->grant->id))->mailSubject() ?? $this->fail();
+        app(MailSubjectMuteServiceInterface::class)->mute($this->userWith(TreasuryPermissions::VIEW_ANY), $subject);
 
         $name = SearchedName::fromString('Ana García');
         app(NameRemovalInterface::class)->remove($name, array_map(static fn (NameMatchDTO $match): string => $match->key(), app(NameSearchInterface::class)->find([$name])), null);
 
         $this->assertDatabaseCount('site_notifications', 0);
+        $this->assertDatabaseCount('user_mail_subject_mutes', 0);
     }
 
     /**

@@ -118,6 +118,8 @@ final readonly class VoucherArchives implements VoucherArchivesInterface
             return null;
         }
 
+        // While impersonating, the account of the request downloads nothing
+        $actorId = $this->impersonation->impersonator()?->getAuthIdentifier() ?? $actorId;
         Log::info('The ZIP of the vouchers of a grant was downloaded', ['actor_id' => $actorId, 'grant_id' => $grantId, 'archive_id' => $archive->id]);
 
         return new VoucherArchiveFileDTO($stream, (int) (fstat($stream)['size'] ?? 0), $vouchers->grant);

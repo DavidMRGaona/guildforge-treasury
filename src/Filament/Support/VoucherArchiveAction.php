@@ -85,7 +85,9 @@ final class VoucherArchiveAction
             'until' => $standing->expiresAt instanceof DateTimeImmutable ? app(TimezoneServiceInterface::class)->format($standing->expiresAt) : '',
             'url' => route('treasury.grants.vouchers', ['grant' => $record->id]),
             'failure' => self::failure($standing),
-            'unreadable' => $standing->isStoreDown ? [] : self::unreadable($standing),
+            'unreadable' => self::unreadable($standing),
+            // It may be the store: nothing is to be taken out until they fail again
+            'help' => self::text($standing->isStoreDown ? 'store_down_help' : 'unreadable_help'),
         ]);
     }
 

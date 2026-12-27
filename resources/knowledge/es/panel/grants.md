@@ -116,7 +116,7 @@ La ficha avisa de lo que conviene mirar antes de justificar: gastos fuera de pla
 - **No puedes elegir la subvención en una entrada**: tiene que estar **Concedida**, o **Justificada** para un cobro o un reintegro. Un ingreso, además, tiene que estar en la partida de subvenciones.
 - **"Cobros de subvenciones sin imputar"**: hay un ingreso que no dice de cuál es. Ábrelo en el libro y dilo.
 - **No sale un gasto en Imputar gastos**: comprueba que tenga puesta la actividad y que su ejercicio esté abierto.
-- **"No se ha podido preparar"**: si dice qué fichero falla, ábrelo desde su entrada. Si tampoco se abre allí, quítalo y vuelve a adjuntarlo. Mientras falle uno no hay ZIP, para que no presentes uno al que le falta algo.
+- **"No se ha podido preparar"**: si dice qué fichero falla, ábrelo desde su entrada. Si tampoco se abre allí, quítalo y vuelve a adjuntarlo. Si dice que ahora no se pueden leer los ficheros guardados, espera un rato antes de quitar nada. Mientras falle uno no hay ZIP, para que no presentes uno al que le falta algo.
 - **No puedes borrarla**: tiene cobros, gastos o pendientes imputados. Quítaselos antes o déjala en **Cerrada**.
 - **No puedes cambiar su actividad**: tiene entradas de un ejercicio aprobado.
 

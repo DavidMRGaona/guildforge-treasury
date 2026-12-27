@@ -40,6 +40,8 @@ final readonly class VoucherArchivePreparation
         $archive = TreasuryVoucherArchiveModel::query()->find($archiveId);
 
         if (! $archive instanceof TreasuryVoucherArchiveModel || $archive->status !== VoucherArchiveStatus::Pending) {
+            $this->tellIfGivenUp($archiveId, $actorId);
+
             return;
         }
 
@@ -79,6 +81,8 @@ final readonly class VoucherArchivePreparation
 
         if ($isWanted === false) {
             BuildVoucherArchiveJob::dispatch($archiveId, $actorId);
+        } else {
+            $this->tellIfGivenUp($archiveId, $actorId);
         }
     }
 
@@ -99,6 +103,20 @@ final readonly class VoucherArchivePreparation
 
         if ($isFailed && $archive instanceof TreasuryVoucherArchiveModel) {
             Log::warning('A ZIP of the vouchers of a grant could not be prepared', ['grant_id' => $archive->grant_id, 'archive_id' => $archiveId, 'exception' => $failure instanceof Throwable ? $failure::class : null]);
+            $this->tell($archive, $actorId);
+        } else {
+            $this->tellIfGivenUp($archiveId, $actorId);
+        }
+    }
+
+    /**
+     * The cleaning gives up one that takes too long without knowing who asked for it: only its job does
+     */
+    private function tellIfGivenUp(string $archiveId, ?string $actorId): void
+    {
+        $archive = TreasuryVoucherArchiveModel::query()->whereKey($archiveId)->where('status', VoucherArchiveStatus::Failed->value)->first();
+
+        if ($archive instanceof TreasuryVoucherArchiveModel) {
             $this->tell($archive, $actorId);
         }
     }

@@ -35,7 +35,7 @@
                 <li><a href="{{ $voucher['url'] }}">{{ $voucher['text'] }}</a></li>
             @endforeach
         </ul>
-        <p class="detail">{{ __('treasury::messages.grants.vouchers.unreadable_help') }}</p>
+        <p class="detail">{{ $help }}</p>
     @endif
     @if ($isReady)
         <div>

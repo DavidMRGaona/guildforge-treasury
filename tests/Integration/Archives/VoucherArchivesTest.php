@@ -8,6 +8,7 @@ use App\Application\PrivateFiles\Services\PrivateFileStoreInterface;
 use App\Domain\PrivateFiles\PrivateFileKind;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -16,7 +17,9 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\CategoryDataDTO;
 use Modules\Treasury\Application\DTOs\NameMatchDTO;
+use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\DTOs\VoucherArchiveFileDTO;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantAccountInterface;
 use Modules\Treasury\Application\Services\NameRemovalInterface;
 use Modules\Treasury\Application\Services\NameSearchInterface;
@@ -30,6 +33,8 @@ use Modules\Treasury\Domain\Enums\VoucherArchiveRefusal;
 use Modules\Treasury\Domain\Enums\VoucherArchiveStatus;
 use Modules\Treasury\Domain\Exceptions\VoucherArchiveRefusedException;
 use Modules\Treasury\Domain\Exceptions\VoucherFilesUnreadableException;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\SearchedName;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Infrastructure\Archives\VoucherArchivePreparation;
@@ -162,6 +167,76 @@ final class VoucherArchivesTest extends ModuleTestCase
         // The first, if it ever runs, does nothing
         app(VoucherArchivePreparation::class)->prepare($lost, null);
         $this->assertSame([VoucherArchiveStatus::Pending, []], [$this->archive()->status, $this->archiveFiles()]);
+    }
+
+    /**
+     * Who asked is only known by its job: it tells them when it runs at last
+     */
+    public function test_one_given_up_is_told_when_its_job_runs_at_last(): void
+    {
+        Queue::fake();
+        $this->request();
+        $this->giveUpNow();
+        Notification::assertNothingSent();
+
+        $this->prepare();
+
+        Notification::assertSentToTimes($this->user, VoucherArchiveNotification::class, 1);
+        $this->assertSame([VoucherArchiveStatus::Failed, []], [$this->archive()->status, $this->archiveFiles()]);
+    }
+
+    public function test_one_given_up_while_it_was_being_prepared_is_told_once(): void
+    {
+        Queue::fake();
+        $this->request();
+        $this->whenFirstRead($this->giveUpNow(...));
+        $this->prepare();
+        Notification::assertSentToTimes($this->user, VoucherArchiveNotification::class, 1);
+        $this->assertSame([VoucherArchiveStatus::Failed, []], [$this->archive()->status, $this->archiveFiles()]);
+    }
+
+    public function test_one_given_up_during_its_last_attempt_is_told_too(): void
+    {
+        Queue::fake();
+        $this->request();
+        $this->giveUpNow();
+
+        (new BuildVoucherArchiveJob($this->archive()->id, (string) $this->user->id))->failed(new RuntimeException('x'));
+
+        Notification::assertSentToTimes($this->user, VoucherArchiveNotification::class, 1);
+    }
+
+    /**
+     * Two people ask for the first one at the same time
+     */
+    public function test_when_somebody_else_asks_at_the_same_time_theirs_is_prepared(): void
+    {
+        Queue::fake();
+        $theirs = Str::uuid7()->toString();
+        TreasuryVoucherArchiveModel::creating(function () use ($theirs): void {
+            DB::table('treasury_voucher_archives')->insertOrIgnore(['id' => $theirs, 'grant_id' => $this->grant->id, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        });
+
+        $this->assertNotInstanceOf(VoucherArchiveRefusal::class, $this->refused());
+
+        Queue::assertNothingPushed();
+    }
+
+    /**
+     * An expense of an approved year is not changed but undone by another entry
+     */
+    public function test_it_goes_when_an_expense_is_reversed(): void
+    {
+        $this->travelTo('2027-06-15 10:00:00');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->approved(app(FiscalYearRepositoryInterface::class)->find($this->entry->fiscalYearId) ?? $this->fail());
+        $this->request();
+        $this->assertCount(1, $this->archiveFiles());
+
+        $this->reverse($this->entry->id, new ReversalDataDTO(new DateTimeImmutable('2027-03-01'), Money::fromCents(400), 'Una parte', 'Devuelto'));
+
+        $this->assertSame([], $this->archiveFiles());
+        $this->assertDatabaseCount('treasury_voucher_archives', 0);
     }
 
     public function test_asking_twice_prepares_one(): void
@@ -353,6 +428,21 @@ final class VoucherArchivesTest extends ModuleTestCase
         $this->assertCount(1, $this->archiveFiles());
     }
 
+    /**
+     * The account of the request is the one impersonated, who downloads nothing
+     */
+    public function test_a_download_while_impersonating_is_of_whoever_impersonates(): void
+    {
+        $this->request();
+        $by = $this->userWith();
+        $this->impersonating(by: $by);
+        $log = Log::spy();
+
+        $this->assertInstanceOf(VoucherArchiveFileDTO::class, $this->opened());
+
+        $log->shouldHaveReceived('info')->once()->withArgs(static fn (string $message, array $context): bool => $context['actor_id'] === (string) $by->id);
+    }
+
     public function test_it_is_not_asked_for_when_it_cannot_be_queued(): void
     {
         Queue::shouldReceive('connection')->andThrow(new RuntimeException('No queue'));
@@ -373,6 +463,15 @@ final class VoucherArchivesTest extends ModuleTestCase
     private function prepare(): void
     {
         app(VoucherArchivePreparation::class)->prepare($this->archive()->id, (string) $this->user->id);
+    }
+
+    /**
+     * As the cleaning does with one nobody finished in its time
+     */
+    private function giveUpNow(): void
+    {
+        DB::table('treasury_voucher_archives')->update(['created_at' => now()->subHours(VoucherArchiveRules::ABANDONED_AFTER_HOURS)]);
+        app(VoucherArchivesInterface::class)->prune();
     }
 
     private function refused(): ?VoucherArchiveRefusal

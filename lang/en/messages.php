@@ -983,6 +983,7 @@ return [
             'download' => 'Download the ZIP',
             'failed' => 'It could not be prepared. Try again.',
             'store_down' => 'It could not be prepared: the stored files cannot be read right now. Try again later.',
+            'store_down_help' => 'Those are the ones that failed. The rest were not tried. If the same ones fail again later, open them from their entry: take out any that does not open there either, and attach it again.',
             'unreadable' => '{1} It could not be prepared because this file cannot be read:|[2,*] It could not be prepared because these files cannot be read:',
             'unreadable_help' => 'Open it from its entry. If it does not open there either, take it out and attach it again.',
             'gone' => 'That ZIP is no longer there',

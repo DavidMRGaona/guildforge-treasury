@@ -24,12 +24,14 @@ use Modules\Treasury\TreasuryServiceProvider;
 
 /**
  * What became of the ZIP somebody asked for, only in the bell. It carries ids only: how it is now is
- * read when it is delivered. It has the subject of the other notices of the grant, so they are all
- * forgotten together when a name is taken out of what the grant is called.
+ * read when it is delivered. Its subject is not the one of the deadlines: whoever muted those still
+ * asked for this. Both are forgotten together (GrantReminders), since both say how the grant is called.
  */
 final class VoucherArchiveNotification extends Notification implements HasMailCategory, HasMailSubject, HasSiteNotification, ShouldQueue
 {
     use Queueable;
+
+    public const string SUBJECT_TYPE = 'treasury.grant-vouchers';
 
     public function __construct(
         public readonly string $archiveId,
@@ -64,7 +66,7 @@ final class VoucherArchiveNotification extends Notification implements HasMailCa
         $grant = $this->grant();
 
         return $grant instanceof TreasuryGrantModel
-            ? new MailSubjectDTO(GrantDeadlineNotification::SUBJECT_TYPE, $grant->id, $grant->label(), 'treasury::messages.grants.vouchers.notices.grant')
+            ? new MailSubjectDTO(self::SUBJECT_TYPE, $grant->id, $grant->label(), 'treasury::messages.grants.vouchers.notices.grant')
             : null;
     }
 

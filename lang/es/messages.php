@@ -983,6 +983,7 @@ return [
             'download' => 'Descargar el ZIP',
             'failed' => 'No se ha podido preparar. Vuelve a intentarlo.',
             'store_down' => 'No se ha podido preparar: ahora no se pueden leer los ficheros guardados. Vuelve a intentarlo más tarde.',
+            'store_down_help' => 'Esos son los que han fallado. Los demás no se han probado. Si más tarde siguen fallando los mismos, ábrelos desde su entrada: el que no se abra tampoco allí, quítalo y vuelve a adjuntarlo.',
             'unreadable' => '{1} No se ha podido preparar porque no se puede leer este fichero:|[2,*] No se ha podido preparar porque no se pueden leer estos ficheros:',
             'unreadable_help' => 'Ábrelo desde su entrada. Si tampoco se abre allí, quítalo y vuelve a adjuntarlo.',
             'gone' => 'Ese ZIP ya no está',
