@@ -142,7 +142,7 @@ return [
         'records' => [
             'label' => 'Suppliers and vouchers',
             'until' => 'The suppliers, the notes and the vouchers of this fiscal year are kept until :day. Those of grants or loans may last longer.',
-            'over' => 'The suppliers, the notes and the vouchers of this fiscal year were kept until :day. Those of grants or loans that still have to wait are left.',
+            'over' => '{0} The suppliers, the notes and the vouchers of this fiscal year were deleted at the end of their period, on :day.|{1} The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. 1 entry keeps them: it waits for a grant or a loan, or loses them tonight.|[2,*] The period of the suppliers, the notes and the vouchers of this fiscal year ended on :day. :count entries keep them: they wait for a grant or a loan, or lose them tonight.',
             'none' => 'They are kept with no end date, because their period is off in Privacy.',
             'unreadable' => 'It cannot be read now until when they are kept. Meanwhile nothing is deleted.',
         ],

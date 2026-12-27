@@ -28,7 +28,15 @@ final class RecordTexts
             return self::text(self::isOff() ? 'none' : 'unreadable');
         }
 
-        return self::text($ends > now() ? 'until' : 'over', ['day' => app(TimezoneServiceInterface::class)->format($ends, 'd/m/Y')]);
+        $day = app(TimezoneServiceInterface::class)->format($ends, 'd/m/Y');
+
+        if ($ends > now()) {
+            return self::text('until', ['day' => $day]);
+        }
+
+        $left = TreasuryEntryModel::query()->where('fiscal_year_id', $fiscalYearId)->whereNull('forgotten_at')->count();
+
+        return trans_choice('treasury::messages.closing.records.over', $left, ['day' => $day, 'count' => $left]);
     }
 
     /**

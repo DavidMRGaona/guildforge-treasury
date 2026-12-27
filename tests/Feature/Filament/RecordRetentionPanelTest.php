@@ -72,7 +72,9 @@ final class RecordRetentionPanelTest extends ModuleTestCase
         $this->closingPage()->assertSee('Los proveedores, las notas y los justificantes de este ejercicio se guardan hasta el 01/03/2037.');
 
         $this->travelTo('2037-03-02 10:00:00');
-        $this->closingPage()->assertSee('se guardaban hasta el 01/03/2037.');
+        $this->closingPage()->assertSee('acabó el 01/03/2037. 1 entrada los conserva');
+        app(RecordRetentionInterface::class)->forgetOld();
+        $this->closingPage()->assertSee('se borraron al acabar su plazo, el 01/03/2037.');
 
         $this->keptFor(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
         $this->closingPage()->assertSee('Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.');

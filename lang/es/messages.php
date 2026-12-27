@@ -142,7 +142,7 @@ return [
         'records' => [
             'label' => 'Proveedores y justificantes',
             'until' => 'Los proveedores, las notas y los justificantes de este ejercicio se guardan hasta el :day. Los de subvenciones o préstamos pueden durar más.',
-            'over' => 'Los proveedores, las notas y los justificantes de este ejercicio se guardaban hasta el :day. Quedan los de subvenciones o préstamos que todavía tienen que esperar.',
+            'over' => '{0} Los proveedores, las notas y los justificantes de este ejercicio se borraron al acabar su plazo, el :day.|{1} El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. 1 entrada los conserva: espera a una subvención o un préstamo, o los perderá esta noche.|[2,*] El plazo de los proveedores, las notas y los justificantes de este ejercicio acabó el :day. :count entradas los conservan: esperan a una subvención o un préstamo, o los perderán esta noche.',
             'none' => 'Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.',
             'unreadable' => 'Ahora no se puede leer hasta cuándo se guardan. Mientras tanto no se borra nada.',
         ],
