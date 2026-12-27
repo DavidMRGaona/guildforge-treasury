@@ -261,7 +261,7 @@ final class RecordRetentionTest extends ModuleTestCase
     public function test_what_settled_something_pending_of_a_grant_waits_for_it_too(): void
     {
         $grant = $this->aGrant();
-        $pending = $this->aPending($this->year, PendingDirection::Payable, 2_000, grantId: $grant->id, activityId: $grant->activityId);
+        $pending = $this->aPending($this->year, PendingDirection::Payable, 2_000, activityId: $grant->activityId, grantId: $grant->id);
         app(FiscalYearServiceInterface::class)->openNext(null);
         $this->travelTo('2027-02-15 10:00:00');
         $paid = app(EntryServiceInterface::class)->create(
