@@ -463,7 +463,7 @@ final readonly class PaymentFollower implements PaymentFollowerInterface
             createdBy: $actorId,
             activityId: $entry->activityId,
             paymentId: $entry->paymentId,
-            settles: $this->settling->undone($entry, $entry->amount),
+            settles: $this->settling->undone($entry, $entry->amount, $entry->grants),
         );
         $this->entries->save($reversal);
         $this->changes->add(ChangeSubject::Entry, $reversal->id, $actorId === null ? ChangeAction::Entered : ChangeAction::Created, [], $actorId);
