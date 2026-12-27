@@ -16,12 +16,14 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\TreasurySettings;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryAccounts extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryAccountResource::class;

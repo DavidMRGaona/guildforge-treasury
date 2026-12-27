@@ -16,10 +16,12 @@ use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PaymentState;
+use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\ExportAction;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\LedgerExport;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
@@ -33,6 +35,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
 final class ListTreasuryEntries extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use ShowsPayers;
     use TellsWhenRowIsGone;
 
@@ -48,20 +51,24 @@ final class ListTreasuryEntries extends ListRecords
 
     /**
      * What somebody has to look at: what the ledger leaves below zero and cannot be, and what comes
-     * from other modules and is not entered or its source lost
+     * from other modules and is not entered, waits to change or its source lost
      */
     public function getSubheading(): ?Htmlable
     {
         $toReview = TreasuryEntryResource::sourceUnavailable(TreasuryEntryModel::query())->count();
-        $notEntered = TreasuryPaymentModel::query()->where('state', PaymentState::Waiting->value)->count();
+        $waiting = TreasuryPaymentModel::query()->where('state', PaymentState::Waiting->value);
+        $toChange = $waiting->clone()->whereIn('waits_for', array_column(WaitReason::ofAChange(), 'value'))->count();
+        $notEntered = $waiting->count() - $toChange;
         $lines = array_map(e(...), Shortfalls::all());
 
         if ($toReview > 0) {
             $lines[] = $this->linked(trans_choice('treasury::messages.entries.to_review', $toReview), TreasuryEntryResource::urlOfUnavailable());
         }
 
-        if ($notEntered > 0) {
-            $lines[] = $this->linked(trans_choice('treasury::messages.entries.not_entered', $notEntered), TreasuryEntryResource::getUrl('payments'));
+        foreach (['not_entered' => $notEntered, 'not_changed' => $toChange] as $what => $count) {
+            if ($count > 0) {
+                $lines[] = $this->linked(trans_choice('treasury::messages.entries.'.$what, $count), TreasuryEntryResource::getUrl('payments'));
+            }
         }
 
         return $lines === [] ? null : new HtmlString(implode('<br>', $lines));
