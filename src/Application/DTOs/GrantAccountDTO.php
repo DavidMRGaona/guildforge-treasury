@@ -58,6 +58,14 @@ final readonly class GrantAccountDTO
     }
 
     /**
+     * What the expenses told add up to of it. What was spent before the first fiscal year is in none.
+     */
+    public function shared(): Money
+    {
+        return $this->figures->spent->minus($this->figures->spentBefore);
+    }
+
+    /**
      * What else pays for the activity: other grants from the day they are granted, less what of them was
      * given back, and the rest of its income
      */
@@ -108,12 +116,14 @@ final readonly class GrantAccountDTO
      * While it goes on nobody knows what the activity will cost, so it is compared with its budget, and
      * with nothing when it has none. Without an end, it is over when it had to be justified. What its
      * grants pay of expenses of others is a cost they are given for too, which no budget of the
-     * activity has.
+     * activity has. What its grants had paid before the first fiscal year it cost as well, though no
+     * expense tells it.
      */
     private function overCost(string $today): ?GrantNoticeDTO
     {
         $ownCost = Money::sum(array_map(static fn (GrantExpenseDTO $expense): Money => $expense->isOfActivity ? $expense->cost() : Money::zero(), $this->expenses));
         $elsewhere = $this->cost()->minus($ownCost)->plus($this->spentElsewhere);
+        $ownCost = Money::sum([$ownCost, $this->figures->spentBefore, ...array_map(static fn (OtherGrantDTO $other): Money => $other->figures->spentBefore, $this->otherGrants)]);
         $until = $this->grant->runsUntil ?? $this->grant->justifyBy;
         if ($this->grant->status === GrantStatus::Granted && (! $until instanceof DateTimeImmutable || $until->format('Y-m-d') >= $today)) {
             $planned = $this->settlement->planned(CategoryType::Expense);

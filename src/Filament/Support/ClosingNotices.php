@@ -98,18 +98,28 @@ final class ClosingNotices
      */
     public static function whileItWaits(YearAccountsDTO $closing): array
     {
-        $now = TreasuryGrantModel::query()->whereKey(array_map(static fn (GrantOutcome $grant): string => $grant->grantId, $closing->accounts->grants))->get()->keyBy('id');
-        $changed = array_filter($closing->accounts->grants, static function (GrantOutcome $was) use ($now): bool {
-            $grant = $now->get($was->grantId);
+        $accounts = $closing->accounts;
+        $now = TreasuryGrantModel::query()
+            ->where(static fn (Builder $query): Builder => $query
+                ->whereKey(array_map(static fn (GrantOutcome $grant): string => $grant->grantId, $accounts->grants))
+                // What there was before the first year may have been said since of one the copy does not have
+                ->orWhere(static fn (Builder $query): Builder => $query->withBefore())
+                ->orWhereHas('openingPendings'))
+            ->with('openingPendings')
+            ->orderBy('granter')
+            ->orderBy('reference')
+            ->get();
+        $changed = $now->filter(static function (TreasuryGrantModel $grant) use ($accounts): bool {
+            $was = $accounts->grant($grant->id);
 
-            return $grant instanceof TreasuryGrantModel && (
-                $grant->granted_cents !== $was->granted?->cents
+            return ! $was instanceof GrantOutcome
+                || $grant->granted_cents !== $was->granted?->cents
                 || $grant->granted_on?->format('Y-m-d') !== $was->grantedOn?->format('Y-m-d')
                 || ($grant->status === GrantStatus::Closed->value) !== ($was->status === GrantStatus::Closed)
-            );
+                || $grant->already()->cents !== $was->already->cents;
         });
 
-        $told = self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl());
+        $told = self::named('grants_changed', array_values($changed->map(static fn (TreasuryGrantModel $grant): string => $grant->label())->all()), TreasuryGrantResource::getUrl());
 
         return $told === null ? [] : [$told];
     }

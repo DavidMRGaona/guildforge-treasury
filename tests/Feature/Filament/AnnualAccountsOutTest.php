@@ -202,7 +202,7 @@ final class AnnualAccountsOutTest extends ModuleTestCase
     {
         $grant = static fn (string $reference, GrantStatus $status, int $received = 0, int $position = 0): GrantOutcome => new GrantOutcome(
             $reference, 'Ayuntamiento', $reference, 'Jornadas', $status, Money::fromCents(100), null, Money::fromCents($received), Money::zero(), Money::zero(),
-            Money::fromCents(100), Money::fromCents(100), Money::zero(), Money::zero(), Money::fromCents(100), Money::fromCents(100), Money::fromCents($position),
+            Money::fromCents(100), Money::fromCents(100), Money::zero(), Money::zero(), Money::fromCents(100), Money::fromCents(100), Money::fromCents($position), Money::zero(),
         );
 
         $told = AnnualAccountsTexts::grants([

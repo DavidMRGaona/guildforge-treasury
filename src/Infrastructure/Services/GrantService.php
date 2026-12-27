@@ -10,15 +10,21 @@ use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Domain\Entities\Activity;
+use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
+use Modules\Treasury\Domain\Entities\PendingItem;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\GrantRefusal;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\AnnualAccountsRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
@@ -29,6 +35,8 @@ final readonly class GrantService implements GrantServiceInterface
         private GrantRepositoryInterface $grants,
         private ActivityRepositoryInterface $activities,
         private PendingRepositoryInterface $pendings,
+        private FiscalYearRepositoryInterface $years,
+        private AnnualAccountsRepositoryInterface $accounts,
         private ChangeLogInterface $changes,
         private GrantRemindersInterface $reminders,
         private TreasuryWriteLock $lock,
@@ -40,6 +48,7 @@ final readonly class GrantService implements GrantServiceInterface
             $this->lock->acquire();
             $grant = $this->grant(Str::uuid7()->toString(), $data);
             $this->refuse($this->takesNewThings($grant->activityId) ? null : GrantRefusal::ActivityUnavailable);
+            $this->refuse($this->beforeRefusal($grant));
             $this->grants->save($grant);
             $this->changes->add(ChangeSubject::Grant, $grant->id, ChangeAction::Created, [], $actorId);
 
@@ -55,8 +64,8 @@ final readonly class GrantService implements GrantServiceInterface
             $before = $this->find($id);
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : GrantRefusal::ChangedMeanwhile);
             $after = $this->grant($id, $data);
-            $this->refuse($this->activityRefusal($before, $after) ?? $this->statusRefusal($after));
-            $changes = $before->changesTo($after, $this->activities->names());
+            $this->refuse($this->activityRefusal($before, $after) ?? $this->statusRefusal($after) ?? $this->beforeRefusal($after));
+            $changes = $before->changesTo($after, $this->names());
 
             // Saved as it was: nothing to tell
             if ($changes !== []) {
@@ -76,16 +85,17 @@ final readonly class GrantService implements GrantServiceInterface
             $grant = $this->find($id);
             $this->refuse($this->deletionRefusal($id));
             $this->grants->delete($id);
-            $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Deleted, $grant->changesTo(null, $this->activities->names()), $actorId);
+            $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Deleted, $grant->changesTo(null, $this->names()), $actorId);
             $this->reminders->forget($id);
         });
     }
 
     public function deletionRefusal(string $id): ?GrantRefusal
     {
-        $this->find($id);
-
-        return $this->usesRefusal($id);
+        return match (true) {
+            ! $this->find($id)->before->isNothing() => GrantRefusal::HasBefore,
+            default => $this->usesRefusal($id) ?? ($this->accounts->anyWithGrant($id) ? GrantRefusal::InAccounts : null),
+        };
     }
 
     /**
@@ -126,9 +136,46 @@ final readonly class GrantService implements GrantServiceInterface
     {
         return match (true) {
             $this->grants->hasShares($id) => GrantRefusal::HasShares,
-            $this->pendings->anyOfGrant($id) => GrantRefusal::HasPendings,
+            $this->pendings->anyPaidByGrant($id) => GrantRefusal::HasPendings,
             default => null,
         };
+    }
+
+    /**
+     * What there was before the first year is of a grant that was there by then, and what was still to be
+     * collected of it is as the opening says it, of no other
+     */
+    private function beforeRefusal(Grant $grant): ?GrantRefusal
+    {
+        if ($grant->before->isNothing()) {
+            return null;
+        }
+
+        $first = $this->years->first();
+
+        return match (true) {
+            ! $first instanceof FiscalYear, $grant->grantedOn?->format('Y-m-d') >= $first->startsOn->format('Y-m-d') => GrantRefusal::NotBefore,
+            ! array_all($grant->before->pendingIds, fn (string $id): bool => $this->isToCollectOf($id, $grant->id)) => GrantRefusal::PendingUnavailable,
+            default => null,
+        };
+    }
+
+    private function isToCollectOf(string $pendingId, string $grantId): bool
+    {
+        $pending = Str::isUuid($pendingId) ? $this->pendings->find($pendingId) : null;
+
+        return $pending instanceof PendingItem
+            && $pending->origin === PendingOrigin::Opening
+            && $pending->direction === PendingDirection::Receivable
+            && in_array($pending->grantId, [null, $grantId], true);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function names(): array
+    {
+        return [...$this->activities->names(), ...$this->pendings->names()];
     }
 
     private function takesNewThings(string $activityId): bool
@@ -140,6 +187,8 @@ final readonly class GrantService implements GrantServiceInterface
 
     private function grant(string $id, GrantDataDTO $data): Grant
     {
+        $this->refuse($data->status->wasGranted() || $data->before->isNothing() ? null : GrantRefusal::HasBefore);
+
         return new Grant(
             id: $id,
             granter: $data->granter,
@@ -155,6 +204,7 @@ final readonly class GrantService implements GrantServiceInterface
             justifyBy: $data->justifyBy,
             report: $data->report,
             notes: $data->notes,
+            before: $data->before,
         );
     }
 

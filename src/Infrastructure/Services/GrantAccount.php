@@ -48,19 +48,22 @@ final readonly class GrantAccount implements GrantAccountInterface
     {
         $grant = $this->grants->find($grantId) ?? throw GrantNotFoundException::withId($grantId);
         $entries = $this->entries($grant);
+        /** @var array<string, string> $collected the grant each one came in of, by entry */
+        $collected = TreasuryEntryModel::collectedOfGrants()->whereIn('entries.id', $entries->pluck('id')->all())->pluck('pendings.grant_id', 'entries.id')->all();
+        $figures = $this->figures->of($grant->id);
         $expenses = $this->expenses($grant, array_values($entries->where('kind', EntryKind::Expense->value)->all()));
         $otherGrants = $this->otherGrants($grant);
-        [$otherIncome, $unshared] = $this->otherIncome([$grant->id, ...array_keys($otherGrants)], array_values($entries->where('kind', EntryKind::Income->value)->where('activity_id', $grant->activityId)->all()));
+        [$otherIncome, $unshared] = $this->otherIncome([$grant->id, ...array_keys($otherGrants)], array_values($entries->where('kind', EntryKind::Income->value)->where('activity_id', $grant->activityId)->all()), $collected);
 
         return new GrantAccountDTO(
             grant: $grant,
             activity: $this->activities->names()[$grant->activityId] ?? '',
-            figures: $this->figures->of($grant->id),
+            figures: $figures,
             expenses: $expenses,
             settlement: $this->costing($this->settlements->ofActivity($grant->activityId)->total, $expenses),
             otherIncome: $otherIncome,
             otherGrants: array_values($otherGrants),
-            movements: $this->movements($grant, array_values($entries->all())),
+            movements: $this->movements($grant, $figures->receivedBefore, array_values($entries->all()), $collected),
             unshared: $unshared,
             spentElsewhere: $this->spentElsewhere($grant, array_keys($otherGrants)),
         );
@@ -78,7 +81,7 @@ final readonly class GrantAccount implements GrantAccountInterface
             ->whereIn('kind', [EntryKind::Income->value, EntryKind::Expense->value])
             ->where(static fn (Builder $query): Builder => $query
                 ->where('activity_id', $grant->activityId)
-                ->orWhereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $grant->id)))
+                ->orWhere(static fn (Builder $query): Builder => $query->ofGrant($grant->id)))
             ->orderBy('occurred_on')
             ->orderBy('id')
             ->get()
@@ -125,19 +128,24 @@ final readonly class GrantAccount implements GrantAccountInterface
     /**
      * What came in for the activity and is of none of its grants, by category; and apart, what came in
      * as money of a grant and nobody has said of which: it is of one of them, told already. What
-     * settles something pending is of none of them.
+     * settles something pending is of none of them, unless the opening had it to be collected of one.
      *
      * @param  list<string>  $grantIds  those of the activity
      * @param  list<TreasuryEntryModel>  $entries
+     * @param  array<string, string>  $collected
      * @return array{array<string, Money>, Money}
      */
-    private function otherIncome(array $grantIds, array $entries): array
+    private function otherIncome(array $grantIds, array $entries, array $collected): array
     {
         [$cents, $unshared] = [[], 0];
         foreach ($entries as $entry) {
+            if (in_array($collected[$entry->id] ?? null, $grantIds, true)) {
+                continue;
+            }
             $name = (string) $entry->category?->name;
             $shared = $this->counted($entry, GrantShareKind::Received);
-            $isOfAGrant = $entry->category?->reserved === ReservedCategory::Grants->value;
+            // Of a grant of another activity it is known which: here it is one more income
+            $isOfAGrant = $entry->category?->reserved === ReservedCategory::Grants->value && ! isset($collected[$entry->id]);
             $told = $shared + $entry->settled_cents;
             $unshared += $isOfAGrant ? $entry->effect_cents - $told : 0;
             $rest = $isOfAGrant ? $told : $entry->effect_cents;
@@ -188,12 +196,16 @@ final readonly class GrantAccount implements GrantAccountInterface
 
     /**
      * @param  list<TreasuryEntryModel>  $entries
+     * @param  array<string, string>  $collected
      * @return list<GrantMovementDTO>
      */
-    private function movements(Grant $grant, array $entries): array
+    private function movements(Grant $grant, Money $before, array $entries, array $collected): array
     {
-        $movements = [];
+        $movements = $before->isPositive() ? [new GrantMovementDTO(null, '', GrantShareKind::Received, $before)] : [];
         foreach ($entries as $entry) {
+            if (($collected[$entry->id] ?? null) === $grant->id) {
+                $movements[] = new GrantMovementDTO(new DateTimeImmutable($entry->occurred_on->format('Y-m-d')), $entry->concept, GrantShareKind::Received, Money::fromCents($entry->effect_cents));
+            }
             foreach ([GrantShareKind::Received, GrantShareKind::Repaid] as $kind) {
                 $cents = $this->counted($entry, $kind, $grant->id);
                 if ($cents !== 0) {

@@ -36,7 +36,7 @@ Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descar
 
 El estado se puede volver atrás para corregir algo, con dos límites:
 
-- Con cobros, gastos o pendientes suyos ya no puede ser **Solicitada** ni **Denegada**. Quítaselos antes.
+- Con cobros, gastos o pendientes suyos, o con datos de antes de usar la tesorería, ya no puede ser **Solicitada** ni **Denegada**. Quítaselos antes.
 - Una **Cerrada** o **Denegada** no se reabre si su actividad está archivada. Recupera antes la actividad.
 
 ## Imputar un gasto
@@ -47,6 +47,19 @@ Imputar es decir qué parte de un gasto paga la subvención. Puede ser todo, una
 - **Varios a la vez**: en la ficha de la subvención, pulsa **Imputar gastos**. Salen los de su actividad que aún no están imputados.
 
 Las cuotas y los demás cobros automáticos no se imputan a ninguna.
+
+## Si ya estaba en marcha al abrir la tesorería
+
+Con una subvención concedida antes del primer día del primer ejercicio, el formulario enseña el apartado **Antes de empezar a usar la tesorería**. Lo que escribas ahí cuenta en la ficha, pero no se apunta en el libro.
+
+1. **Cobrado antes**: lo que había llegado hasta ese día. Ese dinero ya está en los saldos iniciales, así que no lo apuntes otra vez. Si devolvisteis algo, réstalo.
+2. **Gastado antes**: lo que ya se había gastado de ella.
+3. **Pendientes de la apertura**: si al abrir dejaste su cobro como pendiente, elígelo. Los ingresos que lo salden contarán solos, también los que ya estén apuntados.
+
+Los ingresos que saldan un pendiente no se imputan en la entrada. Lo que llegue sin ser de ningún pendiente se apunta y se imputa como siempre.
+
+> [!TIP]
+> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado.
 
 ## Los plazos
 
@@ -73,7 +86,7 @@ Es la **simplificada** (artículo 75 del Real Decreto 887/2006). Vale para subve
 
 Lleva la memoria, la relación de todos los gastos de la actividad, las desviaciones frente al presupuesto, los demás ingresos y los cobros con lo que ha sobrado. Para que salga completa, cada gasto necesita proveedor, y cada justificante su número, su fecha de emisión y el NIF.
 
-En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: descárgalos uno a uno desde cada entrada si os los piden.
+En la ficha, abre **Cuenta justificativa** y elige **Ver e imprimir** o **Descargar en Excel**. Si hubo gastos antes de usar la tesorería, sale solo el total: añade a mano su detalle. Guarda una copia de lo que presentes, porque la web no la conserva. No lleva los justificantes: descárgalos uno a uno desde cada entrada si os los piden.
 
 ## Si sobra dinero
 
@@ -87,7 +100,7 @@ Si la web tiene el portal de transparencia, quien lo lleva puede publicar allí 
 - **Lo que no sale nunca de aquí**: las notas, la memoria de actuación, los gastos, los proveedores y los justificantes.
 - **Una vez publicada**, los importes se ponen al día solos. Los textos no: si corriges aquí el organismo o la finalidad, avisa a quien lleva el portal para que lo cambie también allí.
 - **Si deja de estar concedida**, porque la vuelves a **Solicitada** o **Denegada** o porque la borras, el portal deja de enseñarla. Vuelve a salir si la pones otra vez en **Concedida**.
-- **Lo cobrado es lo que tiene imputado aquí.** No cuenta lo que se cobró antes del primer ejercicio, ni el ingreso que salda un pendiente de la apertura. Si es el caso de alguna, díselo a quien lleva el portal.
+- **Lo cobrado es lo que dice la ficha.** Si la subvención ya estaba en marcha al abrir la tesorería, escribe antes lo que se había cobrado, o allí saldrá de menos.
 
 No escribas nombres de personas en la finalidad.
 
@@ -100,7 +113,8 @@ La ficha avisa de lo que conviene mirar antes de justificar: gastos fuera de pla
 - **No puedes elegir la subvención en una entrada**: tiene que estar **Concedida**, o **Justificada** para un cobro o un reintegro. Un ingreso, además, tiene que estar en la partida de subvenciones.
 - **"Cobros de subvenciones sin imputar"**: hay un ingreso que no dice de cuál es. Ábrelo en el libro y dilo.
 - **No sale un gasto en Imputar gastos**: comprueba que tenga puesta la actividad y que su ejercicio esté abierto.
-- **No puedes borrarla**: tiene cobros, gastos o pendientes imputados. Quítaselos antes o déjala en **Cerrada**.
+- **No puedes borrarla**: tiene cobros, gastos o pendientes imputados, o datos de antes de usar la tesorería. Quítaselos antes o déjala en **Cerrada**. Si ya sale en unas cuentas cerradas o aprobadas, solo queda **Cerrada**.
+- **No sale el apartado de lo de antes**: la **Fecha de concesión** tiene que ser anterior al primer ejercicio, y la subvención, estar **Concedida**, **Justificada** o **Cerrada**.
 - **No puedes cambiar su actividad**: tiene entradas de un ejercicio aprobado.
 
 [[action:filament.admin.resources.subvenciones-de-tesoreria.index|Ver las subvenciones]]

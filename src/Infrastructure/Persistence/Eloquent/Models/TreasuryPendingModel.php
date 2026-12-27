@@ -144,6 +144,17 @@ final class TreasuryPendingModel extends Model
     }
 
     /**
+     * What the first year opened with still to be collected
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOfOpeningToCollect(Builder $query): Builder
+    {
+        return $query->where('origin', PendingOrigin::Opening->value)->where('direction', PendingDirection::Receivable->value);
+    }
+
+    /**
      * What is left to collect or to pay
      */
     public function left(): Money

@@ -41,7 +41,8 @@ interface GrantRepositoryInterface
     public function hasShares(string $id): bool;
 
     /**
-     * Whether a year already approved counts on it: with money shared to it, or something pending it pays for
+     * Whether a year already approved counts on it: with money shared to it, something pending of it, or
+     * what there was before
      */
     public function countsInApprovedYear(string $id): bool;
 }

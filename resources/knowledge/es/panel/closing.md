@@ -46,6 +46,8 @@ No hace falta añadir los préstamos, las fianzas, ni lo que falta de una subven
 
 En las cuentas, el ingreso de una subvención es lo que se ha gastado de ella, no lo que ha llegado al banco. Lo cobrado y sin gastar sale como deuda, porque todavía habría que devolverlo. Lo gastado y sin cobrar sale como pendiente de cobro. Por eso importa imputar los gastos antes de cerrar.
 
+Lo que llegó de ella antes del primer ejercicio, o quedó en la apertura como pendiente de cobro, no vuelve a contar como ingreso: ya está en el fondo social. Si lo escribes en la ficha con un ejercicio ya aprobado, sus cuentas no cambian y la diferencia cuenta en el que esté abierto.
+
 ## Cerrar
 
 1. En la página del cierre, repasa las pestañas.

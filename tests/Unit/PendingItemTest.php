@@ -28,6 +28,11 @@ final class PendingItemTest extends TestCase
         $this->assertSame([CategoryType::Expense, CategoryType::Income], [$in->writtenOffTo(), $out->writtenOffTo()]);
     }
 
+    public function test_what_the_opening_had_to_be_collected_may_be_of_a_grant(): void
+    {
+        $this->assertSame('grant', $this->item(['origin' => PendingOrigin::Opening, 'direction' => PendingDirection::Receivable, 'categoryId' => null, 'grantId' => 'grant'])->grantId);
+    }
+
     /**
      * @return array<string, array{array<string, mixed>}>
      */
@@ -39,6 +44,7 @@ final class PendingItemTest extends TestCase
             'of a closing with no category' => [['categoryId' => null]],
             'to be collected of a grant' => [['direction' => PendingDirection::Receivable, 'grantId' => 'grant']],
             'of the opening with a category' => [['origin' => PendingOrigin::Opening]],
+            'of the opening to be paid with a grant' => [['origin' => PendingOrigin::Opening, 'categoryId' => null, 'grantId' => 'grant']],
             'of the opening for an activity' => [['origin' => PendingOrigin::Opening, 'categoryId' => null, 'activityId' => 'conference']],
         ];
     }

@@ -7,7 +7,9 @@ namespace Modules\Treasury\Application\Services;
 use Modules\Treasury\Application\DTOs\GrantFiguresDTO;
 
 /**
- * What the ledger says of the grants, always worked out from it
+ * What the ledger says of the grants, always worked out from it: what is shared to them and what
+ * settles something the opening had to be collected of them. With what there was before the first
+ * fiscal year, that each grant says and the ledger does not.
  */
 interface GrantFiguresInterface
 {
@@ -25,7 +27,8 @@ interface GrantFiguresInterface
     public function ofEach(array $grantIds): array;
 
     /**
-     * What there has been in one fiscal year, for the grants with anything in it
+     * What there has been in one fiscal year, for the grants with anything in it; what was before the
+     * first one is of none
      *
      * @return array<string, GrantFiguresDTO> by grant
      */

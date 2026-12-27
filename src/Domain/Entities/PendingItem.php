@@ -30,7 +30,8 @@ final readonly class PendingItem
      * @param  Pending  $pending  with its id
      * @param  string|null  $categoryId  what it counts as; always for one of a closing, never for one of the opening
      * @param  string|null  $activityId  what it was for
-     * @param  string|null  $grantId  the grant that pays for it, only for something to be paid
+     * @param  string|null  $grantId  the grant that pays for what a closing leaves to be paid, or the one what the
+     *                                opening had to be collected is money of
      *
      * @throws InvalidArgumentException when something in it does not go with where it comes from
      */
@@ -44,12 +45,13 @@ final readonly class PendingItem
     ) {
         $isOfClosing = $origin === PendingOrigin::Closing;
 
-        if ($isOfClosing !== ($categoryId !== null) || (! $isOfClosing && ($activityId !== null || $grantId !== null))) {
+        if ($isOfClosing !== ($categoryId !== null) || (! $isOfClosing && $activityId !== null)) {
             throw new InvalidArgumentException('What a closing leaves, and only that, says what it counts as');
         }
 
-        if ($grantId !== null && $pending->direction !== PendingDirection::Payable) {
-            throw new InvalidArgumentException('A grant pays for what is to be paid');
+        // What is still to come of a grant granted since is worked out from its shares, never left pending
+        if ($grantId !== null && $pending->direction !== ($isOfClosing ? PendingDirection::Payable : PendingDirection::Receivable)) {
+            throw new InvalidArgumentException('A grant pays for what is to be paid, or is what the opening had to be collected');
         }
 
         $this->id = $pending->id ?? throw new InvalidArgumentException('It has an id');

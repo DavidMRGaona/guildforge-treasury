@@ -38,6 +38,15 @@ final class GrantRecognitionTest extends TestCase
             'closed: nothing else is expected' => [['granted' => 1_000, 'received' => 700, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 700], 700, 0, 0],
             'closed since, once the rest came in' => [['granted' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 900], 900, 0, 900],
             'closed since, once a part was given back' => [['granted' => 1_000, 'received' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'repaidInAll' => 200], 800, 0, -200],
+            // What came in before the first year, or was to come in as it opened, is in its social fund
+            'in the opening and not spent yet' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'before' => 1_000], 0, 0, 0],
+            'in the opening and spent since: no income again' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'spent' => 300, 'before' => 1_000], 0, 0, 0],
+            'in the opening and given back: a cost' => [['granted' => 1_000, 'received' => 1_000, 'already' => 1_000, 'spent' => 300, 'repaid' => 100, 'repaidNow' => 100, 'before' => 1_000], 0, 100, 0],
+            'the rest came in since and is not spent' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 300, 'before' => 1_000], 0, 0, -500],
+            'the rest came in since and is spent' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 1_200, 'before' => 1_000], 200, 0, -300],
+            'more was spent before than came in: the rest is to be collected' => [['granted' => 1_000, 'received' => 600, 'already' => 600, 'spent' => 1_000, 'before' => 600], 400, 0, 400],
+            'given back past what was owed: only what the opening had costs' => [['granted' => 1_500, 'received' => 1_500, 'already' => 1_000, 'spent' => 300, 'repaid' => 600, 'repaidNow' => 600, 'before' => 1_000], 0, 100, 0],
+            'closed with nothing else expected' => [['granted' => 1_000, 'received' => 600, 'already' => 600, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 600, 'before' => 600], 0, 0, 0],
         ];
     }
 
@@ -61,6 +70,7 @@ final class GrantRecognitionTest extends TestCase
             receivedInAll: $euros('receivedInAll'),
             repaidInAll: $euros('repaidInAll'),
             earnedBefore: $euros('before'),
+            already: $euros('already'),
         );
 
         $this->assertSame([$income, $cost, $position], array_map(

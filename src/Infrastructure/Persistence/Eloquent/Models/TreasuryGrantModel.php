@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Treasury\Infrastructure\Persistence\Eloquent\Models;
 
 use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTimezone;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,9 +33,12 @@ use Modules\Treasury\Domain\ValueObjects\Money;
  * @property Carbon|null $justify_by
  * @property string|null $report
  * @property string|null $notes
+ * @property int|null $received_before_cents what had come in before the first fiscal year
+ * @property int|null $spent_before_cents what had been spent before it
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryActivityModel $activity
+ * @property-read Collection<int, TreasuryPendingModel> $openingPendings
  */
 final class TreasuryGrantModel extends Model
 {
@@ -55,6 +60,7 @@ final class TreasuryGrantModel extends Model
     protected $fillable = [
         'granter', 'reference', 'purpose', 'activity_id', 'status', 'requested_cents', 'granted_cents',
         'granted_on', 'runs_from', 'runs_until', 'justify_by', 'report', 'notes',
+        'received_before_cents', 'spent_before_cents',
     ];
 
     /**
@@ -74,13 +80,34 @@ final class TreasuryGrantModel extends Model
     }
 
     /**
-     * What it pays for and is still pending
+     * What it pays for and is still pending, and what the opening had to be collected of it
      *
      * @return HasMany<TreasuryPendingModel, $this>
      */
     public function pendings(): HasMany
     {
         return $this->hasMany(TreasuryPendingModel::class, 'grant_id');
+    }
+
+    /**
+     * What the opening had to be collected and is money of it, settled since or not
+     *
+     * @return HasMany<TreasuryPendingModel, $this>
+     */
+    public function openingPendings(): HasMany
+    {
+        return $this->pendings()->ofOpeningToCollect()->orderBy('sort');
+    }
+
+    /**
+     * Those with something of before the first fiscal year, what was still to be collected apart
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithBefore(Builder $query): Builder
+    {
+        return $query->where(static fn (Builder $query): Builder => $query->whereNotNull('received_before_cents')->orWhereNotNull('spent_before_cents'));
     }
 
     public function label(): string
@@ -97,12 +124,20 @@ final class TreasuryGrantModel extends Model
     }
 
     /**
+     * What the opening of the first year counted of it: what had come in, and what was still to be collected
+     */
+    public function already(): Money
+    {
+        return Money::fromCents(($this->received_before_cents ?? 0) + (int) $this->openingPendings->sum('amount_cents'));
+    }
+
+    /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
      * a row read withExists(self::USES).
      */
     public function mayBeDeleted(): bool
     {
-        return array_all(self::USES, fn (string $use): bool => ! ($this->hasAttribute($use.'_exists') ? $this->getAttribute($use.'_exists') : $this->{$use}()->exists()));
+        return $this->received_before_cents === null && $this->spent_before_cents === null && array_all(self::USES, fn (string $use): bool => ! ($this->hasAttribute($use.'_exists') ? $this->getAttribute($use.'_exists') : $this->{$use}()->exists()));
     }
 
     /**
@@ -113,6 +148,8 @@ final class TreasuryGrantModel extends Model
         return [
             'requested_cents' => 'integer',
             'granted_cents' => 'integer',
+            'received_before_cents' => 'integer',
+            'spent_before_cents' => 'integer',
             // Calendar days: they keep their day whatever the zones
             'granted_on' => 'date',
             'runs_from' => 'date',

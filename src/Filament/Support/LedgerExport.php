@@ -100,6 +100,7 @@ final class LedgerExport
         $ids = $this->query->clone()->pluck('treasury_entries.id')->all();
 
         foreach (array_chunk($ids, $this->part) as $part) {
+            $this->collected($part);
             $entries = TreasuryEntryModel::query()
                 ->with(['fiscalYear', 'account', 'toAccount', 'category', 'activity', 'grantShares.grant', 'vouchers', 'payment.source', 'statementMatches'])
                 ->findMany($part)
@@ -112,6 +113,19 @@ final class LedgerExport
                     yield $this->row($entry);
                 }
             }
+        }
+    }
+
+    /**
+     * What of them settles what the opening had to be collected of the grant is of it whole
+     *
+     * @param  list<string>  $ids
+     */
+    private function collected(array $ids): void
+    {
+        if ($this->grantId !== null) {
+            $kind = GrantShareKind::Received->value;
+            $this->shared[$kind] = ($this->shared[$kind] ?? 0) + (int) TreasuryEntryModel::collectedOfGrants()->where('pendings.grant_id', $this->grantId)->whereIn('entries.id', $ids)->sum('entries.effect_cents');
         }
     }
 

@@ -21,7 +21,9 @@ final readonly class GrantRecognition
      * @param  Money  $received  all that came in, over what was granted too
      * @param  Money  $receivedInAll  until now, later years included
      * @param  Money  $repaidInAll  until now, later years included
-     * @param  Money  $earnedBefore  what the accounts of the year before said was earned
+     * @param  Money  $earnedBefore  what the accounts of the year before said was earned; what the opening counted, for the first one
+     * @param  Money  $already  what of $received the opening of the first year counted: in its accounts or still to be collected, so it is in
+     *                          the social fund and never income again
      */
     public function __construct(
         private Money $granted,
@@ -35,11 +37,13 @@ final readonly class GrantRecognition
         private Money $receivedInAll,
         private Money $repaidInAll,
         private Money $earnedBefore,
+        private Money $already,
     ) {}
 
     /**
      * All it has been income of, less what was given back. What came in over what was granted was
-     * never earned: giving that back takes nothing away.
+     * never earned: giving that back takes nothing away. What the opening counted is earned though it
+     * was not spent, while it is not given back.
      */
     public function earned(): Money
     {
@@ -50,7 +54,7 @@ final readonly class GrantRecognition
             default => $this->upToGranted($this->received),
         };
 
-        return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
+        return Money::fromCents(max(0, min($this->spent->cents, $most->cents), min($this->already->cents, $this->received->minus($this->repaid)->cents)));
     }
 
     /**

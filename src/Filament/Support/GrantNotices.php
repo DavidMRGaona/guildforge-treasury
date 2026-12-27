@@ -46,6 +46,7 @@ final class GrantNotices
     public static function forget(TreasuryGrantModel $record): void
     {
         unset(self::told()[$record]);
+        GrantSums::forget($record);
     }
 
     /**

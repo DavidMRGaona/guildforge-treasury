@@ -57,6 +57,8 @@ Hace falta el permiso **Gestionar la tesorería**.
 
 El **Fondo social** se calcula solo: es lo que se tiene menos lo que se debe. Si alguna de esas cantidades estaba mal, usa **Corregir la apertura** mientras ese ejercicio siga abierto.
 
+Si había subvenciones en marcha, añádelas después y rellena **Antes de empezar a usar la tesorería** en cada una. Está explicado en la guía de las subvenciones.
+
 > [!IMPORTANT]
 > **Elige bien el año.** Lo anterior a su primer día no se apunta, porque ya está en los saldos iniciales. **Corregir la apertura** no cambia el año: si te equivocas, hay que eliminar el ejercicio y abrirlo otra vez, escribiendo de nuevo los saldos. Solo se puede mientras sea el último y no tenga entradas apuntadas a mano, presupuesto, pendientes añadidos después ni comprobaciones de saldo, así que compruébalo antes de empezar a apuntar.
 
