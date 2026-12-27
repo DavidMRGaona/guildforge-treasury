@@ -18,10 +18,12 @@ use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
@@ -244,6 +246,37 @@ final class GrantsBeforePanelTest extends ModuleTestCase
 
         $this->editGrant($grant->id, $this->data(new GrantBefore(Money::fromCents(60_000)), $grant->activityId));
         $page()->assertSee('Alguna subvención ha cambiado');
+    }
+
+    /** Spent before, and nothing else changed: it moves what is owed all the same */
+    public function test_what_is_said_to_be_spent_before_is_told_too(): void
+    {
+        $grant = $this->under(new GrantBefore(Money::fromCents(60_000)));
+        $this->travelTo('2027-02-01 10:00:00');
+        $closed = $this->closed(app(FiscalYearRepositoryInterface::class)->first() ?? $this->fail('There is one'));
+        $this->actingAs($this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY, TreasuryPermissions::CLOSE));
+        $page = fn () => Livewire::test(ViewClosing::class, ['record' => $closed->id]);
+        $page()->assertDontSee('Alguna subvención ha cambiado desde que se cerró');
+
+        $this->editGrant($grant->id, $this->data(new GrantBefore(Money::fromCents(60_000), Money::fromCents(60_000)), $grant->activityId));
+        $page()->assertSee('Alguna subvención ha cambiado desde que se cerró');
+    }
+
+    public function test_deleting_the_first_year_says_what_the_grants_lose_with_it(): void
+    {
+        $year = app(FiscalYearRepositoryInterface::class)->first();
+        $delete = fn () => Livewire::test(ViewFiscalYear::class, ['record' => $year?->id])->mountAction('delete');
+        $delete()->assertMountedActionModalDontSee('de antes de empezar a usar la tesorería');
+
+        $this->under(new GrantBefore(Money::fromCents(60_000)));
+        $delete()->assertMountedActionModalSee('En 1 subvención se borrará también lo de antes de empezar a usar la tesorería');
+        $this->under(new GrantBefore(pendingIds: [$this->owed]));
+        $delete()->assertMountedActionModalSee('En 2 subvenciones se borrará también lo de antes de empezar a usar la tesorería')
+            ->setActionData(['confirmation' => true])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertSame([], app(GrantRepositoryInterface::class)->withBefore());
     }
 
     private function under(GrantBefore $before): Grant

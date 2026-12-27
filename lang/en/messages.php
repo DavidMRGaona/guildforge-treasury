@@ -101,6 +101,7 @@ return [
         ],
         'delete' => [
             'automatic' => '{1} The automatic payment it has will leave the ledger and wait for its fiscal year again. The account, category and activity it was given are lost. Its vouchers are kept and come back with it.|[2,*] The :count automatic payments it has will leave the ledger and wait for their fiscal year again. The accounts, categories and activities they were given are lost. Their vouchers are kept and come back with them.',
+            'grants' => '{1} In 1 grant, what there was before the treasury was used is deleted too: what had come in, what had been spent and its pending items of the opening. Its history keeps what it said. Once another year is open, write it again in the grant.|[2,*] In :count grants, what there was before the treasury was used is deleted too: what had come in, what had been spent and their pending items of the opening. The history of each one keeps what it said. Once another year is open, write it again in each grant.',
             'heading' => 'Delete the fiscal year :label?',
             'description' => 'Only for a fiscal year opened by mistake.',
             'description_first' => 'Only for a fiscal year opened by mistake. Its opening goes too: the opening balances, what was left of the loans, deposits and money held for others, and what was pending. The categories stay in Catalogues → Treasury categories.',

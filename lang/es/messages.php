@@ -101,6 +101,7 @@ return [
         ],
         'delete' => [
             'automatic' => '{1} El cobro automático que tiene saldrá del libro y volverá a esperar a su ejercicio. Se pierden la cuenta, la partida y la actividad que se le hayan cambiado. Sus justificantes se guardan y vuelven con él.|[2,*] Los :count cobros automáticos que tiene saldrán del libro y volverán a esperar a su ejercicio. Se pierden las cuentas, partidas y actividades que se les hayan cambiado. Sus justificantes se guardan y vuelven con ellos.',
+            'grants' => '{1} En 1 subvención se borrará también lo de antes de empezar a usar la tesorería: lo cobrado, lo gastado y sus pendientes de la apertura. Su historial guarda lo que decía. Al abrir otro ejercicio, escríbelo de nuevo en su ficha.|[2,*] En :count subvenciones se borrará también lo de antes de empezar a usar la tesorería: lo cobrado, lo gastado y sus pendientes de la apertura. El historial de cada una guarda lo que decía. Al abrir otro ejercicio, escríbelo de nuevo en sus fichas.',
             'heading' => '¿Eliminar el ejercicio :label?',
             'description' => 'Solo para un ejercicio abierto por error.',
             'description_first' => 'Solo para un ejercicio abierto por error. Se borrará también su apertura: los saldos iniciales, lo que quedaba de los préstamos, fianzas y fondos de terceros, y los pendientes de cobro y pago. Las partidas siguen en Catálogos → Partidas de tesorería.',

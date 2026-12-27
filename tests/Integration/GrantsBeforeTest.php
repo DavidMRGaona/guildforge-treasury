@@ -32,6 +32,7 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -301,6 +302,197 @@ final class GrantsBeforeTest extends ModuleTestCase
         $this->assertSame([0, 100_000, 40_000, 0], $this->figures($grant));
     }
 
+    /**
+     * Awarded 1.000 €, 600 € spent before and still to be collected as it opened. This year 400 € more
+     * are spent and 1.000 € come in, which settle the 600 €: the other 400 € came in of it too
+     */
+    public function test_what_comes_in_past_what_the_opening_had_is_of_the_grant_and_counts_once(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(60_000), pendingIds: [$owed]));
+        $this->collects($owed, 100_000);
+
+        // Not spent yet, it is owed
+        $this->assertAccounts(['treasury' => 150_000, 'grants_unspent' => 40_000], fund: 110_000, surplus: 0);
+
+        $this->spends($grant, 40_000);
+        $this->assertAccounts(['treasury' => 110_000], fund: 110_000, surplus: 0);
+        $this->assertSame([100_000, 0, 100_000, 0], $this->figures($grant));
+    }
+
+    /** The same in two times, and the second one undone the year after, in part and whole */
+    public function test_past_what_was_left_after_collecting_a_part_and_undone_since(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(60_000), pendingIds: [$owed]));
+        $this->collects($owed, 25_000);
+        $second = $this->collects($owed, 75_000);
+        $this->spends($grant, 40_000);
+        $this->assertAccounts(['treasury' => 110_000], fund: 110_000, surplus: 0);
+
+        $next = $this->nextYear();
+        // What it settled is undone first
+        $this->undoes($second, 35_000);
+        $this->assertAccounts(['treasury' => 75_000, 'receivables' => 35_000], fund: 110_000, surplus: 0, year: $next);
+        $this->undoes($second, 40_000);
+        $this->assertAccounts(['treasury' => 35_000, 'receivables' => 35_000, 'grants_receivable' => 40_000], fund: 110_000, surplus: 0, year: $next);
+    }
+
+    /** More than what was granted: nobody gave the rest, and it is owed */
+    public function test_what_comes_in_past_what_was_granted_is_owed(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(60_000), pendingIds: [$owed]));
+        $this->collects($owed, 110_000);
+        $this->spends($grant, 40_000);
+
+        $this->assertAccounts(['treasury' => 120_000, 'grants_unspent' => 10_000], fund: 110_000, surplus: 0);
+    }
+
+    /** Said once the year is approved, which told what was over as any other income */
+    public function test_what_came_in_past_it_is_put_right_when_the_pending_is_said_late(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(60_000)));
+        $this->collects($owed, 100_000);
+        $this->assertAccounts(['treasury' => 150_000, 'grants_receivable' => 60_000], fund: 110_000, surplus: 100_000);
+
+        $next = $this->nextYear();
+        $this->under(new GrantBefore(spent: Money::fromCents(60_000), pendingIds: [$owed]), $grant);
+        $this->assertBalances(['treasury' => 150_000, 'grants_unspent' => 40_000], $next, 110_000, 100_000, -100_000);
+    }
+
+    /**
+     * Awarded 1.000 €, 400 € spent before, given up in the first year, and they came in after all
+     */
+    public function test_what_was_given_up_and_comes_in_later_is_income_and_not_owed(): void
+    {
+        $owed = $this->opens(50_000, 40_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(40_000), pendingIds: [$owed]));
+        $this->writeOff($owed, $this->year);
+        $this->assertAccounts(['treasury' => 50_000], fund: 90_000, surplus: -40_000);
+
+        $next = $this->nextYear();
+        $this->receives($grant, 40_000);
+        $this->assertBalances(['treasury' => 90_000], $next, 90_000, -40_000, 40_000);
+        $this->assertSame([40_000, 60_000, 40_000, 0], $this->figures($grant));
+
+        // What is spent since is to be collected but what may still be lost, until it comes in
+        $this->spends($grant, 60_000, '2027-03-02');
+        $this->assertBalances(['treasury' => 30_000, 'grants_receivable' => 20_000], $next, 90_000, -40_000, 0);
+        $this->receives($grant, 60_000);
+        $this->assertBalances(['treasury' => 90_000], $next, 90_000, -40_000, 40_000);
+    }
+
+    /** What was given up never comes back as something to be collected because the rest came in */
+    public function test_what_was_given_up_stays_so_when_only_the_rest_comes_in(): void
+    {
+        $owed = $this->opens(50_000, 40_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(40_000), pendingIds: [$owed]));
+        $this->writeOff($owed, $this->year);
+        $next = $this->nextYear();
+        $this->spends($grant, 60_000, '2027-03-02');
+        $this->receives($grant, 60_000);
+
+        $this->assertBalances(['treasury' => 50_000], $next, 90_000, -40_000, 0);
+    }
+
+    /** Settled whole for less, and the rest came in after all */
+    public function test_what_was_settled_for_less_and_comes_in_later_is_income_and_not_owed(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $grant = $this->under(new GrantBefore(spent: Money::fromCents(60_000), pendingIds: [$owed]));
+        $this->collects($owed, 45_000, whole: true);
+        $this->assertAccounts(['treasury' => 95_000], fund: 110_000, surplus: -15_000);
+
+        $next = $this->nextYear();
+        $this->receives($grant, 15_000);
+        $this->assertBalances(['treasury' => 110_000], $next, 110_000, -15_000, 15_000);
+    }
+
+    /** Given up once a part had come in, with the rest of what came in before not spent: that is owed no more than it was */
+    public function test_giving_up_a_part_takes_nothing_from_what_the_opening_had_in_the_bank(): void
+    {
+        $owed = $this->opens(80_000, 40_000);
+        $this->under(new GrantBefore(Money::fromCents(30_000), pendingIds: [$owed]));
+        $this->collects($owed, 10_000);
+        $this->writeOff($owed, $this->year);
+
+        $this->assertAccounts(['treasury' => 90_000], fund: 120_000, surplus: -30_000);
+    }
+
+    public function test_giving_back_in_a_later_year_what_the_opening_had_costs_then(): void
+    {
+        $this->opens(100_000);
+        $grant = $this->under(new GrantBefore(Money::fromCents(100_000)));
+        $next = $this->nextYear();
+        $this->repays($grant, 40_000);
+
+        $this->assertBalances(['treasury' => 60_000], $next, 100_000, 0, -40_000);
+    }
+
+    /** As the guide says: given back as any other, and what the opening owed, given up */
+    public function test_money_the_opening_owed_is_given_back_without_touching_the_result(): void
+    {
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [$this->pending(PendingDirection::Payable, 'Ayuda sin gastar', 100_000)]));
+        $grant = $this->under(new GrantBefore(Money::fromCents(100_000)));
+        $payable = TreasuryPendingModel::query()->sole()->id;
+        $this->anEntry(cents: 30_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 30_000)], settles: $payable);
+        $this->repays($grant, 70_000, '2026-04-01');
+        $this->writeOff($payable, $this->year, 'Otros ingresos', 'Devuelto');
+
+        $this->assertAccounts([], fund: 0, surplus: 0);
+        $this->assertSame([100_000, 0, 30_000, 0], $this->figures($grant));
+    }
+
+    /**
+     * Opened with the wrong year: what was before that day is not what was before the right one
+     */
+    public function test_what_was_before_goes_with_the_first_year_and_its_history_keeps_it(): void
+    {
+        $owed = $this->opens(100_000, 60_000);
+        $grant = $this->under(new GrantBefore(Money::fromCents(40_000), Money::fromCents(20_000), [$owed]));
+        $only = $this->under(new GrantBefore(pendingIds: []));
+        app(FiscalYearServiceInterface::class)->delete($this->year->id, null);
+
+        $this->assertSame([0, 100_000, 0, 0], $this->figures($grant));
+        $this->assertSame(['received_before: 40000 → -', 'spent_before: 20000 → -', 'opening_pendings: Subvención de 2025 → -'], $this->history(ChangeSubject::Grant, $grant->id)[1][2]);
+        $this->assertCount(1, $this->history(ChangeSubject::Grant, $only->id));
+
+        // Now in the ledger, it counts once
+        $this->year = $this->firstYear('2025-01-01', $this->opening([$this->bank->id => 0]));
+        $this->receives($grant, 40_000, '2025-11-01');
+        $this->assertSame([40_000, 60_000, 0, 40_000], $this->figures($grant));
+        app(GrantServiceInterface::class)->update($grant->id, $this->grantData($grant->activityId, data: ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'notes' => 'Otra']), app(GrantRepositoryInterface::class)->find($grant->id)?->fingerprint() ?? '', null);
+    }
+
+    /** Two pendings called the same are still two */
+    public function test_another_pending_with_the_same_concept_is_a_change(): void
+    {
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [
+            $this->pending(PendingDirection::Receivable, 'Subvención', 60_000),
+            $this->pending(PendingDirection::Receivable, 'Subvención', 40_000),
+        ]));
+        [$one, $other] = TreasuryPendingModel::query()->orderBy('id')->pluck('id')->all();
+        $grant = $this->under(new GrantBefore(pendingIds: [$one]));
+        $this->under(new GrantBefore(pendingIds: [$other]), $grant);
+
+        $this->assertDatabaseHas('treasury_pendings', ['id' => $one, 'grant_id' => null]);
+        $this->assertDatabaseHas('treasury_pendings', ['id' => $other, 'grant_id' => $grant->id]);
+        $this->assertSame(['opening_pendings: Subvención (1) → Subvención (2)'], $this->history(ChangeSubject::Grant, $grant->id)[1][2]);
+    }
+
+    public function test_undoing_the_migration_leaves_pendings_the_version_before_reads(): void
+    {
+        $owed = $this->opens(owed: 60_000);
+        $this->under(new GrantBefore(pendingIds: [$owed]));
+        $migration = require dirname(__DIR__, 2).'/database/migrations/2027_01_04_000001_add_before_to_treasury_grants_table.php';
+        $migration->down();
+
+        $this->assertDatabaseHas('treasury_pendings', ['id' => $owed, 'grant_id' => null]);
+        $migration->up();
+    }
+
     public function test_the_account_to_justify_it_tells_both_and_what_is_to_be_added_by_hand(): void
     {
         $owed = $this->opens(owed: 30_000);
@@ -449,9 +641,36 @@ final class GrantsBeforeTest extends ModuleTestCase
         return $grant instanceof Grant ? $this->editGrant($grant->id, $data) : app(GrantServiceInterface::class)->create($data, null);
     }
 
-    private function collects(string $owed, int $cents, ?string $activityId = null, string $on = '2026-03-01'): Entry
+    private function collects(string $owed, int $cents, ?string $activityId = null, string $on = '2026-03-01', bool $whole = false): Entry
     {
-        return $this->anEntry(EntryKind::Income, $cents, $on, categoryId: $this->ofGrants(), activityId: $activityId, settles: $owed);
+        return $this->anEntry(EntryKind::Income, $cents, $on, categoryId: $this->ofGrants(), activityId: $activityId, settles: $owed, whole: $whole);
+    }
+
+    private function receives(Grant $grant, int $cents, string $on = '2027-03-01'): void
+    {
+        $this->anEntry(EntryKind::Income, $cents, $on, categoryId: $this->ofGrants(), grants: [$this->share($grant, GrantShareKind::Received, $cents)]);
+    }
+
+    private function spends(Grant $grant, int $cents, string $on = '2026-03-02'): void
+    {
+        $this->anEntry(cents: $cents, on: $on, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, $cents)]);
+    }
+
+    private function repays(Grant $grant, int $cents, string $on = '2027-03-01'): void
+    {
+        $this->anEntry(cents: $cents, on: $on, categoryId: $this->usual('Reintegro de subvenciones'), grants: [$this->share($grant, GrantShareKind::Repaid, $cents)]);
+    }
+
+    /**
+     * The first one approved and the following one open, in the middle of it
+     */
+    private function nextYear(): FiscalYear
+    {
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->travelTo('2027-06-15 10:00:00');
+
+        return $next;
     }
 
     private function undoes(Entry $entry, int $cents): void
@@ -481,6 +700,8 @@ final class GrantsBeforeTest extends ModuleTestCase
     }
 
     /**
+     * With nothing left of any year before
+     *
      * @param  array<string, int>  $items  what each section of the balance sheet adds up to
      */
     private function assertAccounts(array $items, int $fund, int $surplus, ?FiscalYear $year = null): AnnualAccounts

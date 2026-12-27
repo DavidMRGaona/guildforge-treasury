@@ -116,7 +116,8 @@ final class ClosingNotices
                 || $grant->granted_cents !== $was->granted?->cents
                 || $grant->granted_on?->format('Y-m-d') !== $was->grantedOn?->format('Y-m-d')
                 || ($grant->status === GrantStatus::Closed->value) !== ($was->status === GrantStatus::Closed)
-                || $grant->already()->cents !== $was->already->cents;
+                || $grant->already()->cents !== $was->already->cents
+                || ($grant->spent_before_cents ?? 0) !== $was->spentBefore->cents;
         });
 
         $told = self::named('grants_changed', array_values($changed->map(static fn (TreasuryGrantModel $grant): string => $grant->label())->all()), TreasuryGrantResource::getUrl());

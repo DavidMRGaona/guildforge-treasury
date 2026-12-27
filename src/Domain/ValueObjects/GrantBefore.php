@@ -61,12 +61,33 @@ final readonly class GrantBefore
     public function changesTo(self $after, array $names): array
     {
         $cents = static fn (?Money $amount): ?string => $amount instanceof Money ? (string) $amount->cents : null;
+        $told = $this->apart(array_intersect_key($names, array_flip([...$this->pendingIds, ...$after->pendingIds])));
 
         return FieldChange::real([
             new FieldChange('received_before', $cents($this->received), $cents($after->received)),
             new FieldChange('spent_before', $cents($this->spent), $cents($after->spent)),
-            new FieldChange('opening_pendings', $this->pendingsAs($names), $after->pendingsAs($names)),
+            new FieldChange('opening_pendings', $this->pendingsAs($told), $after->pendingsAs($told)),
         ]);
+    }
+
+    /**
+     * Two of the opening may be called the same, and one is not the other
+     *
+     * @param  array<string, string>  $names
+     * @return array<string, string>
+     */
+    private function apart(array $names): array
+    {
+        ksort($names);
+        $times = array_count_values($names);
+        $seen = [];
+
+        foreach ($names as $id => $name) {
+            $seen[$name] = ($seen[$name] ?? 0) + 1;
+            $names[$id] = $times[$name] > 1 ? $name.' ('.$seen[$name].')' : $name;
+        }
+
+        return $names;
     }
 
     /**

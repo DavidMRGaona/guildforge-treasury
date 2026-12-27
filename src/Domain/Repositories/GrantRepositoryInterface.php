@@ -18,6 +18,13 @@ interface GrantRepositoryInterface
     public function awarded(): array;
 
     /**
+     * Those with something said of before the first fiscal year, what the opening had to be collected included
+     *
+     * @return list<Grant>
+     */
+    public function withBefore(): array;
+
+    /**
      * What each one is called, by id
      *
      * @return array<string, string>

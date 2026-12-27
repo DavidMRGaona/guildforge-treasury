@@ -39,6 +39,17 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
             ->all());
     }
 
+    public function withBefore(): array
+    {
+        return array_values(TreasuryGrantModel::query()
+            ->with('openingPendings')
+            ->where(static fn (Builder $query): Builder => $query->withBefore()->orWhereHas('openingPendings'))
+            ->orderBy('id')
+            ->get()
+            ->map($this->grant(...))
+            ->all());
+    }
+
     public function names(): array
     {
         $names = [];

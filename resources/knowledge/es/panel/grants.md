@@ -56,10 +56,12 @@ Con una subvención concedida antes del primer día del primer ejercicio, el for
 2. **Gastado antes**: lo que ya se había gastado de ella.
 3. **Pendientes de la apertura**: si al abrir dejaste su cobro como pendiente, elígelo. Los ingresos que lo salden contarán solos, también los que ya estén apuntados.
 
-Los ingresos que saldan un pendiente no se imputan en la entrada. Lo que llegue sin ser de ningún pendiente se apunta y se imputa como siempre.
+Los ingresos que saldan un pendiente no se imputan en la entrada: si llega más de lo que quedaba pendiente, el resto también cuenta como suyo. Lo que llegue sin ser de ningún pendiente se apunta y se imputa como siempre.
 
 > [!TIP]
-> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado.
+> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado. Si al final lo devuelves, apúntalo como **Reintegro** sin elegir el pendiente y luego usa **Dar de baja** en ese pendiente.
+
+Si se elimina el primer ejercicio para abrirlo con otro año, los datos de este apartado se borran con su apertura. El historial de cada subvención guarda lo que decían. Escríbelos de nuevo cuando esté abierto el año bueno.
 
 ## Los plazos
 

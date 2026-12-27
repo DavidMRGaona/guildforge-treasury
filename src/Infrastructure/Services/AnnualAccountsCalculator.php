@@ -83,12 +83,13 @@ final readonly class AnnualAccountsCalculator
     public function of(FiscalYear $year): AnnualAccounts
     {
         $before = $year->isFirst() ? null : $this->before($year);
-        $grants = $this->grants($year, $before);
+        $ofGrants = OpeningOfGrants::until($year);
+        $grants = $this->grants($year, $before, $ofGrants);
         $figures = new YearFigures;
 
         $this->addTheLedger($figures, $year);
         $this->addWhatIsPending($figures, $year);
-        $this->addTheGrants($figures, $year, $grants);
+        $this->addTheGrants($figures, $year, $grants, $ofGrants);
 
         $categories = TreasuryCategoryModel::query()->where('type', '!=', CategoryType::Equity->value)->get()->keyBy('id')->all();
         $result = new IncomeStatement($this->results($figures, $categories));
@@ -169,7 +170,7 @@ final readonly class AnnualAccountsCalculator
      *
      * @param  list<GrantOutcome>  $grants
      */
-    private function addTheGrants(YearFigures $figures, FiscalYear $year, array $grants): void
+    private function addTheGrants(YearFigures $figures, FiscalYear $year, array $grants, OpeningOfGrants $opening): void
     {
         $reserved = TreasuryCategoryModel::query()->where('reserved', ReservedCategory::Grants->value)->value('id');
         $activities = TreasuryGrantModel::query()->pluck('activity_id', 'id');
@@ -207,6 +208,11 @@ final readonly class AnnualAccountsCalculator
 
             $figures->adjust((string) $row->category_id, $this->text($row->activity_id), -$cents);
         }
+
+        // Shared to nobody, and of the grant all the same
+        foreach ($opening->overInYear as $over) {
+            $figures->adjust($over['category'], $over['activity'], -$over['cents']);
+        }
     }
 
     /**
@@ -223,14 +229,13 @@ final readonly class AnnualAccountsCalculator
      *
      * @return list<GrantOutcome>
      */
-    private function grants(FiscalYear $year, ?AnnualAccounts $before): array
+    private function grants(FiscalYear $year, ?AnnualAccounts $before, OpeningOfGrants $opening): array
     {
         $until = $this->figures->untilYear($year->id);
         $inYear = $this->figures->ofYear($year->id);
         $pending = $this->pendingSpentOn($year);
-        $toCollect = $this->openingToCollect();
         $left = array_filter($before->grants ?? [], static fn (GrantOutcome $was): bool => array_any([$was->earned, $was->position, $was->already], static fn (Money $amount): bool => $amount->cents !== 0));
-        $ids = array_values(array_unique([...array_keys($until), ...array_keys($pending), ...array_keys($toCollect), ...array_map(static fn (GrantOutcome $was): string => $was->grantId, $left)]));
+        $ids = array_values(array_unique([...array_keys($until), ...array_keys($pending), ...array_keys($opening->toCollect), ...array_map(static fn (GrantOutcome $was): string => $was->grantId, $left)]));
         $inAll = $this->figures->ofEach($ids);
         $outcomes = [];
 
@@ -247,26 +252,29 @@ final readonly class AnnualAccountsCalculator
             $status = GrantStatus::from($grant->status);
             $figures = $until[$grant->id] ?? new GrantFiguresDTO(null, Money::zero(), Money::zero(), Money::zero());
             $moved = $inYear[$grant->id] ?? new GrantFiguresDTO(null, Money::zero(), Money::zero(), Money::zero());
-            // The opening has both, so what settles the second only moves it from what is pending to the bank
-            $opened = Money::fromCents($toCollect[$grant->id] ?? 0);
-            $already = $figures->receivedBefore->plus($opened);
-            $counted = static fn (GrantFiguresDTO $figures): Money => $figures->received->minus($figures->collected);
+            // The opening has both: of what settles the second, only what is over it comes in now
+            $already = $figures->receivedBefore->plus(Money::fromCents($opening->toCollect[$grant->id] ?? 0));
+            $counted = static fn (GrantFiguresDTO $figures, int $over): Money => $figures->received->minus($figures->collected)->plus(Money::fromCents($over));
+            $received = $counted($figures, ($opening->toCollect[$grant->id] ?? 0) + ($opening->over[$grant->id] ?? 0));
+            $receivedInYear = $counted($moved, $opening->overInYearOf($grant->id));
             $spent = $figures->spent->minus($figures->spentBefore)->plus(Money::fromCents($pending[$grant->id] ?? 0));
-            // Corrected since, it is as if the year before had started from it
-            $earnedBefore = ($was->earned ?? Money::zero())->plus($already)->minus($was->already ?? Money::zero());
+            // What the accounts of the year before left, from what is known now of what had come in by then:
+            // said since, or taken back, it is as if they had started from it
+            $earnedBefore = ($was->position ?? Money::zero())->plus($received->minus($receivedInYear))->minus($figures->repaid->minus($moved->repaid));
             $counts = new GrantRecognition(
                 granted: $grant->granted() ?? Money::zero(),
                 isGrantedByThen: $grant->granted_on !== null && $grant->granted_on->format('Y-m-d') <= $year->endsOn->format('Y-m-d'),
                 isClosed: $status === GrantStatus::Closed,
-                received: $counted($figures)->plus($opened),
+                received: $received,
                 spent: $spent->plus($figures->spentBefore),
                 repaid: $figures->repaid,
-                receivedInYear: $counted($moved),
+                receivedInYear: $receivedInYear,
                 repaidInYear: $moved->repaid,
-                receivedInAll: $counted($inAll[$grant->id])->plus($opened),
+                receivedInAll: $counted($inAll[$grant->id], ($opening->toCollect[$grant->id] ?? 0) + ($opening->overInAll[$grant->id] ?? 0) - ($opening->lostInAll[$grant->id] ?? 0)),
                 repaidInAll: $inAll[$grant->id]->repaid,
                 earnedBefore: $earnedBefore,
                 already: $already,
+                lost: Money::fromCents($opening->lost[$grant->id] ?? 0),
             );
             $outcomes[] = new GrantOutcome(
                 grantId: $grant->id,
@@ -287,26 +295,11 @@ final readonly class AnnualAccountsCalculator
                 earned: $counts->earned(),
                 position: $counts->position(),
                 already: $already,
+                spentBefore: $figures->spentBefore,
             );
         }
 
         return $outcomes;
-    }
-
-    /**
-     * What the first year opened with still to be collected of each grant, collected since or not
-     *
-     * @return array<string, int> cents, by grant
-     */
-    private function openingToCollect(): array
-    {
-        return TreasuryPendingModel::query()->ofOpeningToCollect()->whereNotNull('grant_id')->toBase()
-            ->groupBy('grant_id')
-            ->select('grant_id')
-            ->selectRaw('sum(amount_cents) as cents')
-            ->get()
-            ->mapWithKeys(fn (object $row): array => [(string) $row->grant_id => $this->cents($row->cents)])
-            ->all();
     }
 
     /**

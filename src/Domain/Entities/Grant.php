@@ -107,6 +107,14 @@ final readonly class Grant
     }
 
     /**
+     * As it is, without what there was before the first fiscal year
+     */
+    public function withoutBefore(): self
+    {
+        return clone ($this, ['before' => new GrantBefore]);
+    }
+
+    /**
      * What tells whether somebody changed it since it was read
      */
     public function fingerprint(): string
