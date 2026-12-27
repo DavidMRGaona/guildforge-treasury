@@ -19,6 +19,7 @@ use Modules\Treasury\Application\Services\GrantRemindersInterface;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Notifications\GrantDeadlineNotification;
+use Modules\Treasury\Notifications\VoucherArchiveNotification;
 use Modules\Treasury\TreasuryServiceProvider;
 use Throwable;
 
@@ -66,7 +67,9 @@ final readonly class GrantReminders implements GrantRemindersInterface
     public function forget(string $grantId): void
     {
         $this->afterCommit($grantId, static function () use ($grantId): void {
-            app(MailSubjectMuteServiceInterface::class)->forgetSubject(GrantDeadlineNotification::SUBJECT_TYPE, $grantId);
+            foreach ([GrantDeadlineNotification::SUBJECT_TYPE, VoucherArchiveNotification::SUBJECT_TYPE] as $type) {
+                app(MailSubjectMuteServiceInterface::class)->forgetSubject($type, $grantId);
+            }
         });
     }
 

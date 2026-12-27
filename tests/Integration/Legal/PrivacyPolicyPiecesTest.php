@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Modules\Treasury\Application\DTOs\StatementEntryDTO;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\StatementMatchServiceInterface;
+use Modules\Treasury\Application\Services\VoucherArchivesInterface;
 use Modules\Treasury\Console\Commands\RemindGrantDeadlines;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
@@ -30,6 +31,9 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatemen
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\FollowsPayments;
 use Modules\Treasury\Tests\Support\ImportsStatements;
+use Modules\Treasury\Tests\Support\KeepsVoucherArchives;
+use Modules\Treasury\Tests\Support\SpendsGrants;
+use Modules\Treasury\Tests\Support\StoresVoucherFiles;
 use Tests\Support\Legal\PrivacyPolicyPiecesTestCase;
 use Tests\Support\Payments\InMemoryPaymentSource;
 use Tests\Support\Privacy\FakeRetentionPolicy;
@@ -39,6 +43,11 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
     use CreatesTreasury;
     use FollowsPayments;
     use ImportsStatements;
+    use KeepsVoucherArchives;
+    use SpendsGrants;
+    use StoresVoucherFiles;
+
+    private const string COPY_OF_VOUCHERS = 'Cuando preparamos una copia con los justificantes de una subvención para presentarla, esa copia se borra de la web a los tres días.';
 
     protected ?string $moduleName = 'treasury';
 
@@ -74,6 +83,8 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
     public function test_no_text_promises_a_number_of_years(): void
     {
         foreach ($this->policyPiecesTexts() as $text) {
+            // What the copy to present the vouchers lasts, which is no period of the books
+            $text = str_replace(self::COPY_OF_VOUCHERS, '', $text);
             $this->assertDoesNotMatchRegularExpression('/(\d+|\b(un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta))\s+(años?|meses|mes|semanas?|días?)\b|Código de Comercio/iu', $text);
         }
     }
@@ -83,7 +94,7 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
      */
     public function test_the_tasks_of_the_module_are_those_the_policy_was_written_with(): void
     {
-        $this->assertSame(['treasury:history', 'treasury:payments', 'treasury:remind-grants', 'treasury:statements'], array_keys($this->tasks()));
+        $this->assertSame(['treasury:history', 'treasury:payments', 'treasury:remind-grants', 'treasury:statements', 'treasury:voucher-archives'], array_keys($this->tasks()));
     }
 
     /**
@@ -103,6 +114,26 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
         $this->aNightGoesBy();
 
         $this->assertEquals($before, $kept());
+    }
+
+    /**
+     * «esa copia se borra de la web a los tres días»
+     */
+    public function test_the_copy_of_the_vouchers_of_a_grant_goes_when_the_policy_says(): void
+    {
+        $this->assertStringContainsString(self::COPY_OF_VOUCHERS, $this->line('Contabilidad'));
+        $this->firstYear();
+        $grant = $this->aGrant();
+        $this->spent($grant, 1_000, vouchers: [$this->withFile()]);
+        app(VoucherArchivesInterface::class)->request($grant->id, null);
+
+        $this->travelTo('2026-06-18 09:00:00');
+        $this->aNightGoesBy();
+        $this->assertCount(1, $this->archiveFiles());
+
+        $this->travelTo('2026-06-18 11:00:00');
+        $this->aNightGoesBy();
+        $this->assertSame([], $this->archiveFiles());
     }
 
     /**

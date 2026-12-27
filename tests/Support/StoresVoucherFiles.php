@@ -52,11 +52,11 @@ trait StoresVoucherFiles
     /**
      * From here on, somebody impersonates
      */
-    protected function impersonating(ImpersonationMode $mode = ImpersonationMode::Simulate): void
+    protected function impersonating(ImpersonationMode $mode = ImpersonationMode::Simulate, ?Authenticatable $by = null): void
     {
-        $this->app->instance(ImpersonationContextInterface::class, new readonly class($mode) implements ImpersonationContextInterface
+        $this->app->instance(ImpersonationContextInterface::class, new readonly class($mode, $by) implements ImpersonationContextInterface
         {
-            public function __construct(private ImpersonationMode $mode) {}
+            public function __construct(private ImpersonationMode $mode, private ?Authenticatable $by) {}
 
             public function isActive(): bool
             {
@@ -65,7 +65,7 @@ trait StoresVoucherFiles
 
             public function impersonator(): ?Authenticatable
             {
-                return null;
+                return $this->by;
             }
 
             public function target(): ?Authenticatable
