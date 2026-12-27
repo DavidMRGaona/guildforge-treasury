@@ -193,7 +193,7 @@ final class GrantGivenBackTest extends TestCase
             $backs = $of['backs'];
             $backs[$which] = ['repaid' => $back['repaid'] - $undone, 'settled' => $back['settled'] - $again];
 
-            return [$this->settling([...$of, 'repaid' => $of['repaid'] - $undone, 'back' => $of['back'] - $undone, 'settled' => $of['settled'] - $again, 'backs' => array_values($backs)], -$again), -$again, false];
+            return [$this->settling([...$of, 'repaid' => $of['repaid'] - $undone, 'back' => $of['back'] - $undone, 'settled' => $of['settled'] - $again, 'backs' => $backs], -$again), -$again, false];
         }
 
         if ($step === 'cut to 500') {

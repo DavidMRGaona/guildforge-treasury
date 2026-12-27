@@ -23,7 +23,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingM
  * be of several things: what is known is what the entries of each grant settle of it, and what was left
  * of the grant when the first year opened.
  *
- * @phpstan-type Settling object{original: string, pending: string, grant: string, kind: string, year: string, settled: int, shared: int}
+ * @phpstan-type Settling object{original: string, pending: string, grant: string, kind: string, year: string, settled: int, shared: int}&\stdClass
  */
 final readonly class OpeningOfGrantsToPay
 {
