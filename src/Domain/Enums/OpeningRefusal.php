@@ -33,6 +33,9 @@ enum OpeningRefusal: string
     /** Something pending that was settled, or given up, stays there, the way round it is and for as much at least */
     case PendingInUse = 'pending_in_use';
 
+    /** A grant says it is money of it: it stays there, to be collected */
+    case PendingOfGrant = 'pending_of_grant';
+
     /** Somebody changed it since it was read: saving would undo what they did */
     case ChangedMeanwhile = 'changed_meanwhile';
 }

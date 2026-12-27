@@ -96,9 +96,9 @@ final readonly class EloquentPendingRepository implements PendingRepositoryInter
         return TreasuryPendingModel::query()->where('activity_id', $activityId)->exists();
     }
 
-    public function anyOfGrant(string $grantId): bool
+    public function anyPaidByGrant(string $grantId): bool
     {
-        return TreasuryPendingModel::query()->where('grant_id', $grantId)->exists();
+        return TreasuryPendingModel::query()->where('grant_id', $grantId)->where('direction', PendingDirection::Payable->value)->exists();
     }
 
     public function writeOff(string $id): ?WriteOff

@@ -24,6 +24,7 @@ use Modules\Treasury\Domain\Repositories\BudgetRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
@@ -40,6 +41,7 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
         private BalanceCheckRepositoryInterface $checks,
         private BudgetRepositoryInterface $budgets,
         private PendingRepositoryInterface $pendings,
+        private GrantRepositoryInterface $grants,
         private AccountRepositoryInterface $accounts,
         private AnnualAccountsRepositoryInterface $annualAccounts,
         private ChangeLogInterface $changes,
@@ -119,10 +121,30 @@ final readonly class FiscalYearService implements FiscalYearServiceInterface
     private function forgetOpening(string $id, ?string $actorId): void
     {
         $opening = $this->openings->of($id);
+        $isFirst = $this->years->first()?->id === $id;
+
+        if ($isFirst) {
+            $this->forgetWhatWasBefore($actorId);
+        }
+
         $this->openings->forget($id);
 
-        if ($this->years->first()?->id === $id) {
+        if ($isFirst) {
             $this->changes->add(ChangeSubject::Opening, $id, ChangeAction::Deleted, $opening->changesTo(new Opening([], [], []), $this->accounts->names()), $actorId);
+        }
+    }
+
+    /**
+     * What there was of the grants before that day: opened with another, it may be in the ledger
+     */
+    private function forgetWhatWasBefore(?string $actorId): void
+    {
+        $names = $this->pendings->names();
+
+        foreach ($this->grants->withBefore() as $grant) {
+            $after = $grant->withoutBefore();
+            $this->grants->save($after);
+            $this->changes->add(ChangeSubject::Grant, $grant->id, ChangeAction::Updated, $grant->changesTo($after, $names), $actorId);
         }
     }
 

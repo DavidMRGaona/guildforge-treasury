@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -44,10 +45,11 @@ final readonly class Grant
      * @param  DateTimeImmutable|null  $runsUntil  until when
      * @param  DateTimeImmutable|null  $justifyBy  the last day to justify it, and to have paid what it pays for
      * @param  string|null  $report  «memoria de actuación»: what was done and what came of it
+     * @param  GrantBefore  $before  what there was of it before the first fiscal year; only of one that was granted
      *
      * @throws InvalidArgumentException when a text is missing or too long, an amount is not above
-     *                                  zero, it was granted without saying how much and when, or it
-     *                                  ends before it starts
+     *                                  zero, it was granted without saying how much and when, there was
+     *                                  something before of one that was not, or it ends before it starts
      */
     public function __construct(
         public string $id,
@@ -64,6 +66,7 @@ final readonly class Grant
         public ?DateTimeImmutable $justifyBy = null,
         ?string $report = null,
         ?string $notes = null,
+        public GrantBefore $before = new GrantBefore,
     ) {
         $this->granter = $this->text($granter, self::GRANTER_MAX_LENGTH) ?? throw new InvalidArgumentException('Somebody gives a grant');
         $this->reference = $this->text($reference, self::REFERENCE_MAX_LENGTH) ?? throw new InvalidArgumentException('A grant says which call it is of');
@@ -79,6 +82,10 @@ final readonly class Grant
 
         if ($status->wasGranted() && (! $granted instanceof Money || ! $grantedOn instanceof DateTimeImmutable)) {
             throw new InvalidArgumentException('What is granted says how much and when');
+        }
+
+        if (! $status->wasGranted() && ! $before->isNothing()) {
+            throw new InvalidArgumentException('Nothing comes in of what nobody granted');
         }
 
         if ($runsFrom instanceof DateTimeImmutable && $runsUntil instanceof DateTimeImmutable && $runsUntil < $runsFrom) {
@@ -100,31 +107,39 @@ final readonly class Grant
     }
 
     /**
+     * As it is, without what there was before the first fiscal year
+     */
+    public function withoutBefore(): self
+    {
+        return clone ($this, ['before' => new GrantBefore]);
+    }
+
+    /**
      * What tells whether somebody changed it since it was read
      */
     public function fingerprint(): string
     {
         return hash('sha256', serialize([
             $this->granter, $this->reference, $this->purpose, $this->activityId, $this->status->value, $this->requested?->cents, $this->granted?->cents,
-            $this->day($this->grantedOn), $this->day($this->runsFrom), $this->day($this->runsUntil), $this->day($this->justifyBy), $this->report, $this->notes,
+            $this->day($this->grantedOn), $this->day($this->runsFrom), $this->day($this->runsUntil), $this->day($this->justifyBy), $this->report, $this->notes, $this->before->state(),
         ]));
     }
 
     /**
      * What changes from this grant to another; to none when it is deleted
      *
-     * @param  array<string, string>  $activities  their names, by id
+     * @param  array<string, string>  $names  of activities and pendings, by id
      * @return list<FieldChange>
      */
-    public function changesTo(?self $after, array $activities): array
+    public function changesTo(?self $after, array $names): array
     {
         $cents = static fn (?Money $amount): ?string => $amount instanceof Money ? (string) $amount->cents : null;
 
-        return FieldChange::real([
+        return [...FieldChange::real([
             new FieldChange('granter', $this->granter, $after?->granter),
             new FieldChange('reference', $this->reference, $after?->reference),
             new FieldChange('purpose', $this->purpose, $after?->purpose),
-            new FieldChange('activity', $activities[$this->activityId] ?? null, $after instanceof self ? $activities[$after->activityId] ?? null : null),
+            new FieldChange('activity', $names[$this->activityId] ?? null, $after instanceof self ? $names[$after->activityId] ?? null : null),
             new FieldChange('grant_status', $this->status->value, $after?->status->value),
             new FieldChange('requested_amount', $cents($this->requested), $cents($after?->requested)),
             new FieldChange('granted_amount', $cents($this->granted), $cents($after?->granted)),
@@ -134,7 +149,7 @@ final readonly class Grant
             new FieldChange('justify_by', $this->day($this->justifyBy), $this->day($after?->justifyBy)),
             new FieldChange('report', $this->report, $after?->report),
             new FieldChange('notes', $this->notes, $after?->notes),
-        ]);
+        ]), ...$this->before->changesTo($after->before ?? new GrantBefore, $names)];
     }
 
     private function day(?DateTimeImmutable $day): ?string

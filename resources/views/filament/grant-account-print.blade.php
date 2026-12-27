@@ -102,10 +102,13 @@
                         <tr>
                             <td colspan="3">{{ $text('total') }}</td>
                             <td class="number">{{ $money($account->cost()) }}</td>
-                            <td class="number">{{ $money($account->figures->spent) }}</td>
+                            <td class="number">{{ $money($account->shared()) }}</td>
                         </tr>
                     </tfoot>
                 </table></div>
+            @endif
+            @if (GrantAccountTexts::spentBefore($account) !== null)
+                <p class="text">{{ GrantAccountTexts::spentBefore($account) }}</p>
             @endif
 
             <h2>3. {{ $text('parts.deviations') }}</h2>
@@ -186,12 +189,12 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($account->movements as $movement)
+                        @foreach (GrantAccountTexts::movements($account) as [$on, $kind, $concept, $amount])
                             <tr>
-                                <td class="day">{{ $movement->on->format('d/m/Y') }}</td>
-                                <td>{{ __('treasury::messages.grants.shares.kinds.'.$movement->kind->value) }}</td>
-                                <td>{{ $movement->concept }}</td>
-                                <td class="number">{{ $money($movement->amount) }}</td>
+                                <td class="day">{{ $on?->format('d/m/Y') ?? '—' }}</td>
+                                <td>{{ $kind }}</td>
+                                <td>{{ $concept }}</td>
+                                <td class="number">{{ $money($amount) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

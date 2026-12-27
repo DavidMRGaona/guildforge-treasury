@@ -12,13 +12,18 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
+use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
  * The form of a grant. What its fields refuse, the service refuses again.
@@ -71,8 +76,11 @@ final class GrantForm
                         ->label(self::text('fields.granted'))
                         ->required($wasGranted),
                     self::day('granted_on')
+                        ->live()
                         ->required($wasGranted),
                 ]),
+
+            self::before(),
 
             Section::make(self::text('sections.days'))
                 ->description(self::text('helpers.days'))
@@ -109,7 +117,7 @@ final class GrantForm
     }
 
     /**
-     * @return array<string, string|null>
+     * @return array<string, string|list<string>|null>
      */
     public static function fill(Grant $grant): array
     {
@@ -127,6 +135,9 @@ final class GrantForm
             'justify_by' => $grant->justifyBy?->format('Y-m-d'),
             'report' => $grant->report,
             'notes' => $grant->notes,
+            'received_before' => $grant->before->received instanceof Money ? MoneyInput::write($grant->before->received) : null,
+            'spent_before' => $grant->before->spent instanceof Money ? MoneyInput::write($grant->before->spent) : null,
+            'opening_pendings' => $grant->before->pendingIds,
         ];
     }
 
@@ -156,7 +167,63 @@ final class GrantForm
             justifyBy: VoucherFields::day($value('justify_by')),
             report: $value('report'),
             notes: $value('notes'),
+            before: new GrantBefore(
+                $money('received_before'),
+                $money('spent_before'),
+                array_values(array_filter(is_array($data['opening_pendings'] ?? null) ? $data['opening_pendings'] : [], is_string(...))),
+            ),
         );
+    }
+
+    /**
+     * What there was of one granted before the first fiscal year. What says something of it already
+     * shows it whatever it says now: hidden, saving would take it away without a word.
+     */
+    private static function before(): Section
+    {
+        return Section::make(self::text('sections.before'))
+            ->columns(['default' => 1, 'md' => 2])
+            ->visible(static function (Get $get, ?TreasuryGrantModel $record): bool {
+                $first = app(FiscalYearRepositoryInterface::class)->first();
+                $grantedOn = $get('granted_on');
+
+                return ($record instanceof TreasuryGrantModel && ($record->received_before_cents !== null || $record->spent_before_cents !== null || $record->openingPendings->isNotEmpty()))
+                    || ($first instanceof FiscalYear && self::status($get('status'))?->wasGranted() === true
+                        // Both as Y-m-d, with a time after it at most
+                        && is_string($grantedOn) && $grantedOn !== '' && substr($grantedOn, 0, 10) < $first->startsOn->format('Y-m-d'));
+            })
+            ->schema([
+                MoneyInput::make('received_before', positive: true, maxCents: Money::MAX_CENTS)
+                    ->label(self::text('fields.received_before'))
+                    ->helperText(static fn (): string => GrantBeforeTexts::text('received_helper')),
+                MoneyInput::make('spent_before', positive: true, maxCents: Money::MAX_CENTS)
+                    ->label(self::text('fields.spent_before'))
+                    ->helperText(self::text('before.spent_helper')),
+                Select::make('opening_pendings')
+                    ->label(self::text('fields.opening_pendings'))
+                    ->helperText(self::text('before.pendings_helper'))
+                    ->options(self::openingPendings(...))
+                    ->multiple()
+                    ->native(false)
+                    ->visible(static fn (?TreasuryGrantModel $record): bool => self::openingPendings($record) !== [])
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    /**
+     * What the opening had to be collected and is of no other grant, collected since or not
+     *
+     * @return array<string, string>
+     */
+    private static function openingPendings(?TreasuryGrantModel $record): array
+    {
+        return TreasuryPendingModel::query()
+            ->ofOpeningToCollect()
+            ->where(static fn (Builder $query): Builder => $query->whereNull('grant_id')->when($record instanceof TreasuryGrantModel, static fn (Builder $query): Builder => $query->orWhere('grant_id', $record?->id)))
+            ->orderBy('sort')
+            ->get()
+            ->mapWithKeys(static fn (TreasuryPendingModel $pending): array => [$pending->id => GrantBeforeTexts::pending($pending)])
+            ->all();
     }
 
     private static function named(string $name, int $maxLength): TextInput

@@ -12,15 +12,33 @@ use Modules\Treasury\Domain\ValueObjects\Money;
  */
 final readonly class GrantFiguresDTO
 {
+    public Money $collected;
+
+    public Money $receivedBefore;
+
+    public Money $spentBefore;
+
     /**
      * @param  Money|null  $granted  as the grant says now; none while it is not granted
+     * @param  Money  $received  $collected and $receivedBefore included
+     * @param  Money  $spent  $spentBefore included
+     * @param  Money|null  $collected  what settled something the opening had to be collected of it: money the first year started with already
+     * @param  Money|null  $receivedBefore  what had come in before the first fiscal year
+     * @param  Money|null  $spentBefore  what had been spent before it
      */
     public function __construct(
         public ?Money $granted,
         public Money $received,
         public Money $spent,
         public Money $repaid,
-    ) {}
+        ?Money $collected = null,
+        ?Money $receivedBefore = null,
+        ?Money $spentBefore = null,
+    ) {
+        $this->collected = $collected ?? Money::zero();
+        $this->receivedBefore = $receivedBefore ?? Money::zero();
+        $this->spentBefore = $spentBefore ?? Money::zero();
+    }
 
     /**
      * What is still to come in; null while it is not granted

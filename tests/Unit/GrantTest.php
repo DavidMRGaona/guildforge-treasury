@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +49,7 @@ final class GrantTest extends TestCase
             'granted without a day' => [['grantedOn' => null]],
             'justified without an amount' => [['status' => GrantStatus::Justified, 'granted' => null]],
             'asked for nothing' => [['requested' => Money::zero()]],
+            'something before of one nobody granted' => [['status' => GrantStatus::Requested, 'before' => new GrantBefore(Money::fromCents(1))]],
             'it ends before it starts' => [['runsFrom' => new DateTimeImmutable('2026-05-02'), 'runsUntil' => new DateTimeImmutable('2026-05-01')]],
         ];
     }
@@ -87,13 +89,13 @@ final class GrantTest extends TestCase
         $before = new Grant(...$this->granted());
         $after = new Grant(...[
             ...$this->granted(), 'granter' => 'Diputación', 'activityId' => 'b', 'status' => GrantStatus::Justified, 'granted' => Money::fromCents(90_000),
-            'justifyBy' => new DateTimeImmutable('2026-12-31'), 'report' => 'Se hizo',
+            'justifyBy' => new DateTimeImmutable('2026-12-31'), 'report' => 'Se hizo', 'before' => new GrantBefore(Money::fromCents(500), pendingIds: ['p', 'o', 'p']),
         ]);
 
         $this->assertNotSame($before->fingerprint(), $after->fingerprint());
         $this->assertSame($before->fingerprint(), new Grant(...$this->granted())->fingerprint());
         $changes = [];
-        foreach ($before->changesTo($after, ['a' => 'Jornadas', 'b' => 'Torneo']) as $change) {
+        foreach ($before->changesTo($after, ['a' => 'Jornadas', 'b' => 'Torneo', 'p' => 'Primer pago', 'o' => 'Otro pago']) as $change) {
             $changes[$change->field] = [$change->from, $change->to];
         }
         $this->assertSame([
@@ -103,6 +105,8 @@ final class GrantTest extends TestCase
             'granted_amount' => ['100000', '90000'],
             'justify_by' => [null, '2026-12-31'],
             'report' => [null, 'Se hizo'],
+            'received_before' => [null, '500'],
+            'opening_pendings' => [null, 'Otro pago, Primer pago'],
         ], $changes);
     }
 

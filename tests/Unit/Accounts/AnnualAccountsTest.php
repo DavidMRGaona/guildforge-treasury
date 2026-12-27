@@ -49,7 +49,7 @@ final class AnnualAccountsTest extends TestCase
     public static function broken(): array
     {
         return [
-            'another format' => [['format' => 2]],
+            'another format' => [['format' => 3]],
             'an amount that is no number' => [['public_funding' => ['received_cents' => '100', 'income_cents' => 1]]],
             'something missing' => [['balance' => ['items' => []]]],
         ];
@@ -122,7 +122,7 @@ final class AnnualAccountsTest extends TestCase
             ], $money(4_000), $money(2_000), $money(1_000)),
             new BudgetOutcome(2, new DateTimeImmutable('2026-03-14'), 'Acta 1/2026', [$costs]),
             [new ActivityOutcome('conference', 'Jornadas', new BudgetOutcome(null, null, null, [$costs]))],
-            [new GrantOutcome('grant', 'Ayuntamiento', '2026/14', 'Jornadas', GrantStatus::Granted, $money(100), new DateTimeImmutable('2026-02-01'), ...array_fill(0, 10, $money(1)))],
+            [new GrantOutcome('grant', 'Ayuntamiento', '2026/14', 'Jornadas', GrantStatus::Granted, $money(100), new DateTimeImmutable('2026-02-01'), ...array_fill(0, 12, $money(1)))],
             [new CheckedBalance('bank', 'Banco', $money(16_000), null)],
             new PublicFunding($money(1), $money(9_000), $money(2), $money(10_000)),
             [new BalanceItem(BalanceSection::Treasury, 'Banco', $money(5_000), id: 'bank'), new BalanceItem(BalanceSection::Loans, 'Préstamo', $money(1_000), id: 'loan')],

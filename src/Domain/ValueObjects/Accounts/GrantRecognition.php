@@ -18,10 +18,13 @@ final readonly class GrantRecognition
      * @param  bool  $isGrantedByThen  whether it was decided by the last day of the year
      * @param  bool  $isClosed  nothing else is expected of it: it is what came in, whenever that was
      * @param  Money  $spent  what is still to be paid and is of it included
-     * @param  Money  $received  all that came in, over what was granted too
-     * @param  Money  $receivedInAll  until now, later years included
+     * @param  Money  $received  all that came in, over what was granted too, with $already whole
+     * @param  Money  $receivedInAll  until now, later years included, and without what was lost: what really came in
      * @param  Money  $repaidInAll  until now, later years included
-     * @param  Money  $earnedBefore  what the accounts of the year before said was earned
+     * @param  Money  $earnedBefore  what it had been income of when the year started; what the opening counted, for the first one
+     * @param  Money  $already  what of $received the opening of the first year counted: in its accounts or still to be collected, so it is in
+     *                          the social fund and never income again
+     * @param  Money  $lost  what of $already never came in: given up, or settled for less. The ledger and what was given up say its cost
      */
     public function __construct(
         private Money $granted,
@@ -35,22 +38,17 @@ final readonly class GrantRecognition
         private Money $receivedInAll,
         private Money $repaidInAll,
         private Money $earnedBefore,
+        private Money $already,
+        private Money $lost,
     ) {}
 
     /**
-     * All it has been income of, less what was given back. What came in over what was granted was
-     * never earned: giving that back takes nothing away.
+     * All it has been income of, less what was given back. What was lost had been, so it stays here:
+     * its cost is told apart.
      */
     public function earned(): Money
     {
-        $most = match (true) {
-            $this->isClosed => $this->receivedInAll->minus($this->repaidInAll),
-            $this->isGrantedByThen => $this->upToGranted(Money::fromCents(max($this->granted->cents, $this->received->cents))),
-            // Nobody owes it yet; what came in was granted, whatever its day says
-            default => $this->upToGranted($this->received),
-        };
-
-        return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
+        return $this->position()->plus($this->received)->minus($this->repaid);
     }
 
     /**
@@ -62,8 +60,9 @@ final readonly class GrantRecognition
     }
 
     /**
-     * What was given back in the year and had been income of another one: only that is a cost. What
-     * was owed when it started is given back first.
+     * What was given back in the year and had been income of another one, or was in the opening: only
+     * that is a cost. What the opening had and nobody spent is given back first, then what was owed when
+     * the year started.
      */
     public function repaidCost(): Money
     {
@@ -72,15 +71,71 @@ final readonly class GrantRecognition
         $repaidBefore = $this->repaid->minus($this->repaidInYear);
         $owed = $this->received->minus($this->receivedInYear)->minus($repaidBefore)->minus($this->earnedBefore);
 
-        return Money::fromCents(max(0, min($lost, $this->repaidInYear->cents - max(0, $owed->cents))));
+        $ofTheOpening = min($this->repaidInYear->cents, $this->unspentOfTheOpening($repaidBefore)->cents);
+
+        return Money::fromCents(max(0, min($lost, max($ofTheOpening, $this->repaidInYear->cents - max(0, $owed->cents)))));
     }
 
     /**
-     * Above zero, what is to be collected; below, what is owed
+     * Above zero, what is to be collected; below, what is owed. What the opening had and was not spent
+     * is no debt of here: whoever says that it is to be paid has it there already, and to whoever does
+     * not, giving it back costs then.
      */
     public function position(): Money
     {
-        return $this->earned()->minus($this->received->minus($this->repaid));
+        $left = $this->due()->minus($this->kept());
+
+        return Money::fromCents($left->isPositive()
+            ? max(0, $left->cents - $this->stillLost()->cents)
+            : min(0, $left->cents + $this->unspentOfTheOpening($this->repaid)->cents));
+    }
+
+    /**
+     * What of it may be kept: what was spent, up to what was granted. What came in over that was never
+     * earned: giving it back takes nothing away.
+     */
+    private function due(): Money
+    {
+        $most = match (true) {
+            $this->isClosed => $this->receivedInAll->minus($this->repaidInAll),
+            $this->isGrantedByThen => $this->upToGranted(Money::fromCents(max($this->granted->cents, $this->came()->cents))),
+            // Nobody owes it yet; what came in was granted, whatever its day says
+            default => $this->upToGranted($this->came()),
+        };
+
+        return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
+    }
+
+    /**
+     * What is left of what the opening had and nobody spent, which is what is given back first
+     *
+     * @param  Money  $repaid  until when it is asked
+     */
+    private function unspentOfTheOpening(Money $repaid): Money
+    {
+        return Money::fromCents(max(0, $this->already->minus($this->lost)->minus($this->spent)->minus($repaid)->cents));
+    }
+
+    /**
+     * What came in, or is still pending as the opening left it
+     */
+    private function came(): Money
+    {
+        return $this->received->minus($this->lost);
+    }
+
+    private function kept(): Money
+    {
+        return $this->came()->minus($this->repaid);
+    }
+
+    /**
+     * What was lost is never to be collected again because something else is spent. Only what is still
+     * to come of what was granted may be it: once more than the rest comes in, it was not lost after all.
+     */
+    private function stillLost(): Money
+    {
+        return $this->isClosed ? Money::zero() : Money::fromCents(min($this->lost->cents, max(0, $this->granted->minus($this->came())->cents)));
     }
 
     private function upToGranted(Money $amount): Money

@@ -66,6 +66,12 @@ final readonly class EloquentAnnualAccountsRepository implements AnnualAccountsR
         $this->write($fiscalYearId, ['assembly_on' => $assemblyOn->format('Y-m-d'), 'minutes' => $minutes, 'approved_by' => $actorId, 'approved_at' => now()]);
     }
 
+    public function anyWithGrant(string $grantId): bool
+    {
+        // An id is of nothing else, so there is no need to read them
+        return TreasuryAnnualAccountsModel::query()->whereNotNull('figures')->where('figures', 'like', '%"grant_id":"'.$grantId.'"%')->exists();
+    }
+
     public function forget(string $fiscalYearId): void
     {
         TreasuryAnnualAccountsModel::query()->where('fiscal_year_id', $fiscalYearId)->delete();

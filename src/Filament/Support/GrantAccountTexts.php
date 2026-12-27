@@ -96,6 +96,29 @@ final class GrantAccountTexts
     }
 
     /**
+     * What was spent before the first fiscal year, whose detail the treasury does not have; null when there was nothing
+     */
+    public static function spentBefore(GrantAccountDTO $account): ?string
+    {
+        return $account->figures->spentBefore->isPositive() ? GrantBeforeTexts::text('by_hand', $account->figures->spentBefore) : null;
+    }
+
+    /**
+     * What came in and was given back: the day, what it is, the concept and how much
+     *
+     * @return list<array{?DateTimeImmutable, string, string, Money}>
+     */
+    public static function movements(GrantAccountDTO $account): array
+    {
+        return array_map(static fn (GrantMovementDTO $movement): array => [
+            $movement->on,
+            TreasuryTexts::text('grants.shares.kinds.'.$movement->kind->value),
+            $movement->on instanceof DateTimeImmutable ? $movement->concept : GrantBeforeTexts::text($movement->kind->value),
+            $movement->amount,
+        ], $account->movements);
+    }
+
+    /**
      * What else pays for the activity, by where it comes from: what was granted, what came in and what was given back
      *
      * @return list<array{string, ?Money, Money, ?Money}>
@@ -153,17 +176,16 @@ final class GrantAccountTexts
             self::otherFunds($account) === []
                 ? new ExportSheet(self::text('sheets.other_funds'), [], [[self::text('no_other_funds')]])
                 : new ExportSheet(self::text('sheets.other_funds'), array_map(self::column(...), ['source', 'granted', 'received', 'repaid']), self::otherFunds($account), [[self::text('total'), ...self::otherFundsTotal($account)]]),
-            new ExportSheet(self::text('sheets.movements'), array_map(self::column(...), ['on', 'kind', 'concept', 'amount']), array_map(
-                static fn (GrantMovementDTO $movement): array => [$movement->on, TreasuryTexts::text('grants.shares.kinds.'.$movement->kind->value), $movement->concept, $movement->amount],
-                $account->movements,
-            ), self::summary($account)),
+            new ExportSheet(self::text('sheets.movements'), array_map(self::column(...), ['on', 'kind', 'concept', 'amount']), self::movements($account), self::summary($account)),
         ];
     }
 
     private static function expenses(GrantAccountDTO $account): ExportSheet
     {
+        $before = self::spentBefore($account) === null ? [] : [[self::spentBefore($account)]];
+
         if ($account->expenses === []) {
-            return new ExportSheet(self::text('sheets.expenses'), [], [[self::text('no_expenses')]]);
+            return new ExportSheet(self::text('sheets.expenses'), [], [[self::text('no_expenses')], ...$before]);
         }
 
         return new ExportSheet(
@@ -181,7 +203,7 @@ final class GrantAccountTexts
                 $expense->cost(),
                 $expense->shared,
             ], $account->expenses),
-            [[self::text('total'), null, null, null, null, null, null, null, $account->cost(), $account->figures->spent]],
+            [[self::text('total'), null, null, null, null, null, null, null, $account->cost(), $account->shared()], ...$before],
         );
     }
 

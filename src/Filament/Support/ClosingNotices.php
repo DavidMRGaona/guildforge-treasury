@@ -30,6 +30,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
  * What to look at before a year is closed, each with where to put it right. None of them stops it:
@@ -68,6 +69,7 @@ final class ClosingNotices
             $shortfalls === [] ? null : self::told('shortfalls', ['shortfalls' => implode(' ', $shortfalls)], $accountsPage),
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
+            self::toCollectTwice($accounts->grants, $grantsPage),
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
             self::named('grants_closed', array_values(array_map(
                 static fn (GrantOutcome $grant): string => $grant->label(),
@@ -98,20 +100,58 @@ final class ClosingNotices
      */
     public static function whileItWaits(YearAccountsDTO $closing): array
     {
-        $now = TreasuryGrantModel::query()->whereKey(array_map(static fn (GrantOutcome $grant): string => $grant->grantId, $closing->accounts->grants))->get()->keyBy('id');
-        $changed = array_filter($closing->accounts->grants, static function (GrantOutcome $was) use ($now): bool {
-            $grant = $now->get($was->grantId);
+        $accounts = $closing->accounts;
+        $now = TreasuryGrantModel::query()
+            ->where(static fn (Builder $query): Builder => $query
+                ->whereKey(array_map(static fn (GrantOutcome $grant): string => $grant->grantId, $accounts->grants))
+                // What there was before the first year may have been said since of one the copy does not have
+                ->orWhere(static fn (Builder $query): Builder => $query->withBefore())
+                ->orWhereHas('openingPendings'))
+            ->with('openingPendings')
+            ->orderBy('granter')
+            ->orderBy('reference')
+            ->get();
+        $changed = $now->filter(static function (TreasuryGrantModel $grant) use ($accounts): bool {
+            $was = $accounts->grant($grant->id);
 
-            return $grant instanceof TreasuryGrantModel && (
-                $grant->granted_cents !== $was->granted?->cents
+            return ! $was instanceof GrantOutcome
+                || $grant->granted_cents !== $was->granted?->cents
                 || $grant->granted_on?->format('Y-m-d') !== $was->grantedOn?->format('Y-m-d')
                 || ($grant->status === GrantStatus::Closed->value) !== ($was->status === GrantStatus::Closed)
-            );
+                || $grant->already()->cents !== $was->already->cents
+                || ($grant->spent_before_cents ?? 0) !== $was->spentBefore->cents;
         });
 
-        $told = self::named('grants_changed', array_values(array_map(static fn (GrantOutcome $grant): string => $grant->label(), $changed)), TreasuryGrantResource::getUrl());
+        $told = self::named('grants_changed', array_values($changed->map(static fn (TreasuryGrantModel $grant): string => $grant->label())->all()), TreasuryGrantResource::getUrl());
 
         return $told === null ? [] : [$told];
+    }
+
+    /**
+     * Grants with more spent before the first year than what came in, which their accounts say is to be
+     * collected, while the opening has something to be collected that nobody says whose it is: it may be
+     * the same money
+     *
+     * @param  list<GrantOutcome>  $grants
+     * @return Told|null
+     */
+    private static function toCollectTwice(array $grants, string $link): ?array
+    {
+        $names = array_values(array_map(
+            static fn (GrantOutcome $grant): string => $grant->label(),
+            array_filter($grants, static fn (GrantOutcome $grant): bool => $grant->position->isPositive() && $grant->spentBefore->cents > $grant->already->cents),
+        ));
+        $pendings = $names === [] ? [] : array_values(TreasuryPendingModel::query()
+            ->ofOpeningToCollect()
+            ->whereNull('grant_id')
+            ->withSum('writeOffs as given_up', 'amount_cents')
+            ->orderBy('sort')
+            ->get()
+            ->filter(static fn (TreasuryPendingModel $pending): bool => $pending->amount_cents > (int) $pending->getAttribute('given_up'))
+            ->map(static fn (TreasuryPendingModel $pending): string => $pending->concept)
+            ->all());
+
+        return $pendings === [] ? null : self::named('collected_twice', $names, $link, ['pendings' => self::listed($pendings)]);
     }
 
     /**
@@ -202,10 +242,18 @@ final class ClosingNotices
      */
     private static function named(string $kind, array $names, string $link, array $replace = []): ?array
     {
+        return $names === [] ? null : self::told($kind, [...$replace, 'names' => self::listed($names)], $link);
+    }
+
+    /**
+     * @param  list<string>  $names
+     */
+    private static function listed(array $names): string
+    {
         $more = count($names) - self::SHOWN;
         $told = implode(', ', array_slice($names, 0, self::SHOWN));
 
-        return $names === [] ? null : self::told($kind, [...$replace, 'names' => $more > 0 ? self::text('more', ['names' => $told, 'count' => (string) $more]) : $told], $link);
+        return $more > 0 ? self::text('more', ['names' => $told, 'count' => (string) $more]) : $told;
     }
 
     /**

@@ -59,7 +59,10 @@ interface PendingRepositoryInterface
 
     public function anyOfActivity(string $activityId): bool;
 
-    public function anyOfGrant(string $grantId): bool;
+    /**
+     * Whether a grant pays for anything pending; not what the opening had to be collected of it
+     */
+    public function anyPaidByGrant(string $grantId): bool;
 
     public function writeOff(string $id): ?WriteOff;
 

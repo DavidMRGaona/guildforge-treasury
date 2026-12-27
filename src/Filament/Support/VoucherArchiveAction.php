@@ -19,6 +19,7 @@ use Modules\Treasury\Domain\Enums\VoucherArchiveRefusal;
 use Modules\Treasury\Domain\Enums\VoucherArchiveStatus;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\VoucherArchiveRefusedException;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
@@ -78,7 +79,7 @@ final class VoucherArchiveAction
                 $count === 0 => self::text('no_files'),
                 default => self::counted('files', $count, ['size' => TreasuryTexts::size($vouchers->bytes())]),
             },
-            'missing' => self::missing($vouchers, $count),
+            'missing' => [...self::missing($vouchers, $count), ...$record->spent_before_cents === null ? [] : [self::text('spent_before', ['amount' => TreasuryTexts::money(Money::fromCents($record->spent_before_cents))])]],
             'tooBig' => $archives->refusal($vouchers) === VoucherArchiveRefusal::TooBig
                 ? self::text('too_big', ['size' => TreasuryTexts::size($vouchers->bytes()), 'max' => TreasuryTexts::size(VoucherArchiveRules::MAX_BYTES)])
                 : null,

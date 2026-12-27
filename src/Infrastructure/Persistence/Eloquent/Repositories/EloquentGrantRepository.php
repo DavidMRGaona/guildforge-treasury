@@ -11,7 +11,9 @@ use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
@@ -28,8 +30,20 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
     public function awarded(): array
     {
         return array_values(TreasuryGrantModel::query()
+            ->with('openingPendings')
             ->whereIn('status', GrantStatus::awarded())
             ->orderBy('granted_on')
+            ->orderBy('id')
+            ->get()
+            ->map($this->grant(...))
+            ->all());
+    }
+
+    public function withBefore(): array
+    {
+        return array_values(TreasuryGrantModel::query()
+            ->with('openingPendings')
+            ->where(static fn (Builder $query): Builder => $query->withBefore()->orWhereHas('openingPendings'))
             ->orderBy('id')
             ->get()
             ->map($this->grant(...))
@@ -63,7 +77,11 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
             'justify_by' => $grant->justifyBy?->format('Y-m-d'),
             'report' => $grant->report,
             'notes' => $grant->notes,
+            'received_before_cents' => $grant->before->received?->cents,
+            'spent_before_cents' => $grant->before->spent?->cents,
         ])->save();
+        $model->openingPendings()->whereKeyNot($grant->before->pendingIds)->update(['grant_id' => null]);
+        TreasuryPendingModel::query()->ofOpeningToCollect()->whereKey($grant->before->pendingIds)->update(['grant_id' => $grant->id]);
     }
 
     public function delete(string $id): void
@@ -91,7 +109,8 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
         $approved = static fn (Builder $years): Builder => $years->where('status', FiscalYearStatus::Approved->value);
 
         return TreasuryGrantShareModel::query()->where('grant_id', $id)->whereHas('entry.fiscalYear', $approved)->exists()
-            || TreasuryPendingModel::query()->where('grant_id', $id)->whereHas('fiscalYear', $approved)->exists();
+            || TreasuryPendingModel::query()->where('grant_id', $id)->whereHas('fiscalYear', $approved)->exists()
+            || (TreasuryGrantModel::query()->whereKey($id)->withBefore()->exists() && $approved(TreasuryFiscalYearModel::query())->exists());
     }
 
     private function grant(TreasuryGrantModel $model): Grant
@@ -111,6 +130,11 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
             justifyBy: $this->day($model->justify_by),
             report: $model->report,
             notes: $model->notes,
+            before: new GrantBefore(
+                $this->money($model->received_before_cents),
+                $this->money($model->spent_before_cents),
+                array_values($model->openingPendings->map(static fn (TreasuryPendingModel $pending): string => $pending->id)->all()),
+            ),
         );
     }
 

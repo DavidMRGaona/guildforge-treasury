@@ -15,6 +15,7 @@ use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryFiscalYearModel;
 
@@ -105,6 +106,7 @@ final class FiscalYearActions
             ->modalHeading(static fn (TreasuryFiscalYearModel $record): string => self::text('delete.heading', ['label' => $record->label]))
             ->modalDescription(static fn (TreasuryFiscalYearModel $record): string => implode(' ', array_filter([
                 self::text($record->isFirst() ? 'delete.description_first' : 'delete.description'),
+                $record->isFirst() ? self::beforeOfGrants() : null,
                 self::automaticIn($record->id),
             ])))
             ->successNotificationTitle(self::text('delete.done'));
@@ -132,6 +134,16 @@ final class FiscalYearActions
         $count = app(EntryRepositoryInterface::class)->countAutomaticIn($id);
 
         return $count === 0 ? null : trans_choice('treasury::messages.years.delete.automatic', $count);
+    }
+
+    /**
+     * What is said of the grants with something of before the first year, which goes with it; nothing without any
+     */
+    private static function beforeOfGrants(): ?string
+    {
+        $count = count(app(GrantRepositoryInterface::class)->withBefore());
+
+        return $count === 0 ? null : trans_choice('treasury::messages.years.delete.grants', $count);
     }
 
     private static function years(): FiscalYearServiceInterface

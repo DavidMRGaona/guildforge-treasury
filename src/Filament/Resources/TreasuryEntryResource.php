@@ -322,7 +322,7 @@ final class TreasuryEntryResource extends BaseResource
                     ->options(static fn (): array => TreasuryGrantModel::query()->orderBy('granter')->orderBy('reference')->get()->mapWithKeys(static fn (TreasuryGrantModel $grant): array => [$grant->id => $grant->label()])->all())
                     ->searchable()
                     ->query(static fn (Builder $query, array $data): Builder => is_string($data['value'] ?? null) && $data['value'] !== ''
-                        ? $query->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $data['value']))
+                        ? self::ofGrant($query, $data['value'])
                         : $query),
                 SelectFilter::make('origin')
                     ->excludeWhenResolvingRecord()
@@ -408,11 +408,20 @@ final class TreasuryEntryResource extends BaseResource
     }
 
     /**
-     * The ledger with what is shared to a grant, whatever the year
+     * The ledger with what is of a grant, whatever the year
      */
     public static function urlOfGrant(string $grantId): string
     {
         return self::getUrl('index', ['filters' => ['fiscal_year_id' => ['value' => ''], 'grant' => ['value' => $grantId]]]);
+    }
+
+    /**
+     * @param  Builder<TreasuryEntryModel>  $query
+     * @return Builder<TreasuryEntryModel>
+     */
+    private static function ofGrant(Builder $query, string $grantId): Builder
+    {
+        return $query->ofGrant($grantId);
     }
 
     /**
@@ -425,7 +434,8 @@ final class TreasuryEntryResource extends BaseResource
 
     /**
      * What came in in the category of the grants with some part of none. What settles something
-     * pending whole counted already, and cannot be shared.
+     * pending whole counted already, and cannot be shared; of what the opening had to be collected of
+     * a grant it is known which one, also of what was over.
      *
      * @param  Builder<TreasuryEntryModel>  $query
      * @return Builder<TreasuryEntryModel>
@@ -435,6 +445,7 @@ final class TreasuryEntryResource extends BaseResource
         return GrantActions::notWhollyShared($query->where('kind', EntryKind::Income->value)
             ->whereNull('reverses_entry_id')
             ->whereRaw('settled_cents < amount_cents')
+            ->whereDoesntHave('pending', static fn (Builder $pendings): Builder => $pendings->whereNotNull('grant_id'))
             ->whereIn('category_id', TreasuryCategoryModel::query()->select('id')->where('reserved', ReservedCategory::Grants->value)));
     }
 

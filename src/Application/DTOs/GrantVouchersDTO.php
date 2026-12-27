@@ -54,7 +54,7 @@ final readonly class GrantVouchersDTO
     }
 
     /**
-     * What the expenses add up to of the grant, which is what it has spent
+     * What the expenses told add up to of the grant. What was spent before the first fiscal year is in none
      */
     public function shared(): Money
     {

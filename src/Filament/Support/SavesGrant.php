@@ -32,9 +32,11 @@ trait SavesGrant
             $message = GrantActions::refusal($refused->reason);
             $field = match ($refused->reason) {
                 GrantRefusal::ActivityUnavailable, GrantRefusal::ActivityFixed => 'activity_id',
-                GrantRefusal::ActivityArchived, GrantRefusal::HasShares, GrantRefusal::HasPendings => 'status',
+                GrantRefusal::ActivityArchived, GrantRefusal::HasShares, GrantRefusal::HasPendings, GrantRefusal::HasBefore => 'status',
+                GrantRefusal::NotBefore => 'granted_on',
+                GrantRefusal::PendingUnavailable => 'opening_pendings',
                 // About the whole page, not about any field
-                GrantRefusal::ChangedMeanwhile => null,
+                GrantRefusal::ChangedMeanwhile, GrantRefusal::InAccounts => null,
             };
 
             if ($field !== null) {

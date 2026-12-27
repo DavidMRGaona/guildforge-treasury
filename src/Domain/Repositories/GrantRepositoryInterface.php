@@ -18,6 +18,13 @@ interface GrantRepositoryInterface
     public function awarded(): array;
 
     /**
+     * Those with something said of before the first fiscal year, what the opening had to be collected included
+     *
+     * @return list<Grant>
+     */
+    public function withBefore(): array;
+
+    /**
      * What each one is called, by id
      *
      * @return array<string, string>
@@ -41,7 +48,8 @@ interface GrantRepositoryInterface
     public function hasShares(string $id): bool;
 
     /**
-     * Whether a year already approved counts on it: with money shared to it, or something pending it pays for
+     * Whether a year already approved counts on it: with money shared to it, something pending of it, or
+     * what there was before
      */
     public function countsInApprovedYear(string $id): bool;
 }

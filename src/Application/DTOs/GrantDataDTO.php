@@ -6,6 +6,7 @@ namespace Modules\Treasury\Application\DTOs;
 
 use DateTimeImmutable;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -27,5 +28,6 @@ final readonly class GrantDataDTO
         public ?DateTimeImmutable $justifyBy = null,
         public ?string $report = null,
         public ?string $notes = null,
+        public GrantBefore $before = new GrantBefore,
     ) {}
 }

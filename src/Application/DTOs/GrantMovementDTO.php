@@ -13,8 +13,11 @@ use Modules\Treasury\Domain\ValueObjects\Money;
  */
 final readonly class GrantMovementDTO
 {
+    /**
+     * @param  DateTimeImmutable|null  $on  none for what had come in before the first fiscal year, which is told as one, without a concept
+     */
     public function __construct(
-        public DateTimeImmutable $on,
+        public ?DateTimeImmutable $on,
         public string $concept,
         public GrantShareKind $kind,
         public Money $amount,

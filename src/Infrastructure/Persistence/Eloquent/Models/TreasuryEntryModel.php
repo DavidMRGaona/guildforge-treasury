@@ -12,9 +12,13 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 
 /**
  * An entry of the ledger as stored. Written only through EntryServiceInterface; the panel reads it.
@@ -204,6 +208,33 @@ final class TreasuryEntryModel extends Model
     public function grantShares(): HasMany
     {
         return $this->hasMany(TreasuryGrantShareModel::class, 'entry_id')->orderBy('id');
+    }
+
+    /**
+     * What settles what the opening had to be collected of some grant, and what undoes it whether it
+     * leaves it pending again or not: `entries`, with `pendings.grant_id`. It all came in of the grant,
+     * also what was over
+     */
+    public static function collectedOfGrants(): QueryBuilder
+    {
+        return self::query()->toBase()->from('treasury_entries as entries')
+            ->join('treasury_entries as originals', static fn (JoinClause $join): JoinClause => $join->on('originals.id', '=', DB::raw('coalesce(entries.reverses_entry_id, entries.id)')))
+            ->join('treasury_pendings as pendings', 'pendings.id', '=', 'originals.settles_pending_id')
+            ->where('pendings.direction', PendingDirection::Receivable->value)
+            ->whereNotNull('pendings.grant_id');
+    }
+
+    /**
+     * Those with something of a grant: shared to it, or that settle what the opening had to be collected of it
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOfGrant(Builder $query, string $grantId): Builder
+    {
+        return $query->where(static fn (Builder $query): Builder => $query
+            ->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $grantId))
+            ->orWhereIn('treasury_entries.id', self::collectedOfGrants()->where('pendings.grant_id', $grantId)->select('entries.id')));
     }
 
     /**

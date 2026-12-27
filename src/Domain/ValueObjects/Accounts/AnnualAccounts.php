@@ -17,7 +17,10 @@ use UnexpectedValueException;
  */
 final readonly class AnnualAccounts
 {
-    public const int FORMAT = 1;
+    public const int FORMAT = 2;
+
+    /** The first one, without what there was of each grant before the first year (GrantOutcome::$already and $spentBefore) */
+    private const int WITHOUT_BEFORE = 1;
 
     /**
      * @param  string  $year  its label
@@ -87,7 +90,9 @@ final readonly class AnnualAccounts
         $stored = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $data = new StoredFigures(is_array($stored) ? $stored : []);
 
-        if ($data->number('format') !== self::FORMAT) {
+        $format = $data->number('format');
+
+        if (! in_array($format, [self::WITHOUT_BEFORE, self::FORMAT], true)) {
             throw new UnexpectedValueException('The stored accounts are in a format this version does not know');
         }
 
@@ -101,7 +106,7 @@ final readonly class AnnualAccounts
             BalanceSheet::fromArray($data->part('balance')),
             BudgetOutcome::fromArray($data->part('budget')),
             $data->each('activities', ActivityOutcome::fromArray(...)),
-            $data->each('grants', GrantOutcome::fromArray(...)),
+            $data->each('grants', static fn (StoredFigures $grant): GrantOutcome => GrantOutcome::fromArray($grant, $format !== self::WITHOUT_BEFORE)),
             $data->each('checks', CheckedBalance::fromArray(...)),
             PublicFunding::fromArray($data->part('public_funding')),
             $data->each('opening', BalanceItem::fromArray(...)),

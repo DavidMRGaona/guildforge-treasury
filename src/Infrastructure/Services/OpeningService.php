@@ -17,6 +17,7 @@ use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\OpeningRefusal;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
 use Modules\Treasury\Domain\Exceptions\OpeningRefusedException;
 use Modules\Treasury\Domain\Repositories\AccountRepositoryInterface;
@@ -143,6 +144,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         $refusal = $this->balancesRefusal($opening)
             ?? ($this->changesAKindInUse($opening, $fiscalYearId) ? OpeningRefusal::KindFixed : null)
             ?? ($this->changesAPendingInUse($opening, $fiscalYearId) ? OpeningRefusal::PendingInUse : null)
+            ?? ($this->changesAPendingOfAGrant($opening, $fiscalYearId) ? OpeningRefusal::PendingOfGrant : null)
             ?? $this->namesRefusal($opening, $fiscalYearId);
 
         if ($refusal instanceof OpeningRefusal) {
@@ -220,6 +222,21 @@ final readonly class OpeningService implements OpeningServiceInterface
             return $this->pendings->isUsed($id)
                 && ($now?->direction !== $before->direction || $now->amount->cents < $this->pendings->settledOf($id)->cents);
         });
+    }
+
+    /**
+     * What a grant says is money of it stays there, to be collected: taken out here, it would not come
+     * in of the grant any more without a word
+     */
+    private function changesAPendingOfAGrant(Opening $opening, ?string $fiscalYearId): bool
+    {
+        $toCollect = array_filter($opening->pendings, static fn (Pending $pending): bool => $pending->direction === PendingDirection::Receivable);
+        $kept = array_map(static fn (Pending $pending): ?string => $pending->id, $toCollect);
+
+        return array_any(
+            $fiscalYearId === null ? [] : $this->openings->of($fiscalYearId)->pendings,
+            fn (Pending $before): bool => ! in_array($before->id, $kept, true) && $this->pendings->find((string) $before->id)?->grantId !== null,
+        );
     }
 
     /**

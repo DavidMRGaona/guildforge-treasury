@@ -35,6 +35,11 @@ interface AnnualAccountsRepositoryInterface
     public function approve(string $fiscalYearId, DateTimeImmutable $assemblyOn, string $minutes, ?string $actorId): void;
 
     /**
+     * Whether any year that is not open was closed with something of a grant
+     */
+    public function anyWithGrant(string $grantId): bool;
+
+    /**
      * With its year
      */
     public function forget(string $fiscalYearId): void;

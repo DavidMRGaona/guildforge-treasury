@@ -133,9 +133,11 @@ final class ListTreasuryEntries extends ListRecords
             return '';
         }
 
+        $shown = $entries->clone()->reorder()->select('treasury_entries.id');
+        $collected = (int) TreasuryEntryModel::collectedOfGrants()->where('pendings.grant_id', $grantId)->whereIn('entries.id', $shown->clone())->sum('entries.effect_cents');
         $cents = TreasuryGrantShareModel::query()
             ->where('grant_id', $grantId)
-            ->whereIn('entry_id', $entries->clone()->reorder()->select('treasury_entries.id'))
+            ->whereIn('entry_id', $shown)
             ->groupBy('kind')
             ->selectRaw('kind, sum(counted_cents) as cents')
             ->toBase()
@@ -143,7 +145,7 @@ final class ListTreasuryEntries extends ListRecords
         $of = static fn (GrantShareKind $kind): string => TreasuryTexts::money(Money::fromCents((int) ($cents[$kind->value] ?? 0)));
 
         return TreasuryTexts::text('entries.grant_totals', [
-            'received' => $of(GrantShareKind::Received),
+            'received' => TreasuryTexts::money(Money::fromCents((int) ($cents[GrantShareKind::Received->value] ?? 0) + $collected)),
             'spent' => $of(GrantShareKind::Spent),
             'repaid' => $of(GrantShareKind::Repaid),
         ]);

@@ -177,7 +177,8 @@ final class SettleFields
             $set($field, $value);
         }
 
-        $shares = $pending->grant instanceof TreasuryGrantModel ? GrantShareFields::proposeSpent($pending->grant, $left, $get, $set) : null;
+        // What comes in of a grant with something of the opening counts by itself
+        $shares = $pending->grant instanceof TreasuryGrantModel && ! $pending->isReceivable() ? GrantShareFields::proposeSpent($pending->grant, $left, $get, $set) : null;
         $set(self::PROPOSED, $shares === null ? $proposed : [...$proposed, GrantShareFields::NAME => $shares]);
     }
 

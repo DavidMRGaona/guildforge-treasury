@@ -331,7 +331,7 @@ final class ChangeHistory
 
         return match ($field) {
             'balance', 'equity_amount', 'pending_amount', 'amount', 'source_amount', 'budget_amount', 'settled_amount', 'real_balance', 'book_balance',
-            'requested_amount', 'granted_amount', 'grant_received', 'grant_spent', 'grant_repaid',
+            'requested_amount', 'granted_amount', 'received_before', 'spent_before', 'grant_received', 'grant_spent', 'grant_repaid',
             'surplus', 'net_worth', 'inventory_value', 'statement_closing' => TreasuryTexts::money(Money::fromCents((int) $value)),
             'equity_kind' => TreasuryTexts::text('categories.equity_kinds.'.$value),
             'pending_direction', 'pending_kind' => TreasuryTexts::text('opening.directions.'.$value),

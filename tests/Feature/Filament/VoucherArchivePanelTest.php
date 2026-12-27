@@ -125,7 +125,7 @@ final class VoucherArchivePanelTest extends ModuleTestCase
 
         // Which ones failed too: when they are lost for good, trying later never helps. It is not said to
         // take them out at once, since it may be the store
-        $this->assertSays($this->dialog()->callMountedAction(), ['ahora no se pueden leer los ficheros guardados', 'Los demás no se han probado', 'F-1', 'F-2', 'F-3', 'Si más tarde siguen fallando los mismos'], ['F-4', 'Si tampoco se abre allí']);
+        $this->assertSays($this->dialog()->callMountedAction(), ['ahora no se pueden leer los ficheros guardados', 'Puede que los demás no se hayan probado', 'F-1', 'F-2', 'F-3', 'Si más tarde siguen fallando los mismos'], ['F-4', 'Si tampoco se abre allí']);
     }
 
     public function test_there_may_be_nothing_to_download(): void
