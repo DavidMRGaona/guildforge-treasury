@@ -84,7 +84,19 @@ final class GrantAccountTexts
      */
     public static function noVoucher(GrantExpenseDTO $expense): string
     {
-        return self::text($expense->isReversal ? 'reversal' : 'no_voucher');
+        return self::text(match (true) {
+            $expense->lostItsVouchers() => 'forgotten_voucher',
+            $expense->isReversal => 'reversal',
+            default => 'no_voucher',
+        });
+    }
+
+    /**
+     * What is said of an expense that does not say who was paid, on paper: it may have said it until its period ended
+     */
+    public static function noCreditor(GrantExpenseDTO $expense): string
+    {
+        return self::text($expense->forgottenVouchers === null ? 'unsaid' : 'unsaid_or_forgotten');
     }
 
     /**

@@ -55,11 +55,12 @@ final class TreasuryEntryPolicy
     }
 
     /**
-     * They change no figure, so they are written whatever the state of the year
+     * They change no figure, so they are written whatever the state of the year, until they go at the end of
+     * their period
      */
     public function changeVouchers(UserModel $user, TreasuryEntryModel $entry): bool
     {
-        return $this->create($user);
+        return $entry->forgotten_at === null && $this->create($user);
     }
 
     /**

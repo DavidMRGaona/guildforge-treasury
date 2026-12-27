@@ -67,7 +67,7 @@
                             @foreach ($group['expenses'] as $expense)
                                 <tr>
                                     <td>
-                                        {{ $expense->creditor ?? $text('unsaid') }}
+                                        {{ $expense->creditor ?? GrantAccountTexts::noCreditor($expense) }}
                                         <span class="small">{{ $expense->concept }}</span>
                                         @unless ($expense->isOfActivity)
                                             <span class="small">{{ $text('only_shared') }}</span>

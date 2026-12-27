@@ -234,7 +234,7 @@ final class EntryActions
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             // Nor is what it settles
             EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares, EntryRefusal::RepaysNotOfOpening, EntryRefusal::RepaysSeveral, EntryRefusal::RepaysNothingLeft, EntryRefusal::SettlesOfOthers,
-            EntryRefusal::ChangedMeanwhile, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
+            EntryRefusal::ChangedMeanwhile, EntryRefusal::Forgotten, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }
 

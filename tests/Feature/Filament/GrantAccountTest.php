@@ -42,6 +42,7 @@ use Modules\Treasury\Filament\Support\GrantAccountActions;
 use Modules\Treasury\Filament\Support\GrantAccountTexts;
 use Modules\Treasury\Infrastructure\Export\ExportFailedException;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\ReadsExports;
@@ -232,6 +233,20 @@ final class GrantAccountTest extends ModuleTestCase
         $this->sheet($grant)->assertSeeInOrder(['Material', 'Sin justificante', 'Una parte', 'Contraasiento']);
         // What is told of it says what is left
         Livewire::test(ViewTreasuryGrant::class, ['record' => $grant->id])->assertSee('Material, del 01/03/2026 (6,00 €)');
+    }
+
+    /** To say that there was none would be to say that nobody asked for it */
+    public function test_a_voucher_that_went_at_the_end_of_its_period_is_told_as_one(): void
+    {
+        $grant = $this->aGrant();
+        $entry = $this->spent($grant, 1_000, 1_000, 'Material', []);
+        $silent = $this->spent($grant, 1_000, 1_000, 'Sellos', []);
+        TreasuryEntryModel::query()->whereKey($entry->id)->update(['forgotten_at' => now(), 'forgotten_vouchers' => 2]);
+        TreasuryEntryModel::query()->whereKey($silent->id)->update(['forgotten_at' => now(), 'forgotten_vouchers' => 0]);
+
+        $rows = array_column($this->read($grant)['Gastos'], 2, 6);
+        $this->assertSame(['Justificante borrado al acabar su plazo', 'Sin justificante'], [$rows['Material'], $rows['Sellos']]);
+        $this->sheet($grant)->assertSeeInOrder(['Sin indicar o borrado al acabar su plazo', 'Material', 'Justificante borrado al acabar su plazo', 'Sellos', 'Sin justificante']);
     }
 
     public function test_the_open_sheet_stops_once_the_permission_is_gone(): void

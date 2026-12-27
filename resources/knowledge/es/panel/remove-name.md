@@ -43,6 +43,8 @@ Mira si la asociación todavía necesita saber quién es:
 
 La página avisa de un pendiente sin saldar o de un préstamo sin devolver, pero no impide quitarlo.
 
+Quién cobró o pagó, las notas y los justificantes se borran solos cuando acaba el plazo de **Privacidad**. Los conceptos, los pendientes, las memorias y los nombres de las cosas no, así que ahí un nombre se queda hasta que lo quites.
+
 ## Quitarlo
 
 1. Marca los textos. La casilla de arriba marca solo los de la página que ves.

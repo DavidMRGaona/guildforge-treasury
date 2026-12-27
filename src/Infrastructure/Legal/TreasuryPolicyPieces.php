@@ -16,8 +16,8 @@ use App\Domain\PersonalData\PersonalDataLegalBasis;
  * What the privacy policy says about the treasury. In Spanish and written here, as the policy is only put
  * together in Spanish. It has no dependencies: the core also asks for it while the module is turned off.
  *
- * It never says that a law gives a number of years to keep the books, and it says that nothing deletes them
- * on its own: change it together with the code that would. The days a copy of the vouchers lasts are
+ * It never says that a law gives a number of years to keep the books. How long the names and the vouchers are
+ * kept is the label of the site's own period, which RecordRetention follows: change both together. The days a copy of the vouchers lasts are
  * those of VoucherArchiveRules.
  */
 final class TreasuryPolicyPieces extends AbstractPrivacyPolicyPieces
@@ -53,7 +53,7 @@ final class TreasuryPolicyPieces extends AbstractPrivacyPolicyPieces
     public function retention(): array
     {
         return [
-            new PolicyLineDTO('<strong>Contabilidad:</strong> Las anotaciones, los justificantes y las cuentas aprobadas no se borran con el paso del tiempo. Se conservan mientras la asociación pueda tener que explicar o justificar sus cuentas. Cuando preparamos una copia con los justificantes de una subvención para presentarla, esa copia se borra de la web a los tres días.'),
+            new PolicyLineDTO('<strong>Contabilidad:</strong> Los importes, las fechas, los conceptos y las cuentas aprobadas no se borran con el paso del tiempo. El nombre de quien paga o cobra, las notas y los justificantes se conservan {{plazo_contabilidad}}. Cuando preparamos una copia con los justificantes de una subvención para presentarla, esa copia se borra de la web a los tres días.'),
             new PolicyLineDTO('<strong>Movimientos del banco:</strong> El texto que escribe el banco se borra cuando la asamblea aprueba las cuentas de ese ejercicio, o las del siguiente si el movimiento quedó sin resolver. Lo que se haya pasado a una anotación sigue en ella. Queda una huella que no permite recuperar el texto, para no importar dos veces lo mismo.'),
             new PolicyLineDTO('<strong>Historial de la contabilidad:</strong> Quién cambió qué y qué decía antes, {{plazo_registros}}. Aunque pase ese plazo, no se borra nada posterior a la última aprobación de las cuentas, ni antes de que se aprueben las primeras.'),
         ];

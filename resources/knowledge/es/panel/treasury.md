@@ -75,7 +75,24 @@ Cada año, pulsa **Abrir el ejercicio siguiente** cuando lo necesites. No hace f
 
 ## Guardar los justificantes
 
-Adjunta el fichero de cada factura, tique o recibo a su entrada: así no se pierde cuando cambia la junta. La tesorería no los borra sola.
+Adjunta el fichero de cada factura, tique o recibo a su entrada: así no se pierde cuando cambia la junta.
+
+**No se guardan para siempre.** Cuando pasa el plazo que la administración elige en **Privacidad**, contado desde que se aprueban las cuentas del ejercicio, la tesorería borra sola:
+
+- quién cobró o pagó
+- las notas de cada entrada
+- los justificantes enteros, con su fichero, su enlace y su NIF
+
+Los importes, las fechas, las partidas, los conceptos y las cuentas aprobadas no cambian. La entrada dice qué día se borraron y cuántos justificantes tenía, y ya no admite otros.
+
+Algunas cosas esperan más:
+
+- **Lo de una subvención**, con los demás gastos de su actividad, espera a que esté **Cerrada** y pase el mismo tiempo desde el fin de su plazo de justificación. Mientras no la cierres, no se borra.
+- **Lo de un préstamo, una fianza o dinero de otras personas** espera a que no quede nada por devolver.
+
+**Una entrada borrada del libro** ya no está en las cuentas, y solo queda su historial. Ahí se borran los mismos datos cuando pasa el plazo desde el día de cada cambio, aunque su ejercicio no esté aprobado o su subvención siga abierta. Solo espera lo escrito después de la última aprobación de cuentas, hasta la siguiente.
+
+La página del cierre de cada ejercicio aprobado dice hasta qué día se guardan. Si hace falta conservarlos más, por ejemplo por una inspección, pide a la administración que alargue o desactive el plazo antes de ese día. Lo que se borra no se puede recuperar.
 
 Pregunta a la gestoría cuánto tiempo conviene guardarlos. Los de una subvención se guardan mientras puedan comprobarla (artículo 14.1 de la Ley 38/2003, General de Subvenciones) y todo lo que pidan sus bases.
 
@@ -87,7 +104,7 @@ La tesorería trata de dinero, no de personas. No escribas nombres en conceptos,
 - **Si alguien pide sus datos o que se borren**, pásaselo a la administración. Es la única que puede buscar un nombre en toda la tesorería y quitarlo, también de cuentas ya aprobadas. La web no busca nombres sola.
 - **Si esa persona va a borrar su cuenta**, avisa cuanto antes. Cuando la cuenta se borra, la web ya no dice cómo se llamaba.
 
-El historial de cambios se borra solo con el plazo de los registros internos de **Privacidad**. Lo que ha pasado desde la última aprobación de cuentas se conserva siempre. Mientras no haya cuentas aprobadas, no se borra nada.
+El historial de cambios se borra solo con el plazo de los registros internos de **Privacidad**. Lo que ha pasado desde la última aprobación de cuentas se conserva siempre. Mientras no haya cuentas aprobadas, no se borra nada. Quién cobró o pagó, las notas y los justificantes tienen su propio plazo, explicado en **Guardar los justificantes**. Al acabar, se borran también del historial.
 
 ## Si algo no sale bien
 
