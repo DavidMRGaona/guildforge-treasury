@@ -380,8 +380,11 @@ final class GrantsBeforeTest extends ModuleTestCase
         // What is spent since is to be collected but what may still be lost, until it comes in
         $this->spends($grant, 60_000, '2027-03-02');
         $this->assertBalances(['treasury' => 30_000, 'grants_receivable' => 20_000], $next, 90_000, -40_000, 0);
-        $this->receives($grant, 60_000);
-        $this->assertBalances(['treasury' => 90_000], $next, 90_000, -40_000, 40_000);
+        $this->travelTo('2028-02-01 10:00:00');
+        $this->approved($next);
+        $third = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->receives($grant, 60_000, '2028-01-15');
+        $this->assertBalances(['treasury' => 90_000], $third, 90_000, -40_000, 40_000);
     }
 
     /** What was given up never comes back as something to be collected because the rest came in */

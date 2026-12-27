@@ -48,6 +48,12 @@ En las cuentas, el ingreso de una subvención es lo que se ha gastado de ella, n
 
 Lo que llegó de ella antes del primer ejercicio, o quedó en la apertura como pendiente de cobro, no vuelve a contar como ingreso: ya está en el fondo social. Si lo escribes en la ficha con un ejercicio ya aprobado, sus cuentas no cambian y la diferencia cuenta en el que esté abierto. Si das de baja ese pendiente y al final llega el dinero, impútalo a la subvención como cualquier otro cobro. Lo que ya se hubiera gastado de él cuenta entonces como ingreso.
 
+Lo que das de baja no vuelve a salir por cobrar aunque sigas gastando de esa subvención, así que el balance puede decir de menos hasta que llegue el dinero. Un ejemplo con una de 1.000 €:
+
+1. En 2026 das de baja los 400 € que quedaban en la apertura. Cuentan como pérdida.
+2. En 2027 llegan esos 400 € y gastas otros 600 €. Faltan 600 € por llegar, pero el balance dice 200 € por cobrar: los otros 400 € ya se dieron por perdidos una vez y no se dan por seguros.
+3. En 2028 llegan los 600 €. Los 400 € que faltaban cuentan como ingreso ese año, y el total queda bien.
+
 ## Cerrar
 
 1. En la página del cierre, repasa las pestañas.
