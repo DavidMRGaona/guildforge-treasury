@@ -20,6 +20,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\ExportAction;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\LedgerExport;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\Shortfalls;
@@ -33,6 +34,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPaymentM
 final class ListTreasuryEntries extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use ShowsPayers;
     use TellsWhenRowIsGone;
 

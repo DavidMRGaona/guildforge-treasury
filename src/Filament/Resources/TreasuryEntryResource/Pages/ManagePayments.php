@@ -32,6 +32,7 @@ use Modules\Treasury\Domain\Enums\WaitReason;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\PaymentActions;
 use Modules\Treasury\Filament\Support\ShowsPayers;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -47,6 +48,7 @@ final class ManagePayments extends Page implements HasTable
     use InteractsWithTable {
         bootedInteractsWithTable as private bootTable;
     }
+    use KeepsToAPageWithRows;
     use ShowsPayers;
 
     protected static string $resource = TreasuryEntryResource::class;

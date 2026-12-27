@@ -21,6 +21,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Support\BalanceCheckActions;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\TellsWhenGone;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
@@ -36,6 +37,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryBalanceC
 final class ManageBalanceChecks extends ManageRelatedRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use TellsWhenGone;
     use TellsWhenRowIsGone;
 

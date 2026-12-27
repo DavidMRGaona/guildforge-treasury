@@ -10,12 +10,14 @@ use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 
 final class ListTreasuryGrants extends ListRecords
 {
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use TellsWhenRowIsGone;
 
     protected static string $resource = TreasuryGrantResource::class;

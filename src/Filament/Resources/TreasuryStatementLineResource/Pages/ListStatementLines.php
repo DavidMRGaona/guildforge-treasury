@@ -21,6 +21,7 @@ use Modules\Treasury\Domain\Exceptions\StatementNotFoundException;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Filament\Support\ForgetsStatement;
 use Modules\Treasury\Filament\Support\ImportStatementAction;
+use Modules\Treasury\Filament\Support\KeepsToAPageWithRows;
 use Modules\Treasury\Filament\Support\StatementBalanceAction;
 use Modules\Treasury\Filament\Support\StatementTexts;
 use Modules\Treasury\Filament\Support\TellsWhenRowIsGone;
@@ -35,6 +36,7 @@ final class ListStatementLines extends ListRecords
 {
     use ForgetsStatement;
     use HasKnowledgeGuideAction;
+    use KeepsToAPageWithRows;
     use TellsWhenRowIsGone;
 
     /** Of the text of another line, told in a notice */
