@@ -60,8 +60,9 @@ final readonly class GrantRecognition
     }
 
     /**
-     * What was given back in the year and had been income of another one: only that is a cost. What
-     * was owed when it started is given back first.
+     * What was given back in the year and had been income of another one, or was in the opening: only
+     * that is a cost. What the opening had and nobody spent is given back first, then what was owed when
+     * the year started.
      */
     public function repaidCost(): Money
     {
@@ -70,7 +71,9 @@ final readonly class GrantRecognition
         $repaidBefore = $this->repaid->minus($this->repaidInYear);
         $owed = $this->received->minus($this->receivedInYear)->minus($repaidBefore)->minus($this->earnedBefore);
 
-        return Money::fromCents(max(0, min($lost, $this->repaidInYear->cents - max(0, $owed->cents))));
+        $ofTheOpening = min($this->repaidInYear->cents, $this->unspentOfTheOpening($repaidBefore)->cents);
+
+        return Money::fromCents(max(0, min($lost, max($ofTheOpening, $this->repaidInYear->cents - max(0, $owed->cents)))));
     }
 
     /**
@@ -84,7 +87,7 @@ final readonly class GrantRecognition
 
         return Money::fromCents($left->isPositive()
             ? max(0, $left->cents - $this->stillLost()->cents)
-            : min(0, $left->cents + $this->unspentOfTheOpening()->cents));
+            : min(0, $left->cents + $this->unspentOfTheOpening($this->repaid)->cents));
     }
 
     /**
@@ -103,9 +106,14 @@ final readonly class GrantRecognition
         return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
     }
 
-    private function unspentOfTheOpening(): Money
+    /**
+     * What is left of what the opening had and nobody spent, which is what is given back first
+     *
+     * @param  Money  $repaid  until when it is asked
+     */
+    private function unspentOfTheOpening(Money $repaid): Money
     {
-        return Money::fromCents(max(0, $this->already->minus($this->lost)->minus($this->spent)->cents));
+        return Money::fromCents(max(0, $this->already->minus($this->lost)->minus($this->spent)->minus($repaid)->cents));
     }
 
     /**

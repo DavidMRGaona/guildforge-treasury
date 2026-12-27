@@ -163,6 +163,98 @@ final class GrantsCutTest extends ModuleTestCase
     }
 
     /**
+     * What was left over is given back, and something else is owed after it: an amount refused months
+     * later, or money that came in since. One step after another, in the year each happens.
+     *
+     * @return iterable<string, array{array<string, int>, list<array<string, int>>, list<array{int, int}>}> what is said of before the first
+     *                                                                                                      year, what happens in each one, and what is owed at its end and its result
+     */
+    public static function inOrder(): iterable
+    {
+        $left = ['came' => 1_000, 'spent' => 600];
+
+        // 1.000 € kept, 600 € of them spent: the 400 € go back first. Granted 500 € after all, 100 € of what was spent are owed
+        yield 'A: the rest given back, and cut the year after' => [[...$left, 'toPay' => 400], [['back' => 400], ['cut' => 500], ['back' => 100]], [[0, 0], [100, -100], [0, 0]]];
+        yield 'A, and nobody had said that it was to be paid' => [$left, [['back' => 400], ['cut' => 500], ['back' => 100]], [[0, -400], [100, -100], [0, 0]]];
+        // The 400 € that were not spent, and 100 € that were: 500 € in all, with 400 € in the opening
+        yield 'B: cut, the rest given back the year after and what is owed the next one' => [[...$left, 'toPay' => 400], [['cut' => 500], ['back' => 400], ['back' => 100]], [[100, -100], [100, 0], [0, 0]]];
+        yield 'G: cut and the rest given back at once' => [[...$left, 'toPay' => 400], [['cut' => 500, 'back' => 400], ['back' => 100], []], [[100, -100], [0, 0], [0, 0]]];
+        // Nothing of what comes in after is spent, so all of it is owed
+        yield 'C: the rest given back, and another payment not spent' => [[...$left, 'toPay' => 400], [['back' => 400], ['in' => 400], []], [[0, 0], [400, 0], [400, 0]]];
+        yield 'C, spent the year after' => [[...$left, 'toPay' => 400], [['back' => 400], ['in' => 400], ['out' => 400]], [[0, 0], [400, 0], [0, 0]]];
+        yield 'D: less had come in, the rest given back and what was to come not spent' => [['came' => 600, 'spent' => 300, 'toPay' => 300], [['back' => 300], ['in' => 400], []], [[0, 0], [400, 0], [400, 0]]];
+        // 300 € of what was not spent and then the other 100 €, with nothing said in the opening: each costs when it goes
+        yield 'given back in two times' => [$left, [['back' => 300], ['back' => 100], ['cut' => 500]], [[0, -300], [0, -100], [100, -100]]];
+    }
+
+    /**
+     * @param  array<string, int>  $said
+     * @param  list<array<string, int>>  $steps
+     * @param  list<array{int, int}>  $told
+     */
+    #[DataProvider('inOrder')]
+    public function test_what_is_owed_after_giving_something_back(array $said, array $steps, array $told): void
+    {
+        $this->assertSame($told, $this->happens($said, $steps));
+    }
+
+    /**
+     * A as if everything had been in the ledger from the first day: what is owed is the same, and it
+     * costs the same less what the opening had
+     */
+    public function test_the_same_is_owed_of_money_that_came_in_since(): void
+    {
+        $steps = [['back' => 400], ['cut' => 500], ['back' => 100]];
+        $steps[0] += ['in' => 1_000, 'out' => 600];
+
+        $this->assertSame([[0, 0], [100, -100], [0, 0]], $this->happens([], $steps));
+    }
+
+    /**
+     * @param  array<string, int>  $said
+     * @param  list<array<string, int>>  $steps
+     * @return list<array{int, int}>
+     */
+    private function happens(array $said, array $steps): array
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $money = static fn (int $euros): ?Money => $euros === 0 ? null : Money::fromCents($euros * 100);
+        $toPay = $said['toPay'] ?? 0;
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], $toPay === 0 ? [] : [$this->pending(PendingDirection::Payable, 'Sin gastar', $toPay * 100)]));
+        $activity = $this->anActivity()->id;
+        $data = fn (int $granted) => $this->grantData($activity, data: ['granted' => $money($granted), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore($money($said['came'] ?? 0), $money($said['spent'] ?? 0))]);
+        $grant = app(GrantServiceInterface::class)->create($data(1_000), null);
+        $told = [];
+
+        foreach ($steps as $number => $step) {
+            if ($number > 0) {
+                $this->approved($year);
+                $this->travelTo((2026 + $number).'-06-15 10:00:00');
+                $year = app(FiscalYearServiceInterface::class)->openNext(null);
+            }
+
+            $on = (2026 + $number).'-02-0';
+
+            if (isset($step['in'])) {
+                $this->anEntry(EntryKind::Income, $step['in'] * 100, $on.'1', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, $step['in'] * 100)]);
+            }
+
+            if (isset($step['out'])) {
+                $this->anEntry(cents: $step['out'] * 100, on: $on.'2', activityId: $activity, grants: [$this->share($grant, GrantShareKind::Spent, $step['out'] * 100)]);
+            }
+
+            if (isset($step['cut'])) {
+                $this->editGrant($grant->id, $data($step['cut']));
+            }
+
+            $this->giveBack($grant, ($step['back'] ?? 0) * 100, $on.'3', $year);
+            $told[] = $this->told($year);
+        }
+
+        return $told;
+    }
+
+    /**
      * What was to be paid is given up once it is given back, as the guide says
      */
     private function giveBack(Grant $grant, int $cents, string $on, FiscalYear $year): void
@@ -173,7 +265,7 @@ final class GrantsCutTest extends ModuleTestCase
 
         $this->anEntry(cents: $cents, on: $on, categoryId: $this->usual('Reintegro de subvenciones'), grants: [$this->share($grant, GrantShareKind::Repaid, $cents)]);
 
-        foreach (TreasuryPendingModel::query()->where('direction', PendingDirection::Payable->value)->pluck('id') as $id) {
+        foreach (TreasuryPendingModel::query()->where('direction', PendingDirection::Payable->value)->whereDoesntHave('writeOffs')->pluck('id') as $id) {
             $this->writeOff((string) $id, $year, 'Otros ingresos', 'Devuelto');
         }
     }

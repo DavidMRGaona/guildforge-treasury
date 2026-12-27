@@ -6,6 +6,7 @@ namespace Modules\Treasury\Tests\Unit\Accounts;
 
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRecognition;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Tests\Support\GrantOnPaper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -45,7 +46,8 @@ final class GrantRecognitionTest extends TestCase
             'the rest came in since and is not spent' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 300, 'before' => 1_000], 0, 0, -500],
             'the rest came in since and is spent' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 1_200, 'before' => 1_000], 200, 0, -300],
             'more was spent before than came in: the rest is to be collected' => [['granted' => 1_000, 'received' => 600, 'already' => 600, 'spent' => 1_000, 'before' => 600], 400, 0, 400],
-            'given back past what was owed: only what the opening had costs' => [['granted' => 1_500, 'received' => 1_500, 'already' => 1_000, 'spent' => 300, 'repaid' => 600, 'repaidNow' => 600, 'before' => 1_000], 0, 100, 0],
+            'given back with more owed: what the opening had goes first, and costs' => [['granted' => 1_500, 'received' => 1_500, 'already' => 1_000, 'spent' => 300, 'repaid' => 600, 'repaidNow' => 600, 'before' => 1_000], 0, 600, -500],
+            'given back past what the opening had: the rest was owed' => [['granted' => 1_500, 'received' => 1_500, 'already' => 1_000, 'spent' => 300, 'repaid' => 900, 'repaidNow' => 900, 'before' => 1_000], 0, 700, -300],
             'cut, with all of it in the opening: the rest is owed' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'before' => 1_000], -200, 0, -200],
             'cut, and given back the year after' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 800], 0, 0, 0],
             'cut and given back at once: a cost' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 1_000], 0, 200, 0],
@@ -68,32 +70,31 @@ final class GrantRecognitionTest extends TestCase
     }
 
     /**
-     * Whether it came in before the first year or since, the same is owed: with it in the opening, what
-     * was not spent is there as something to be paid, and the rest is told of the grant
+     * Three years of every kind, against the same grant followed by hand. It is given back before and
+     * after less is granted, at once and in two times, with more money coming in between
      */
-    public function test_as_much_is_owed_of_what_came_in_before_as_of_what_came_in_since(): void
+    public function test_three_years_are_as_followed_by_hand(): void
     {
-        $steps = [0, 300, 700, 1_000, 1_200];
-        $euros = static fn (int $amount): Money => Money::fromCents($amount * 100);
         $compared = 0;
+        // Of each year: what comes in, what is spent and what is given back
+        $first = $this->yearsOf([0], [0, 300], [0, 100, 400]);
+        $later = $this->yearsOf([0, 400], [0, 300], [0, 100, 400]);
 
-        foreach ([600, 1_000] as $received) {
-            foreach ($steps as $spent) {
-                foreach ([300, 800, 1_000] as $granted) {
-                    foreach ([0, 100, 500] as $repaid) {
-                        foreach ([0, 100] as $repaidLater) {
+        foreach ([[0, 0], [600, 300], [600, 600], [600, 1_000], [1_000, 0], [1_000, 600], [1_000, 900], [1_000, 1_200]] as [$before, $spent]) {
+            // Less granted from the first year, from the second or from the third
+            foreach ([[1_000, 1_000, 1_000], [800, 800, 800], [500, 500, 500], [1_000, 500, 500], [1_000, 800, 500], [1_000, 1_000, 500]] as $granted) {
+                foreach ($first as $one) {
+                    foreach ($later as $two) {
+                        foreach ($later as $three) {
+                            $years = [$one, $two, $three];
+
+                            if ($this->givesBackMoreThanItHas($before, $years)) {
+                                continue;
+                            }
+
                             foreach ([false, true] as $isClosed) {
-                                $position = static fn (int $already): int => intdiv(new GrantRecognition(
-                                    granted: $euros($granted), isGrantedByThen: true, isClosed: $isClosed, received: $euros($received), spent: $euros($spent), repaid: $euros($repaid),
-                                    receivedInYear: $euros($received - $already), repaidInYear: $euros($repaid), receivedInAll: $euros($received), repaidInAll: $euros($repaid + $repaidLater),
-                                    earnedBefore: $euros($already), already: $euros($already), lost: Money::zero(),
-                                )->position()->cents, 100);
-                                $since = $position(0);
-                                // What is given back is what was owed first, and what had not been spent after it
-                                $toBePaid = min(max(0, $received - $spent), max(0, -$since));
-
-                                $this->assertSame($since, $position($received) - $toBePaid, "$received in, $spent spent, $granted granted, $repaid given back and $repaidLater later".($isClosed ? ', closed' : ''));
-                                $compared++;
+                                $this->compare($before, $spent, $granted, $years, $isClosed);
+                                $compared += 3;
                             }
                         }
                     }
@@ -101,7 +102,85 @@ final class GrantRecognitionTest extends TestCase
             }
         }
 
-        $this->assertSame(360, $compared);
+        $this->assertGreaterThan(50_000, $compared);
+    }
+
+    /**
+     * @param  list<int>  $in
+     * @param  list<int>  $out
+     * @param  list<int>  $back
+     * @return list<array{int, int, int}>
+     */
+    private function yearsOf(array $in, array $out, array $back): array
+    {
+        $years = [];
+
+        foreach ($in as $comes) {
+            foreach ($out as $spent) {
+                foreach ($back as $given) {
+                    $years[] = [$comes, $spent, $given];
+                }
+            }
+        }
+
+        return $years;
+    }
+
+    /**
+     * @param  list<array{int, int, int}>  $years
+     */
+    private function givesBackMoreThanItHas(int $before, array $years): bool
+    {
+        foreach ($years as [$in, , $back]) {
+            $before += $in - $back;
+
+            if ($before < 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<int>  $granted
+     * @param  list<array{int, int, int}>  $years
+     */
+    private function compare(int $before, int $spent, array $granted, array $years, bool $isClosed): void
+    {
+        $euros = static fn (int $amount): Money => Money::fromCents($amount * 100);
+        $paper = new GrantOnPaper($before, $spent);
+        [$inAll, $backInAll] = [$before + array_sum(array_column($years, 0)), array_sum(array_column($years, 2))];
+        [$repaid, $position] = [0, 0];
+
+        foreach ($years as $number => [$in, $out, $back]) {
+            // As the accounts do: from where the ones of the year before left it
+            $earnedBefore = $position + $paper->came - $repaid;
+            $paper->granted = $granted[$number];
+            $paper->comesIn($in);
+            $paper->isSpent($out);
+            $paper->isGivenBack($back);
+            $repaid += $back;
+            $told = new GrantRecognition(
+                granted: $euros($granted[$number]), isGrantedByThen: true, isClosed: $isClosed, received: $euros($paper->came), spent: $euros($paper->spent), repaid: $euros($repaid),
+                receivedInYear: $euros($in), repaidInYear: $euros($back), receivedInAll: $euros($inAll), repaidInAll: $euros($backInAll),
+                earnedBefore: $euros($earnedBefore), already: $euros($before), lost: Money::zero(),
+            );
+            $owed = $paper->owed($isClosed ? $inAll - $backInAll : null);
+            $was = $position;
+            $position = intdiv($told->position()->cents, 100);
+            $case = json_encode(['before' => $before, 'spent' => $spent, 'granted' => $granted, 'years' => $years, 'closed' => $isClosed, 'year' => $number + 1]);
+
+            // What the grant tells, and what is left of the opening, are all that is owed and no more
+            if ($owed !== $paper->leftOfTheOpening - $position) {
+                $this->fail("Owed $owed, with {$paper->leftOfTheOpening} of the opening, and told ".-$position.' in '.$case);
+            }
+
+            // And the year earns or loses what changes of it, with what came in and went
+            if ($told->income()->minus($told->repaidCost())->cents !== ($position - $was + $in - $back) * 100) {
+                $this->fail('Another result in '.$case);
+            }
+        }
     }
 
     /**
