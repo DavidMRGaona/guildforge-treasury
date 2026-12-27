@@ -322,6 +322,11 @@ return [
                 'text' => 'What counts as income of each grant is what was spent of it. If something is still to be shared, it is less. If the association pays the rest, it is right as it is.',
                 'link' => 'Go to the grants',
             ],
+            'collected_twice' => [
+                'title' => 'Something to be collected may count twice',
+                'text' => 'More had been spent of :names before the treasury was opened than what had come in, and the opening has something to be collected of no grant: :pendings. If any of it is of one of them, choose it in the grant, in "Pending in the opening". That way it is not to be collected twice.',
+                'link' => 'Go to the grants',
+            ],
             'grants_unspent' => [
                 'title' => 'Grants received and not wholly spent',
                 'text' => 'What is left goes to the next year as a debt: :names.',
@@ -761,7 +766,7 @@ return [
         ],
         'before' => [
             'first_year' => 'first fiscal year',
-            'received_helper' => 'What came in before :day. It is in the opening balances already, so it is not entered in the ledger. If you gave some of it back, take it away.',
+            'received_helper' => 'What came in before :day. It is in the opening balances already, so it is not entered in the ledger. If you gave some of it back, take it away. If that was because less was granted after all, write what was left in the amount granted.',
             'spent_helper' => 'What had been spent of it already before that day.',
             'pendings_helper' => 'Those that are money of this grant. Once collected, they will count by themselves.',
             'included' => 'It includes :amount from before :day',

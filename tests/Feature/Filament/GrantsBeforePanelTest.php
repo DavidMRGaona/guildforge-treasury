@@ -24,7 +24,9 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\FiscalYearResource;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
 use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewFiscalYear;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
@@ -35,6 +37,7 @@ use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasury
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\PrintGrantAccount;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasuryGrant;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\GrantAccountActions;
 use Modules\Treasury\Filament\Support\VoucherArchiveAction;
@@ -69,7 +72,7 @@ final class GrantsBeforePanelTest extends ModuleTestCase
         parent::setUp();
 
         $this->travelTo('2026-06-15 10:00:00');
-        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class]);
+        $this->registerOnAdminPanel([FiscalYearResource::class, TreasuryAccountResource::class, TreasuryBudgetResource::class, TreasuryEntryResource::class, TreasuryActivityResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryStatementLineResource::class]);
         $this->actingAs($this->userWith(TreasuryPermissions::MANAGE, TreasuryPermissions::VIEW_ANY));
         $this->firstYear(opening: $this->opening([$this->anAccount()->id => 100_000], [], [
             $this->pending(PendingDirection::Receivable, 'Segundo pago de 2025', 30_000),
@@ -257,6 +260,31 @@ final class GrantsBeforePanelTest extends ModuleTestCase
 
         $this->editGrant($grant->id, $this->data(new GrantBefore(Money::fromCents(60_000)), $grant->activityId));
         $page()->assertSee('Alguna subvención ha cambiado');
+    }
+
+    /** The opening had it to be collected, and so has the grant: told twice until somebody says it is the same */
+    public function test_what_may_be_to_be_collected_twice_is_told_in_the_closing(): void
+    {
+        $year = app(FiscalYearRepositoryInterface::class)->first();
+        $page = fn () => Livewire::test(ViewClosing::class, ['record' => $year?->id])->assertOk();
+        $title = 'Puede que un cobro cuente dos veces';
+        $this->under(new GrantBefore(Money::fromCents(30_000), Money::fromCents(30_000)));
+        $page()->assertDontSee($title);
+
+        $grant = $this->under(new GrantBefore(Money::fromCents(20_000), Money::fromCents(50_000)));
+        $page()->assertSee([$title, 'De Ayuntamiento · 2026/14 se gastó antes de abrir la tesorería más de lo que había llegado, y la apertura tiene cobros pendientes sin subvención: Segundo pago de 2025.']);
+
+        $this->editGrant($grant->id, $this->data(new GrantBefore(Money::fromCents(20_000), Money::fromCents(50_000), [$this->owed]), $grant->activityId));
+        $page()->assertDontSee($title);
+    }
+
+    public function test_what_was_given_up_is_not_told_to_count_twice(): void
+    {
+        $year = app(FiscalYearRepositoryInterface::class)->first() ?? $this->fail('There is one');
+        $this->under(new GrantBefore(spent: Money::fromCents(50_000)));
+        $this->writeOff($this->owed, $year);
+
+        Livewire::test(ViewClosing::class, ['record' => $year->id])->assertDontSee('Puede que un cobro cuente dos veces');
     }
 
     /** Spent before, and nothing else changed: it moves what is owed all the same */

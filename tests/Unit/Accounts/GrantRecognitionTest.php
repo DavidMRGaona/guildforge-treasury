@@ -46,6 +46,12 @@ final class GrantRecognitionTest extends TestCase
             'the rest came in since and is spent' => [['granted' => 1_500, 'received' => 1_500, 'receivedNow' => 500, 'already' => 1_000, 'spent' => 1_200, 'before' => 1_000], 200, 0, -300],
             'more was spent before than came in: the rest is to be collected' => [['granted' => 1_000, 'received' => 600, 'already' => 600, 'spent' => 1_000, 'before' => 600], 400, 0, 400],
             'given back past what was owed: only what the opening had costs' => [['granted' => 1_500, 'received' => 1_500, 'already' => 1_000, 'spent' => 300, 'repaid' => 600, 'repaidNow' => 600, 'before' => 1_000], 0, 100, 0],
+            'cut, with all of it in the opening: the rest is owed' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'before' => 1_000], -200, 0, -200],
+            'cut, and given back the year after' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 800], 0, 0, 0],
+            'cut and given back at once: a cost' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'repaid' => 200, 'repaidNow' => 200, 'before' => 1_000], 0, 200, 0],
+            'cut, and nothing of it had been spent' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'before' => 1_000], -200, 0, -200],
+            'cut, and what was cut given up' => [['granted' => 600, 'received' => 1_000, 'already' => 1_000, 'lost' => 400, 'spent' => 1_000, 'before' => 1_000], 0, 0, 0],
+            'cut once closed: it is what came in' => [['granted' => 800, 'received' => 1_000, 'already' => 1_000, 'spent' => 1_000, 'isClosed' => true, 'receivedInAll' => 1_000, 'before' => 1_000], 0, 0, 0],
             // Of what was to come in as it opened, what was given up or settled for less
             'lost, with what it paid for spent already' => [['granted' => 1_000, 'received' => 400, 'already' => 400, 'lost' => 400, 'spent' => 400, 'before' => 400], 0, 0, 0],
             'lost, and nothing had been spent' => [['granted' => 1_000, 'received' => 400, 'already' => 400, 'lost' => 400, 'before' => 400], 0, 0, 0],

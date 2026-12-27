@@ -86,7 +86,7 @@ final readonly class GrantRecognition
     /**
      * What it pays for of what was spent. What came in over what was granted was never earned: giving
      * that back takes nothing away. What the opening counted is earned though it was not spent, while
-     * it is not given back nor lost.
+     * it is not given back nor lost, nor less was granted after all.
      */
     private function due(): Money
     {
@@ -97,7 +97,9 @@ final readonly class GrantRecognition
             default => $this->upToGranted($this->came()),
         };
 
-        return Money::fromCents(max(0, min($this->spent->cents, $most->cents), min($this->already->minus($this->lost)->cents, $this->kept()->cents)));
+        $ofTheOpening = min($this->already->minus($this->lost)->cents, $this->kept()->cents, $this->isClosed ? PHP_INT_MAX : $this->granted->cents);
+
+        return Money::fromCents(max(0, min($this->spent->cents, $most->cents), $ofTheOpening));
     }
 
     /**

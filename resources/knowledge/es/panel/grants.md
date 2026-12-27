@@ -52,9 +52,9 @@ Las cuotas y los demás cobros automáticos no se imputan a ninguna.
 
 Con una subvención concedida antes del primer día del primer ejercicio, el formulario enseña el apartado **Antes de empezar a usar la tesorería**. Lo que escribas ahí cuenta en la ficha, pero no se apunta en el libro.
 
-1. **Cobrado antes**: lo que había llegado hasta ese día. Ese dinero ya está en los saldos iniciales, así que no lo apuntes otra vez. Si devolvisteis algo, réstalo.
-2. **Gastado antes**: lo que ya se había gastado de ella.
-3. **Pendientes de la apertura**: si al abrir dejaste su cobro como pendiente, elígelo. Los ingresos que lo salden contarán solos, también los que ya estén apuntados.
+1. **Cobrado antes**: lo que había llegado hasta ese día. Ese dinero ya está en los saldos iniciales, así que no lo apuntes otra vez. Si devolvisteis algo, réstalo. Si fue porque rebajaron la ayuda, pon en el importe concedido lo que quedó. Lo que aún falte por devolver de esa rebaja sale solo como deuda en las cuentas.
+2. **Gastado antes**: lo que ya se había gastado de ella. Si es más de lo cobrado y la apertura no tiene su cobro como pendiente, la diferencia cuenta como ingreso el primer año.
+3. **Pendientes de la apertura**: si al abrir dejaste su cobro como pendiente, elígelo. Los ingresos que lo salden contarán solos, también los que ya estén apuntados. Si se te olvida, puede salir dos veces por cobrar: el cierre lo avisa.
 
 Los ingresos que saldan un pendiente no se imputan en la entrada: si llega más de lo que quedaba pendiente, el resto también cuenta como suyo. Lo que llegue sin ser de ningún pendiente se apunta y se imputa como siempre.
 

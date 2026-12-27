@@ -424,6 +424,72 @@ final class GrantsBeforeTest extends ModuleTestCase
         $this->assertAccounts(['treasury' => 90_000], fund: 120_000, surplus: -30_000);
     }
 
+    /**
+     * Awarded 1.000 €, collected and spent before, and cut to 800 € since: the other 200 € are to be given back
+     */
+    public function test_less_granted_after_all_makes_what_came_in_before_owed(): void
+    {
+        $this->opens(100_000);
+        $before = new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000));
+        $grant = $this->under($before);
+        $this->under($before, $grant, granted: 80_000);
+        $this->assertAccounts(['treasury' => 100_000, 'grants_unspent' => 20_000], fund: 100_000, surplus: -20_000);
+
+        $next = $this->nextYear();
+        $this->repays($grant, 20_000);
+        $this->assertBalances(['treasury' => 80_000], $next, 100_000, -20_000, 0);
+    }
+
+    /** Closed, nothing else is expected, and what came in is what it was */
+    public function test_less_granted_of_one_already_closed_is_not_owed(): void
+    {
+        $this->opens(100_000);
+        $this->under(new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000)), status: GrantStatus::Closed, granted: 80_000);
+
+        $this->assertAccounts(['treasury' => 100_000], fund: 100_000, surplus: 0);
+    }
+
+    /** Cut the year after what the opening had to be collected came in */
+    public function test_less_granted_after_collecting_what_was_pending_is_owed_that_year(): void
+    {
+        $owed = $this->opens(50_000, 60_000);
+        $before = new GrantBefore(Money::fromCents(40_000), Money::fromCents(100_000), [$owed]);
+        $grant = $this->under($before);
+        $this->collects($owed, 60_000);
+        $this->assertAccounts(['treasury' => 110_000], fund: 110_000, surplus: 0);
+
+        $next = $this->nextYear();
+        $this->under($before, $grant, granted: 80_000);
+        $this->assertBalances(['treasury' => 110_000, 'grants_unspent' => 20_000], $next, 110_000, 0, -20_000);
+    }
+
+    /** 400 € that came in before and 600 € since, of one cut to 300 € */
+    public function test_less_granted_is_owed_of_before_and_of_the_ledger(): void
+    {
+        $this->opens(40_000);
+        $before = new GrantBefore(Money::fromCents(40_000), Money::fromCents(40_000));
+        $grant = $this->under($before);
+        $this->receives($grant, 60_000, '2026-03-01');
+        $this->spends($grant, 60_000);
+        $this->under($before, $grant, granted: 30_000);
+
+        $this->assertAccounts(['treasury' => 40_000, 'grants_unspent' => 70_000], fund: 40_000, surplus: -70_000);
+    }
+
+    /** What will not come in because it was cut is lost once, though it was given up as well */
+    public function test_less_granted_and_what_was_pending_given_up_is_lost_once(): void
+    {
+        $owed = $this->opens(50_000, 40_000);
+        $before = new GrantBefore(Money::fromCents(60_000), Money::fromCents(100_000), [$owed]);
+        $grant = $this->under($before);
+        $this->under($before, $grant, granted: 60_000);
+        // Still pending in the balance, and the grant owes it: neither is there after all
+        $this->assertAccounts(['treasury' => 50_000, 'receivables' => 40_000, 'grants_unspent' => 40_000], fund: 90_000, surplus: -40_000);
+
+        $this->writeOff($owed, $this->year);
+        $this->assertAccounts(['treasury' => 50_000], fund: 90_000, surplus: -40_000);
+    }
+
     public function test_giving_back_in_a_later_year_what_the_opening_had_costs_then(): void
     {
         $this->opens(100_000);
@@ -635,11 +701,11 @@ final class GrantsBeforeTest extends ModuleTestCase
     }
 
     /**
-     * One of 1.000 € granted in 2025, with that said of what there was before
+     * One granted in 2025, with that said of what there was before
      */
-    private function under(GrantBefore $before, ?Grant $grant = null, GrantStatus $status = GrantStatus::Granted): Grant
+    private function under(GrantBefore $before, ?Grant $grant = null, GrantStatus $status = GrantStatus::Granted, int $granted = 100_000): Grant
     {
-        $data = $this->grantData($grant->activityId ?? $this->anActivity('Jornadas '.uniqid())->id, $status, ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => $before]);
+        $data = $this->grantData($grant->activityId ?? $this->anActivity('Jornadas '.uniqid())->id, $status, ['granted' => Money::fromCents($granted), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => $before]);
 
         return $grant instanceof Grant ? $this->editGrant($grant->id, $data) : app(GrantServiceInterface::class)->create($data, null);
     }

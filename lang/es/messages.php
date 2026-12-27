@@ -322,6 +322,11 @@ return [
                 'text' => 'De cada subvención cuenta como ingreso lo que se ha gastado de ella. Si falta algo por imputar, saldrá menos. Si el resto lo paga la asociación, está bien así.',
                 'link' => 'Ir a las subvenciones',
             ],
+            'collected_twice' => [
+                'title' => 'Puede que un cobro cuente dos veces',
+                'text' => 'De :names se gastó antes de abrir la tesorería más de lo que había llegado, y la apertura tiene cobros pendientes sin subvención: :pendings. Si alguno es suyo, elígelo en su ficha, en "Pendientes de la apertura". Así no sale dos veces por cobrar.',
+                'link' => 'Ir a las subvenciones',
+            ],
             'grants_unspent' => [
                 'title' => 'Subvenciones cobradas y sin gastar del todo',
                 'text' => 'Lo que queda pasa al ejercicio siguiente como deuda: :names.',
@@ -761,7 +766,7 @@ return [
         ],
         'before' => [
             'first_year' => 'primer ejercicio',
-            'received_helper' => 'Lo que llegó antes del :day. Ya está en los saldos iniciales, así que no se apunta en el libro. Si devolvisteis algo, réstalo.',
+            'received_helper' => 'Lo que llegó antes del :day. Ya está en los saldos iniciales, así que no se apunta en el libro. Si devolvisteis algo, réstalo. Si fue porque rebajaron la ayuda, pon en el importe concedido lo que quedó.',
             'spent_helper' => 'Lo que ya se había gastado de ella antes de esa fecha.',
             'pendings_helper' => 'Los que son el cobro de esta subvención. Cuando se cobren, contarán solos.',
             'included' => 'Incluye :amount de antes del :day',
