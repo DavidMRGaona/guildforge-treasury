@@ -135,6 +135,21 @@ final class EntryPendingsTest extends ModuleTestCase
         $this->assertContains('settles_pending: Luz de diciembre → -', $this->history(ChangeSubject::Entry, $entry->id)[4][2]);
     }
 
+    public function test_it_may_settle_another_of_the_same_name_and_amount_instead(): void
+    {
+        [$one, $other] = [$this->aPending($this->before), $this->aPending($this->before)];
+        $entry = $this->anEntry(cents: 9_000, on: '2026-02-01', settles: $one->id);
+
+        $this->editEntry($entry->id, $this->entryData(cents: 9_000, on: '2026-02-01', settles: $other->id));
+
+        $this->assertSame([9_000, 0], [$this->leftOf($one->id), $this->leftOf($other->id)]);
+        $this->assertSame(['settles_pending: Luz de diciembre (1) → Luz de diciembre (2)'], $this->history(ChangeSubject::Entry, $entry->id)[1][2]);
+
+        // Saved as it was, there is nothing to tell
+        $this->editEntry($entry->id, $this->entryData(cents: 9_000, on: '2026-02-01', settles: $other->id));
+        $this->assertCount(2, $this->history(ChangeSubject::Entry, $entry->id));
+    }
+
     public function test_deleting_it_leaves_it_pending_again(): void
     {
         $pending = $this->aPending($this->before);

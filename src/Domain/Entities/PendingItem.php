@@ -76,15 +76,13 @@ final readonly class PendingItem
      */
     public function changesTo(?self $after, array $names): array
     {
-        $name = static fn (?string $id): ?string => $id === null ? null : $names[$id] ?? null;
-
         return FieldChange::real([
             new FieldChange('pending_kind', $this->direction->value, $after?->direction->value),
             new FieldChange('concept', $this->concept, $after?->concept),
             new FieldChange('amount', (string) $this->amount->cents, $after instanceof self ? (string) $after->amount->cents : null),
-            new FieldChange('category', $name($this->categoryId), $name($after?->categoryId)),
-            new FieldChange('activity', $name($this->activityId), $name($after?->activityId)),
-            new FieldChange('grant', $name($this->grantId), $name($after?->grantId)),
+            FieldChange::ofOne('category', $this->categoryId, $after?->categoryId, $names),
+            FieldChange::ofOne('activity', $this->activityId, $after?->activityId, $names),
+            FieldChange::ofOne('grant', $this->grantId, $after?->grantId, $names),
         ]);
     }
 }
