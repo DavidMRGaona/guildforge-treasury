@@ -19,6 +19,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\EntryRefusal;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
@@ -29,6 +30,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryMod
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
+use Modules\Treasury\Infrastructure\Services\OpeningOfGrantsToPay;
 
 /**
  * What an entry settles of something pending, in its form. How much it settles is worked out by the
@@ -77,6 +79,9 @@ final class SettleFields
                     ->hiddenLabel()
                     ->visible(static fn (Get $get): bool => self::left($get) instanceof Money && self::amount($get) instanceof Money)
                     ->state(self::beforehand(...)),
+                Callout::make(self::text('unsaid'))
+                    ->warning()
+                    ->visible(self::isUnsaid(...)),
             ]);
     }
 
@@ -90,8 +95,21 @@ final class SettleFields
             ->warning()
             ->visible(static fn (Get $get, ?TreasuryEntryModel $record): bool => $record?->reverses_entry_id === null
                 && blank($get(self::PENDING))
-                && GrantShareFields::givenBack($get)->isPositive()
+                && self::ofTheGrants($get, $record)?->isPositive() === true
                 && self::offered($get, $record)->where('origin', PendingOrigin::Opening->value)->exists());
+    }
+
+    /**
+     * Money of a grant given back that settles what is pending without saying whose it is: the grant does
+     * not know that it was given back
+     */
+    private static function isUnsaid(Get $get): bool
+    {
+        $pendingId = $get(self::PENDING);
+
+        return is_string($pendingId) && $pendingId !== ''
+            && GrantShareFields::isUnsharedRepayment($get)
+            && TreasuryPendingModel::query()->whereKey($pendingId)->where('origin', PendingOrigin::Opening->value)->exists();
     }
 
     /**
@@ -101,7 +119,7 @@ final class SettleFields
     {
         return [
             self::PENDING => $entry->settles?->pendingId,
-            self::WHOLE => $entry->settlesForLess(),
+            self::WHOLE => $entry->settles instanceof SettledPending && $entry->settles->amount->cents > self::worthOf($entry)->cents,
             self::LEFT => self::leftOf($entry->settles?->pendingId, $entry->settles->amount ?? Money::zero()),
         ];
     }
@@ -120,7 +138,7 @@ final class SettleFields
             return;
         }
 
-        $told = SettledPending::amountOf(Entry::amountThatSettles($entry->amount, $entry->grants), $left, ($data[self::WHOLE] ?? false) === true);
+        $told = SettledPending::amountOf(self::worthOf($entry), $left, ($data[self::WHOLE] ?? false) === true);
 
         if ($told->cents !== $entry->settles->amount->cents) {
             Notification::make()
@@ -206,10 +224,14 @@ final class SettleFields
      * What saving it will do, by the rule the service follows: what it settles, what is left and what
      * counts in the year
      */
-    private static function beforehand(Get $get): string
+    private static function beforehand(Get $get, ?TreasuryEntryModel $record): string
     {
+        if (self::ofTheGrants($get, $record)?->isPositive() === false) {
+            return EntryActions::refusal(EntryRefusal::RepaysNothingLeft);
+        }
+
         [$left, $amount] = [self::left($get) ?? Money::zero(), self::amount($get) ?? Money::zero()];
-        $settled = SettledPending::amountOf(self::settling($get, $amount), $left, $get(self::WHOLE) === true);
+        $settled = SettledPending::amountOf(self::settling($get, $amount, $record), $left, $get(self::WHOLE) === true);
         $counted = $get('kind') === EntryKind::Income->value ? $amount->minus($settled) : $settled->minus($amount);
 
         if ($counted->isNegative() && GrantShareFields::givenBack($get)->isPositive()) {
@@ -227,21 +249,50 @@ final class SettleFields
         ]);
     }
 
-    private static function isForLess(Get $get): bool
+    private static function isForLess(Get $get, ?TreasuryEntryModel $record): bool
     {
         [$left, $amount] = [self::left($get), self::amount($get)];
 
-        return $left instanceof Money && $amount instanceof Money && self::settling($get, $amount)->cents < $left->cents;
+        return $left instanceof Money && $amount instanceof Money && self::settling($get, $amount, $record)->cents < $left->cents;
     }
 
     /**
-     * What of the amount may settle it, as Entry::amountThatSettles() says of what is written
+     * What of the amount may settle it, as the service says when it is saved
      */
-    private static function settling(Get $get, Money $amount): Money
+    private static function settling(Get $get, Money $amount, ?TreasuryEntryModel $record): Money
     {
         $givenBack = GrantShareFields::givenBack($get);
 
-        return $givenBack->isPositive() ? $givenBack : $amount;
+        return $givenBack->isPositive() ? Money::fromCents(min($givenBack->cents, self::ofTheGrants($get, $record)->cents ?? 0)) : $amount;
+    }
+
+    /**
+     * The same of an entry that is stored
+     */
+    private static function worthOf(Entry $entry): Money
+    {
+        $amount = Entry::amountThatSettles($entry->amount, $entry->grants);
+
+        return $entry->settles instanceof SettledPending && $entry->grants->repaid()->isPositive()
+            ? Money::fromCents(min($amount->cents, self::leftOfGrant($entry->grants->shares[0]->grantId, $entry->id)->cents))
+            : $amount;
+    }
+
+    /**
+     * What is left in the opening of the grants the form gives money back of; null when it gives none back
+     */
+    private static function ofTheGrants(Get $get, ?TreasuryEntryModel $record): ?Money
+    {
+        $grantIds = GrantShareFields::givenBack($get)->isPositive() ? GrantShareFields::givenBackOf($get) : [];
+
+        return $grantIds === [] ? null : Money::sum(array_map(static fn (string $grantId): Money => self::leftOfGrant($grantId, $record?->id), $grantIds));
+    }
+
+    private static function leftOfGrant(string $grantId, ?string $exceptEntryId): Money
+    {
+        $last = app(FiscalYearRepositoryInterface::class)->last();
+
+        return $last instanceof FiscalYear ? OpeningOfGrantsToPay::leftOf($grantId, $last, $exceptEntryId) : Money::zero();
     }
 
     private static function amount(Get $get): ?Money

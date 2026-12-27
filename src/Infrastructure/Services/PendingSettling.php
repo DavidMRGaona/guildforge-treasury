@@ -68,7 +68,13 @@ final readonly class PendingSettling
             throw EntryRefusedException::because(EntryRefusal::PendingSettled);
         }
 
-        return new SettledPending($pendingId, SettledPending::amountOf(Entry::amountThatSettles($amount, $grants), $left, $isWhole));
+        $amount = Entry::amountThatSettles($amount, $grants);
+
+        if ($grants->repaid()->isPositive()) {
+            $amount = $this->ofTheGrant($grants->shares[0]->grantId, $amount, $year, $before);
+        }
+
+        return new SettledPending($pendingId, SettledPending::amountOf($amount, $left, $isWhole));
     }
 
     /**
@@ -159,6 +165,21 @@ final readonly class PendingSettling
         $pending = $reversal->settles instanceof SettledPending ? $this->pendings->lock($reversal->settles->pendingId) : null;
 
         return ! $pending instanceof PendingItem || ! $this->leftOf($pending, $reversal->id)->isNegative();
+    }
+
+    /**
+     * What of an amount given back was in the opening. What is pending may have something else besides:
+     * another grant, or a bill.
+     *
+     * @throws EntryRefusedException when nothing is left there of the grant
+     */
+    private function ofTheGrant(string $grantId, Money $amount, FiscalYear $year, ?Entry $before): Money
+    {
+        $left = OpeningOfGrantsToPay::leftOf($grantId, $this->years->last() ?? $year, $before?->id);
+
+        return $left->isPositive()
+            ? Money::fromCents(min($amount->cents, $left->cents))
+            : throw EntryRefusedException::because(EntryRefusal::RepaysNothingLeft);
     }
 
     /**

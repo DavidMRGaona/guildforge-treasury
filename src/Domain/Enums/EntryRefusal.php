@@ -85,4 +85,7 @@ enum EntryRefusal: string
 
     /** Giving back money of several grants, or besides paying with another, does not say whose the pending was */
     case RepaysSeveral = 'repays_several';
+
+    /** Nothing is left there of the grant that is given back: what is pending is of something else */
+    case RepaysNothingLeft = 'repays_nothing_left';
 }

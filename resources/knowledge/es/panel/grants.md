@@ -60,10 +60,22 @@ Los ingresos que saldan un pendiente no se imputan en la entrada: si llega más 
 
 **Si rebajan la ayuda, antes o después de abrir la tesorería**, cambia el importe concedido. Lo que ya se había gastado de más y falta por devolver sale solo como deuda en las cuentas, mientras la subvención no esté **Cerrada**. Esa deuda no la apuntes como pendiente de pago, porque saldría dos veces. Lo que había sobrado no sale ahí: déjalo en la apertura como pendiente de pago. Lo que devuelvas cuenta primero como lo que había sobrado, y después como lo rebajado.
 
-> [!TIP]
-> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado. Si al final lo devuelves, apúntalo como **Reintegro** y elige también el pendiente. Baja con cada devolución, aunque sea en años distintos. Si devuelves más de lo que quedaba pendiente, el resto cuenta como lo rebajado. Los intereses no lo saldan: cuentan como gasto. Si al final no hay que devolverlo todo, usa **Dar de baja** en lo que quede y contará como ingreso.
-
 Si se elimina el primer ejercicio para abrirlo con otro año, los datos de este apartado se borran con su apertura. El historial de cada subvención guarda lo que decían. Escríbelos de nuevo cuando esté abierto el año bueno.
+
+> [!TIP]
+> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si quedaba mucho por gastar, puedes evitarlo como se explica ahora.
+
+### Si al abrir quedaba dinero sin gastar
+
+Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devolverlo después no cambia el resultado.
+
+1. **Al abrir**: apunta un pendiente por cada subvención, con lo que quedaba de ella. Es lo cobrado menos lo gastado antes.
+2. **Al gastarlo**: en cada gasto, elige el pendiente en **Cobra o paga un pendiente**.
+3. **Al devolverlo**: apúntalo como **Reintegro** y elige también el pendiente. Baja con cada devolución, aunque sea en años distintos.
+4. **Si al final no hay que devolverlo todo**: usa **Dar de baja** en lo que quede y contará como ingreso.
+
+- **Si devuelves más de lo que quedaba de esa subvención**, el resto cuenta como lo rebajado.
+- **Los intereses** no saldan el pendiente: cuentan como gasto.
 
 ## Los plazos
 

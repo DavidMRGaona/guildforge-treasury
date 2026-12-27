@@ -28,7 +28,7 @@ final readonly class GrantRecognition
      *                          the social fund and never income again
      * @param  Money  $lost  what of $already never came in: given up, or settled for less. The ledger and what was given up say its cost
      * @param  Money  $lostInAll  until now, later years included
-     * @param  OpeningGivenBack  $givenBack  what the opening had to be paid of it, once giving it back settles it
+     * @param  OpeningGivenBack  $givenBack  what the opening had to be paid of it, once its entries settle it
      */
     public function __construct(
         private Money $granted,
@@ -129,7 +129,7 @@ final readonly class GrantRecognition
         $open = $this->isClosed ? clone ($this, ['isClosed' => false]) : $this;
         $over = max(0, $this->kept()->minus($open->due())->cents);
 
-        return Money::fromCents(max($this->unspentOfTheOpening($this->repaid)->cents, min($this->givenBack->left->cents, $over)));
+        return Money::fromCents(max($this->unspentOfTheOpening($this->repaid)->cents, min($this->givenBack->again->cents, $over)));
     }
 
     /**
@@ -159,7 +159,7 @@ final readonly class GrantRecognition
         }
 
         $left = max(0, $this->receivedInAll->minus($this->repaidInAll)->minus($this->spentInAll)->cents);
-        $ofTheOpening = max(0, $this->already->minus($this->lostInAll)->minus($this->spentInAll)->minus($this->repaidInAll)->cents, $this->givenBack->leftInAll->cents);
+        $ofTheOpening = max(0, $this->already->minus($this->lostInAll)->minus($this->spentInAll)->minus($this->repaidInAll)->cents, $this->givenBack->againInAll->cents);
 
         return Money::fromCents(max(0, $left - $ofTheOpening));
     }

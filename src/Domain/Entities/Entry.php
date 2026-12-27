@@ -210,7 +210,8 @@ final readonly class Entry
 
     /**
      * What of an entry may settle something pending: all of it, or only what is given back of a grant.
-     * The interest paid with it was never pending.
+     * The interest paid with it was never pending, and what was not left of the grant when the first year
+     * opened was not either, which PendingSettling knows.
      */
     public static function amountThatSettles(Money $amount, GrantShareList $grants): Money
     {

@@ -13,15 +13,20 @@ use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\BalanceSection;
+use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\GrantShareKind;
+use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\Accounts\ActivityOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\GrantShare;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -99,6 +104,97 @@ final class GrantsGivenBackTest extends ModuleTestCase
     }
 
     /**
+     * One pending of the opening for what was left of A, a grant of 1.000 € with 600 € or so spent, and
+     * for something else: what was left of B, another one with 1.000 € come in, or an invoice nobody has
+     * paid yet. What is pending of the other thing says nothing of what A owes.
+     *
+     * Each year says what each does: `back` settling it, `loose` without, `cut`, `in`, `out` settling it, and `undo`, all
+     * of it, of which `back` of its own.
+     *
+     * @return iterable<string, array{array{int, int}, array{int, int}|null, int, list<array<string, array<string, int>>>, list<array{int, int, int}>}> what
+     *                                                                                                                                                  had come in and been spent of A and of B, what was pending, what
+     *                                                                                                                                                  happens in each year, and what is pending at its end, what both
+     *                                                                                                                                                  owe besides and its result
+     */
+    public static function shared(): iterable
+    {
+        // 500 € pending: 400 of A and 100 of B. A keeps 600 and 500 may be: it owes 100, and B its own
+        yield 'A gives back its part, and is cut the year after' => [[1_000, 600], [1_000, 900], 500, [['A' => ['back' => 400]], ['A' => ['cut' => 500]], ['A' => ['loose' => 100]]], [[100, 0, 0], [100, 100, -100], [100, 0, 0]]];
+        yield 'the same with an invoice in place of B' => [[1_000, 600], null, 500, [['A' => ['back' => 400]], ['A' => ['cut' => 500]]], [[100, 0, 0], [100, 100, -100]]];
+        // 500 € go out at once, and only 400 were of what is pending
+        yield 'A is cut and gives it all back at once' => [[1_000, 600], [1_000, 900], 500, [['A' => ['cut' => 500, 'back' => 500]]], [[100, 0, -100]]];
+        yield 'A is cut, and gives it back in two years' => [[1_000, 600], [1_000, 900], 500, [['A' => ['cut' => 500, 'back' => 100]], ['A' => ['back' => 400]]], [[400, 100, -100], [100, 0, 0]]];
+        // 400 € pending: 100 of A and 300 of B. A keeps 950 with 600 spent: 350, and B 300
+        yield 'A gives back a half of its part, and 300 € come in that it has not spent' => [[700, 600], [1_000, 700], 400, [['A' => ['back' => 50, 'in' => 300]]], [[350, 300, 0]]];
+        yield 'both give back their part' => [[1_000, 600], [1_000, 900], 500, [['A' => ['back' => 100]], ['B' => ['back' => 100]], ['A' => ['back' => 300]]], [[400, 0, 0], [300, 0, 0], [0, 0, 0]]];
+        yield 'both give back, and A is cut then' => [[1_000, 600], [1_000, 900], 500, [['A' => ['back' => 400], 'B' => ['back' => 100]], ['A' => ['cut' => 500]]], [[0, 0, 0], [0, 100, -100]]];
+        // What is spent of its part is not left to be given back: 200 € of A go out, 100 were pending
+        yield 'A spends most of its part, and gives back the rest once cut' => [[1_000, 600], [1_000, 900], 500, [['A' => ['out' => 300]], ['A' => ['cut' => 800, 'back' => 200]]], [[200, 0, 0], [100, 0, -100]]];
+        // 100 € of A are pending again, so of the 100 € it owes nothing is told besides; those of B are there too
+        yield 'the first of two of A undone, with those of B still pending' => [[1_000, 600], [1_000, 900], 500, [['A' => ['back' => 100]], ['A' => ['cut' => 500, 'back' => 400]], ['A' => ['undo' => 0]]], [[400, 0, 0], [100, 0, -100], [200, 0, 0]]];
+        yield 'and given back again' => [[1_000, 600], [1_000, 900], 500, [['A' => ['back' => 100]], ['A' => ['cut' => 500, 'back' => 400]], ['A' => ['undo' => 0]], ['A' => ['back' => 100]]], [[400, 0, 0], [100, 0, -100], [200, 0, 0], [100, 0, 0]]];
+    }
+
+    /**
+     * @param  array{int, int}  $a
+     * @param  array{int, int}|null  $b
+     * @param  list<array<string, array<string, int>>>  $steps
+     * @param  list<array{int, int, int}>  $told
+     */
+    #[DataProvider('shared')]
+    public function test_what_is_pending_for_several_things_is_not_all_of_one_grant(array $a, ?array $b, int $pending, array $steps, array $told): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 500_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', $pending * 100)]));
+        $settles = TreasuryPendingModel::query()->sole()->id;
+        $activity = $this->anActivity()->id;
+        $data = fn (string $name, int $granted) => $this->grantData($activity, data: ['reference' => $name, 'granted' => Money::fromCents($granted * 100), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(($name === 'A' ? $a : $b ?? $a)[0] * 100), Money::fromCents(($name === 'A' ? $a : $b ?? $a)[1] * 100))]);
+        $grants = array_map(fn (string $name): Grant => app(GrantServiceInterface::class)->create($data($name, 1_000), null), $b === null ? ['A' => 'A'] : ['A' => 'A', 'B' => 'B']);
+        /** @var array<string, list<Entry>> $back */
+        $back = [];
+        $actual = [];
+
+        foreach ($steps as $number => $step) {
+            if ($number > 0) {
+                $this->approved($year);
+                $this->travelTo((2026 + $number).'-06-15 10:00:00');
+                $year = app(FiscalYearServiceInterface::class)->openNext(null);
+            }
+
+            foreach ($step as $name => $does) {
+                $on = (2026 + $number).'-02-0';
+
+                if (isset($does['cut'])) {
+                    $this->editGrant($grants[$name]->id, $data($name, $does['cut']));
+                }
+
+                if (isset($does['in'])) {
+                    $this->anEntry(EntryKind::Income, $does['in'] * 100, $on.'1', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grants[$name], GrantShareKind::Received, $does['in'] * 100)]);
+                }
+
+                if (isset($does['out'])) {
+                    $this->anEntry(cents: $does['out'] * 100, on: $on.'2', activityId: $activity, grants: [$this->share($grants[$name], GrantShareKind::Spent, $does['out'] * 100)], settles: $settles);
+                }
+
+                foreach (['back' => $settles, 'loose' => null] as $kind => $chosen) {
+                    if (isset($does[$kind])) {
+                        $back[$name][] = $this->givenBack($grants[$name], $does[$kind], $on.'3', $chosen, 0, false);
+                    }
+                }
+
+                if (isset($does['undo'])) {
+                    $undone = $back[$name][$does['undo']];
+                    $this->undo($undone, $grants[$name], intdiv($undone->amount->cents, 100), intdiv($undone->amount->cents, 100), $on.'4');
+                }
+            }
+
+            $actual[] = $this->told($year);
+        }
+
+        $this->assertSame($told, $actual);
+    }
+
+    /**
      * With every year open, the first ones know what came later, and it changes nothing
      */
     public function test_the_same_with_the_first_year_still_open(): void
@@ -121,6 +217,53 @@ final class GrantsGivenBackTest extends ModuleTestCase
         $this->assertSame([], $this->categories($this->accounts($this->years[1])));
     }
 
+    /**
+     * Undone, each part goes from where it was paid: nothing is left in an activity nor taken from another
+     */
+    public function test_undone_in_several_activities_none_of_them_gains_nor_loses(): void
+    {
+        [$grant, $settles, $year] = $this->aGrantLeftWith(400);
+        $entries = array_map(fn (string $name, int $euros): Entry => $this->anEntry(
+            cents: $euros * 100, on: '2026-02-01', categoryId: $this->usual('Reintegro de subvenciones'), activityId: $this->anActivity($name)->id,
+            grants: [$this->share($grant, GrantShareKind::Repaid, $euros * 100)], settles: $settles,
+        ), ['Torneo', 'Biblioteca'], [100, 300]);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        array_map(fn (Entry $entry, int $euros) => $this->undo($entry, $grant, $euros, $euros, '2027-02-01'), $entries, [100, 300]);
+
+        $this->assertSame([400, 0, 0], $this->told($next));
+        $accounts = $this->accounts($next);
+        $this->assertSame([], $this->categories($accounts));
+        $this->assertSame([0, 0], array_values(array_map(static fn (ActivityOutcome $activity): int => $activity->outcome->inYear(CategoryType::Expense)->cents, array_filter($accounts->activities, static fn (ActivityOutcome $activity): bool => in_array($activity->name, ['Torneo', 'Biblioteca'], true)))));
+    }
+
+    /**
+     * 1.000 € of a grant with 600 € spent: 100 € given back, 400 € more once 500 € were granted, and the
+     * first ones undone. Those are pending again, so closing it lets nothing go. 50 € come in after that,
+     * and closed again, those are
+     */
+    public function test_what_an_approved_year_had_pending_again_was_not_let_go_then(): void
+    {
+        $this->happens(600, [['back' => 100], ['cut' => 500, 'back' => 400], ['undo' => [0, 100, 100]]], areApproved: true);
+        $grant = app(GrantRepositoryInterface::class)->find((string) TreasuryGrantModel::query()->sole()->id);
+        $this->assertInstanceOf(Grant::class, $grant);
+        $data = fn (GrantStatus $status) => $this->grantData($grant->activityId, $status, ['granted' => Money::fromCents(50_000), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000))]);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+        $this->assertSame(0, $this->accounts($this->years[2])->grants[0]->remainder?->letGo->cents);
+        $this->approved($this->years[2]);
+        $this->travelTo('2029-06-15 10:00:00');
+        $year = app(FiscalYearServiceInterface::class)->openNext(null);
+
+        $this->editGrant($grant->id, $data(GrantStatus::Granted));
+        $this->anEntry(EntryKind::Income, 5_000, '2029-02-01', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 5_000)]);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+
+        $this->assertSame([100, 0, 50], $this->told($year));
+        $this->assertSame(5_000, $this->accounts($year)->grants[0]->remainder?->letGoInYear->cents);
+        $this->assertTrue($this->accounts($year)->grants[0]->leavesMoneyInYear());
+    }
+
     public function test_the_grant_says_that_it_was_given_back(): void
     {
         $this->happens(900, [['cut' => 600, 'back' => 400]], areApproved: true);
@@ -131,6 +274,20 @@ final class GrantsGivenBackTest extends ModuleTestCase
 
     /** @var list<FiscalYear> */
     private array $years = [];
+
+    /**
+     * A grant of 1.000 €, come in before the first year, with some left that the opening has to be paid
+     *
+     * @return array{Grant, string, FiscalYear}
+     */
+    private function aGrantLeftWith(int $euros): array
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', $euros * 100)]));
+        $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, data: ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents((1_000 - $euros) * 100))]), null);
+
+        return [$grant, TreasuryPendingModel::query()->sole()->id, $year];
+    }
 
     /**
      * @param  list<array<string, int|bool|array{int, int, int}>>  $steps
