@@ -81,7 +81,7 @@ final class NameSearchTest extends ModuleTestCase
         'kind', 'occurred_on', 'amount', 'starts_on', 'ends_on', 'link', 'budget_version', 'budget_amount', 'assembly_on', 'movement',
         'source_amount', 'source_paid_on', 'source_method', 'reverses_occurred_on', 'settled_amount', 'pending_kind', 'fiscal_year',
         'grant_status', 'requested_amount', 'granted_amount', 'received_before', 'spent_before', 'granted_on', 'runs_from', 'runs_until', 'justify_by',
-        'grant_received', 'grant_spent', 'grant_repaid', 'vouchers_waiting', 'voucher_file', 'voucher_issued_on',
+        'grant_received', 'grant_spent', 'grant_repaid', 'vouchers_waiting', 'voucher_file', 'voucher_issued_on', 'forgotten',
         'checked_on', 'real_balance', 'book_balance', 'checked_by', 'checked_at',
         'statement_from', 'statement_to', 'statement_on', 'statement_format', 'statement_lines', 'statement_closing',
     ];

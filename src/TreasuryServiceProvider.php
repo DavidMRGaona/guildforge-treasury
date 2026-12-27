@@ -45,6 +45,7 @@ use Modules\Treasury\Application\Services\PayersInterface;
 use Modules\Treasury\Application\Services\PaymentFollowerInterface;
 use Modules\Treasury\Application\Services\PaymentSourcesInterface;
 use Modules\Treasury\Application\Services\PendingServiceInterface;
+use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Application\Services\SettlementServiceInterface;
 use Modules\Treasury\Application\Services\StatementImportServiceInterface;
 use Modules\Treasury\Application\Services\StatementLineServiceInterface;
@@ -133,6 +134,7 @@ use Modules\Treasury\Infrastructure\Services\Payers;
 use Modules\Treasury\Infrastructure\Services\PaymentFollower;
 use Modules\Treasury\Infrastructure\Services\PaymentSources;
 use Modules\Treasury\Infrastructure\Services\PendingService;
+use Modules\Treasury\Infrastructure\Services\RecordRetention;
 use Modules\Treasury\Infrastructure\Services\SettlementService;
 use Modules\Treasury\Infrastructure\Services\StatementImportService;
 use Modules\Treasury\Infrastructure\Services\StatementLineService;
@@ -144,6 +146,7 @@ use Modules\Treasury\Infrastructure\Services\TreasurySettingsService;
 use Modules\Treasury\Infrastructure\Services\VoucherFiles;
 use Modules\Treasury\Infrastructure\Services\VoucherService;
 use Modules\Treasury\Jobs\ForgetOldHistoryJob;
+use Modules\Treasury\Jobs\ForgetOldRecordsJob;
 use Modules\Treasury\Jobs\LookOverStatementsJob;
 use Modules\Treasury\Jobs\PassAllPaymentsJob;
 use Modules\Treasury\Jobs\PruneVoucherArchivesJob;
@@ -215,6 +218,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
         $this->app->bind(GrantRemindersInterface::class, GrantReminders::class);
         $this->app->bind(GrantServiceInterface::class, GrantService::class);
         $this->app->bind(HistoryRetentionInterface::class, HistoryRetention::class);
+        $this->app->bind(RecordRetentionInterface::class, RecordRetention::class);
         $this->app->bind(NameRemovalInterface::class, NameRemoval::class);
         $this->app->bind(NameSearchInterface::class, NameSearch::class);
         $this->app->bind(OpeningServiceInterface::class, OpeningService::class);
@@ -260,6 +264,7 @@ final class TreasuryServiceProvider extends ModuleServiceProvider
             // Once the payments of the night are in the ledger, for the fees to go with their line
             $schedule->job(new LookOverStatementsJob)->dailyAt('05:00')->timezone($zone)->name('treasury:statements');
             $schedule->job(new ForgetOldHistoryJob)->dailyAt('05:15')->timezone($zone)->name('treasury:history');
+            $schedule->job(new ForgetOldRecordsJob)->dailyAt('05:30')->timezone($zone)->name('treasury:records');
             $schedule->job(new PruneVoucherArchivesJob)->hourly()->name('treasury:voucher-archives');
             // In the morning: it also sends mails
             $schedule->command('treasury:remind-grants')->dailyAt('07:30')->timezone($zone)->withoutOverlapping(60);

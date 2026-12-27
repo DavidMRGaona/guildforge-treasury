@@ -42,6 +42,8 @@ use Modules\Treasury\Domain\Enums\PendingDirection;
  * @property string|null $payment_id
  * @property string|null $settles_pending_id
  * @property int $settled_cents
+ * @property Carbon|null $forgotten_at when who paid or was paid, its notes and its vouchers went, at the end of their period
+ * @property int|null $forgotten_vouchers how many it had then
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TreasuryFiscalYearModel $fiscalYear
@@ -88,6 +90,8 @@ final class TreasuryEntryModel extends Model
             'amount_cents' => 'integer',
             'effect_cents' => 'integer',
             'settled_cents' => 'integer',
+            'forgotten_at' => 'datetime',
+            'forgotten_vouchers' => 'integer',
         ];
     }
 

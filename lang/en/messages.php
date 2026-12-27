@@ -139,6 +139,13 @@ return [
         'preview' => 'Meanwhile, this is what the accounts would be if it was closed today.',
         'closed_by' => 'Closed',
         'approved_in' => 'Approved',
+        'records' => [
+            'label' => 'Suppliers and vouchers',
+            'until' => 'The suppliers, the notes and the vouchers of this fiscal year are kept until :day. Those of grants or loans may last longer.',
+            'over' => 'The suppliers, the notes and the vouchers of this fiscal year were kept until :day. Those of grants or loans that still have to wait are left.',
+            'none' => 'They are kept with no end date, because their period is off in Privacy.',
+            'unreadable' => 'It cannot be read now until when they are kept. Meanwhile nothing is deleted.',
+        ],
         'assembly' => 'Assembly of :day (:minutes)',
         'tabs' => [
             'summary' => 'Summary',
@@ -1094,6 +1101,10 @@ return [
     ],
 
     'entries' => [
+        'forgotten' => [
+            'title' => '{0} Who paid or was paid and the notes were deleted on :day, at the end of their period. It had no vouchers.|{1} Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had 1 voucher.|[2,*] Who paid or was paid, the notes and the vouchers were deleted on :day, at the end of their period. It had :count vouchers.',
+            'explained' => 'The amount, the date, the category and the concept are kept. It takes no more vouchers. The period is chosen in Settings → Privacy.',
+        ],
         'navigation' => 'Treasury',
         'title' => 'Cash and bank ledger',
         'view_title' => 'Ledger entry',
@@ -1233,6 +1244,7 @@ return [
             'pending_not_yet' => 'What a year leaves pending is collected or paid in a later one. If it was within its own year, delete it and enter this without it.',
             'pending_settled' => 'Nothing is left of it: another entry settled it, or it was written off.',
             'settles_and_shares' => 'What settles something pending is not assigned here. If it is money of a grant, choose that pending item in the page of the grant.',
+            'forgotten' => 'Who paid or was paid, the notes and the vouchers of this entry were deleted at the end of their period. It takes no more vouchers.',
             'follows_its_source' => 'It comes from another module and follows its source: correct it there.',
             'matched' => 'It matches a line of the bank. To change its kind, amount or account, undo the match first in Statements.',
             'changed_meanwhile' => 'Somebody changed the entry while you had the page open and nothing was saved. Reload it to see how it is now.',
@@ -1842,6 +1854,7 @@ return [
             'voucher_document_number' => 'Number of voucher :name',
             'voucher_issued_on' => 'Issue date of voucher :name',
             'voucher_issuer_tax_id' => 'Tax number of voucher :name',
+            'forgotten' => 'Who paid or was paid, notes or vouchers: deleted at the end of their period',
             'checked_on' => 'Day',
             'real_balance' => 'Real balance',
             'book_balance' => 'In the ledger when checked',

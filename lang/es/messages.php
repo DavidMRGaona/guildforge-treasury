@@ -139,6 +139,13 @@ return [
         'preview' => 'Mientras tanto, aquí se ve cómo quedarían las cuentas si se cerrara hoy.',
         'closed_by' => 'Cerrado',
         'approved_in' => 'Aprobado',
+        'records' => [
+            'label' => 'Proveedores y justificantes',
+            'until' => 'Los proveedores, las notas y los justificantes de este ejercicio se guardan hasta el :day. Los de subvenciones o préstamos pueden durar más.',
+            'over' => 'Los proveedores, las notas y los justificantes de este ejercicio se guardaban hasta el :day. Quedan los de subvenciones o préstamos que todavía tienen que esperar.',
+            'none' => 'Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.',
+            'unreadable' => 'Ahora no se puede leer hasta cuándo se guardan. Mientras tanto no se borra nada.',
+        ],
         'assembly' => 'Asamblea del :day (:minutes)',
         'tabs' => [
             'summary' => 'Resumen',
@@ -1094,6 +1101,10 @@ return [
     ],
 
     'entries' => [
+        'forgotten' => [
+            'title' => '{0} El proveedor o pagador y las notas se borraron el :day, al acabar su plazo. No tenía justificantes.|{1} El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía 1 justificante.|[2,*] El proveedor o pagador, las notas y los justificantes se borraron el :day, al acabar su plazo. Tenía :count justificantes.',
+            'explained' => 'El importe, la fecha, la partida y el concepto se conservan. Ya no admite justificantes. El plazo se elige en Configuración → Privacidad.',
+        ],
         'navigation' => 'Tesorería',
         'title' => 'Libro de caja y bancos',
         'view_title' => 'Entrada del libro',
@@ -1233,6 +1244,7 @@ return [
             'pending_not_yet' => 'Un pendiente se cobra o se paga en un ejercicio posterior al suyo. Si se cobró o se pagó dentro de su ejercicio, borra el pendiente y apunta la entrada sin él.',
             'pending_settled' => 'De ese pendiente ya no queda nada: lo ha saldado otra entrada o se ha dado de baja.',
             'settles_and_shares' => 'Un cobro o un reintegro que salda un pendiente no se imputa aquí. Si es el cobro de una subvención, elige ese pendiente en su ficha.',
+            'forgotten' => 'El proveedor o pagador, las notas y los justificantes de esta entrada se borraron al acabar su plazo. Ya no admite justificantes.',
             'follows_its_source' => 'Llega de otro módulo y sigue a su origen: corrígela allí.',
             'matched' => 'Casa con una línea del banco. Para cambiarle el tipo, el importe o la cuenta, deshaz antes la pareja en Extractos.',
             'changed_meanwhile' => 'Alguien ha cambiado la entrada mientras tenías la página abierta y no se ha guardado nada. Recárgala para ver cómo está.',
@@ -1842,6 +1854,7 @@ return [
             'voucher_document_number' => 'Número del justificante :name',
             'voucher_issued_on' => 'Emisión del justificante :name',
             'voucher_issuer_tax_id' => 'NIF del justificante :name',
+            'forgotten' => 'Proveedor o pagador, notas o justificantes: borrado al acabar su plazo',
             'checked_on' => 'Día',
             'real_balance' => 'Saldo real',
             'book_balance' => 'En el libro al comprobarlo',

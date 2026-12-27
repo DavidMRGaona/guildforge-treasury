@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Treasury\Tests\Feature\Filament;
+
+use App\Application\Privacy\Services\RetentionPolicyInterface;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Modules\Treasury\Application\Authorization\TreasuryPermissions;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
+use Modules\Treasury\Application\Services\RecordRetentionInterface;
+use Modules\Treasury\Domain\Entities\Entry;
+use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\ValueObjects\Voucher;
+use Modules\Treasury\Domain\ValueObjects\VoucherList;
+use Modules\Treasury\Filament\Resources\FiscalYearResource;
+use Modules\Treasury\Filament\Resources\FiscalYearResource\Pages\ViewClosing;
+use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
+use Modules\Treasury\Filament\Resources\TreasuryActivityResource;
+use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
+use Modules\Treasury\Filament\Resources\TreasuryCategoryResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasuryEntry;
+use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
+use Modules\Treasury\Filament\Support\ChangeHistory;
+use Modules\Treasury\Filament\Support\EntryActions;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
+use Modules\Treasury\Tests\Support\CreatesTreasury;
+use Tests\Support\Modules\InteractsWithModulePanel;
+use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
+
+/**
+ * Until when the suppliers and vouchers of a year are kept, and an entry whose own went
+ */
+final class RecordRetentionPanelTest extends ModuleTestCase
+{
+    use ActsWithTreasuryPermissions;
+    use CreatesTreasury;
+    use InteractsWithModulePanel;
+
+    protected ?string $moduleName = 'treasury';
+
+    protected bool $autoEnableModule = true;
+
+    private FiscalYear $year;
+
+    private Entry $entry;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-06-15 10:00:00');
+        $this->registerOnAdminPanel([TreasuryEntryResource::class, TreasuryActivityResource::class, FiscalYearResource::class, TreasuryAccountResource::class, TreasuryCategoryResource::class, TreasuryBudgetResource::class, TreasuryGrantResource::class, TreasuryPendingResource::class, TreasuryStatementLineResource::class]);
+        $this->keptFor(FakeRetentionPolicy::defaults());
+        $this->year = $this->firstYear();
+        $this->entry = app(EntryServiceInterface::class)->create($this->entryData(counterparty: 'Imprenta Ruiz', notes: 'Carteles'), new VoucherList([new Voucher(null, 'https://example.org/1'), new Voucher(null, 'https://example.org/2')]), null);
+        $this->actingAs($this->userWith(TreasuryPermissions::VIEW_ANY, TreasuryPermissions::MANAGE));
+    }
+
+    public function test_a_year_says_until_when_it_keeps_them_once_it_is_approved(): void
+    {
+        $this->closingPage()->assertDontSee('Proveedores y justificantes');
+
+        $this->approvedInMarch();
+        $this->closingPage()->assertSee('Los proveedores, las notas y los justificantes de este ejercicio se guardan hasta el 01/03/2037.');
+
+        $this->travelTo('2037-03-02 10:00:00');
+        $this->closingPage()->assertSee('se guardaban hasta el 01/03/2037.');
+
+        $this->keptFor(FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::AccountingRecords));
+        $this->closingPage()->assertSee('Se guardan sin fecha de fin, porque su plazo está desactivado en Privacidad.');
+
+        $this->keptFor(FakeRetentionPolicy::failing());
+        $this->closingPage()->assertSee('Ahora no se puede leer hasta cuándo se guardan. Mientras tanto no se borra nada.');
+    }
+
+    public function test_an_entry_says_that_its_own_went_and_takes_no_more_vouchers(): void
+    {
+        $this->entryPage()
+            ->assertSee('Imprenta Ruiz')
+            ->assertDontSee('al acabar su plazo')
+            ->assertActionVisible(EntryActions::VOUCHERS);
+
+        $this->approvedInMarch();
+        $this->travelTo('2037-03-02 10:00:00');
+        app(RecordRetentionInterface::class)->forgetOld();
+
+        $this->entryPage()
+            ->assertDontSee('Imprenta Ruiz')
+            ->assertSee('se borraron el 02/03/2037, al acabar su plazo. Tenía 2 justificantes.')
+            ->assertSee('Ya no admite justificantes.')
+            ->assertActionHidden(EntryActions::VOUCHERS);
+    }
+
+    public function test_its_history_says_it_too(): void
+    {
+        $this->editEntry($this->entry->id, $this->entryData(cents: 2_000, counterparty: 'Imprenta Gil', notes: 'Carteles'));
+        $this->approvedInMarch();
+        $this->travelTo('2037-03-02 10:00:00');
+        app(RecordRetentionInterface::class)->forgetOld();
+
+        $history = $this->entryPage()->instance()->getAction(ChangeHistory::ENTRY)?->record(TreasuryEntryModel::query()->find($this->entry->id))->getModalContent()?->render();
+
+        $this->assertStringContainsString('Proveedor o pagador, notas o justificantes: borrado al acabar su plazo', (string) $history);
+        $this->assertStringContainsString('10,00', (string) $history);
+        $this->assertStringNotContainsString('Imprenta', (string) $history);
+    }
+
+    private function keptFor(FakeRetentionPolicy $policy): void
+    {
+        $this->app->instance(RetentionPolicyInterface::class, $policy);
+    }
+
+    private function approvedInMarch(): void
+    {
+        $this->travelTo('2027-03-01 10:00:00');
+        $this->approved($this->year);
+    }
+
+    private function closingPage(): Testable
+    {
+        return Livewire::test(ViewClosing::class, ['record' => $this->year->id]);
+    }
+
+    private function entryPage(): Testable
+    {
+        return Livewire::test(ViewTreasuryEntry::class, ['record' => $this->entry->id]);
+    }
+}

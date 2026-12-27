@@ -38,6 +38,10 @@ return [
         'erasure' => 'Hay textos de la tesorería con el correo de esta cuenta. La web no puede saber si hablan solo de la misma persona, así que no los cambia sola. La administración los mira y quita lo que corresponda en la página "Quitar un nombre" de Tesorería. La fecha es la que hay para contestar.',
     ],
 
+    'retention' => [
+        'placeholder' => '[texto borrado al acabar su plazo]',
+    ],
+
     'removal' => [
         'placeholder' => '[nombre retirado]',
         'navigation' => 'Quitar un nombre',

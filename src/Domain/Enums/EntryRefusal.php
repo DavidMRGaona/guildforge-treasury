@@ -77,6 +77,9 @@ enum EntryRefusal: string
     /** Nothing is left of what it would settle: another entry did, or it was given up */
     case PendingSettled = 'pending_settled';
 
+    /** Its suppliers and vouchers went at the end of their period: it takes no more */
+    case Forgotten = 'forgotten';
+
     /** What a grant gives or takes back is not settled as something pending */
     case SettlesAndShares = 'settles_and_shares';
 }

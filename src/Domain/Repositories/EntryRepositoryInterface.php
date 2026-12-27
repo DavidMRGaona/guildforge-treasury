@@ -16,6 +16,11 @@ interface EntryRepositoryInterface
      */
     public function lock(string $id): ?Entry;
 
+    /**
+     * Whether who paid or was paid, its notes and its vouchers went at the end of their period
+     */
+    public function isForgotten(string $id): bool;
+
     public function save(Entry $entry): void;
 
     /**
