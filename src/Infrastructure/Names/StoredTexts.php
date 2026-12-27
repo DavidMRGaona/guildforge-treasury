@@ -17,7 +17,7 @@ final class StoredTexts
 
     /** The fields of the history that hold what somebody wrote, or the name of something */
     public const array FIELDS_OF_HISTORY = [
-        'account', 'to_account', 'category', 'activity', 'grant', 'settles_pending',
+        'account', 'to_account', 'category', 'activity', 'grant', 'settles_pending', 'opening_pendings',
         'equity_name', 'pending_concept', 'activity_name', 'description',
         'concept', 'counterparty', 'notes', 'source_concept', 'reverses_concept', 'reason',
         'voucher_url', 'voucher_document_number', 'voucher_issuer_tax_id',
