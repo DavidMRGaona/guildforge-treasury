@@ -38,6 +38,11 @@ final class CreateTreasuryGrant extends CreateRecord
         return TreasuryGrantModel::query()->findOrFail($grant->id);
     }
 
+    protected function saveClosing(): void
+    {
+        $this->create();
+    }
+
     protected function getRedirectUrl(): string
     {
         return TreasuryGrantResource::getUrl('view', ['record' => $this->getRecord()]);

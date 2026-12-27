@@ -22,7 +22,7 @@ Para cambiar algo hace falta **Gestionar la tesorería**. Para imprimir o descar
 3. **Al cobrarla**: apunta el ingreso en la partida de subvenciones y di en la entrada de cuál es.
 4. **Al gastar**: apunta cada gasto con su actividad, adjunta el justificante e impútalo a la subvención.
 5. **Al justificar**: escribe la **Memoria de actuación**, revisa los **Avisos**, descarga la **Cuenta justificativa** y preséntala. Después pásala a **Justificada**.
-6. **Al terminar**: cuando no se espere nada más, pásala a **Cerrada**.
+6. **Al terminar**: cuando no se espere nada más, pásala a **Cerrada**. Si queda dinero, lee antes "Si sobra dinero".
 
 ## Qué se puede hacer en cada estado
 
@@ -112,6 +112,16 @@ El ZIP lleva los datos de las personas que salen en las facturas. Entrégalo sol
 ## Si sobra dinero
 
 El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. La Administración puede pedir además intereses.
+
+Mientras la subvención no esté **Cerrada**, lo que queda sale como deuda en las cuentas. Si la cierras sin devolverlo, la web dice cuánto es y pide que lo confirmes:
+
+- **Deja de ser una deuda** y cuenta como ingreso en el primer ejercicio que siga abierto. Los ejercicios cerrados o aprobados no cambian. Lo mismo pasa con lo cobrado de más si os rebajaron la ayuda.
+- **Lo pueden reclamar.** La Administración tiene cuatro años (artículo 39 de la Ley 38/2003). Por lo general cuentan desde que acaba el plazo para justificarla, no desde que la cierras aquí, y se interrumpen si empieza a reclamarlo.
+- **Lo que ya había al abrir la tesorería** no cambia al cerrarla. Está en el fondo social o, si lo dejaste en la apertura como pendiente de pago, sigue como deuda. Cuando sepas que no hay que devolverlo, usa **Dar de baja** en ese pendiente y contará como ingreso.
+
+Un ejemplo: cobráis 1.000 €, gastáis 600 € y nadie pide el resto. En las cuentas salen 600 € de ingreso y 400 € de deuda. Al cerrar la subvención, los 400 € pasan a ser ingreso y la deuda desaparece.
+
+Si al final lo reclaman, vuelve a ponerla en **Justificada** y apunta el reintegro. Al abrirla, lo que había contado como ingreso sale otra vez como deuda en el ejercicio abierto, y su resultado baja lo mismo.
 
 ## Enseñarla en el portal de transparencia
 

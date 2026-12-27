@@ -22,6 +22,7 @@ use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\MoneyLeftOver;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
@@ -145,10 +146,11 @@ final class GrantForm
      * What the form holds, as the service takes it
      *
      * @param  array<string, mixed>  $data
+     * @param  MoneyLeftOver|null  $acceptedLeft  what whoever closes it took in the dialog
      *
      * @throws InvalidArgumentException when something in it is not valid
      */
-    public static function read(array $data): GrantDataDTO
+    public static function read(array $data, ?MoneyLeftOver $acceptedLeft = null): GrantDataDTO
     {
         $value = static fn (string $key): ?string => is_string($data[$key] ?? null) && $data[$key] !== '' ? $data[$key] : null;
         $money = static fn (string $key): ?Money => $value($key) === null ? null : MoneyInput::read($value($key)) ?? throw new InvalidArgumentException('Not an amount');
@@ -172,6 +174,7 @@ final class GrantForm
                 $money('spent_before'),
                 array_values(array_filter(is_array($data['opening_pendings'] ?? null) ? $data['opening_pendings'] : [], is_string(...))),
             ),
+            acceptedLeft: $acceptedLeft,
         );
     }
 

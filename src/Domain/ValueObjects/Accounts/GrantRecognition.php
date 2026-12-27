@@ -10,7 +10,8 @@ use Modules\Treasury\Domain\ValueObjects\Money;
  * What a grant counts as in the accounts of a year (accounting plan for small non-profit entities,
  * rule 20): it is earned as what it pays for is spent. What came in and is not earned is owed, and
  * what is earned and has not come in is to be collected, up to what was granted by the end of the
- * year. Amounts are those until that day unless they say otherwise.
+ * year. Once closed nobody waits for what was neither spent nor given back: it is income of the first
+ * year not closed yet that has it. Amounts are those until that day unless they say otherwise.
  */
 final readonly class GrantRecognition
 {
@@ -21,10 +22,12 @@ final readonly class GrantRecognition
      * @param  Money  $received  all that came in, over what was granted too, with $already whole
      * @param  Money  $receivedInAll  until now, later years included, and without what was lost: what really came in
      * @param  Money  $repaidInAll  until now, later years included
+     * @param  Money  $spentInAll  as $spent, until now, later years included
      * @param  Money  $earnedBefore  what it had been income of when the year started; what the opening counted, for the first one
      * @param  Money  $already  what of $received the opening of the first year counted: in its accounts or still to be collected, so it is in
      *                          the social fund and never income again
      * @param  Money  $lost  what of $already never came in: given up, or settled for less. The ledger and what was given up say its cost
+     * @param  Money  $lostInAll  until now, later years included
      */
     public function __construct(
         private Money $granted,
@@ -37,9 +40,11 @@ final readonly class GrantRecognition
         private Money $repaidInYear,
         private Money $receivedInAll,
         private Money $repaidInAll,
+        private Money $spentInAll,
         private Money $earnedBefore,
         private Money $already,
         private Money $lost,
+        private Money $lostInAll,
     ) {}
 
     /**
@@ -79,7 +84,7 @@ final readonly class GrantRecognition
     /**
      * Above zero, what is to be collected; below, what is owed. What the opening had and was not spent
      * is no debt of here: whoever says that it is to be paid has it there already, and to whoever does
-     * not, giving it back costs then.
+     * not, giving it back costs then. Nor is what stays of one closed.
      */
     public function position(): Money
     {
@@ -87,7 +92,31 @@ final readonly class GrantRecognition
 
         return Money::fromCents($left->isPositive()
             ? max(0, $left->cents - $this->stillLost()->cents)
-            : min(0, $left->cents + $this->unspentOfTheOpening($this->repaid)->cents));
+            : min(0, $left->cents + $this->leftOfTheOpening()->cents + $this->stays()->cents));
+    }
+
+    /**
+     * What is not owed any more because it is closed, and is income instead: what would be owed if it
+     * were open, less what is still to be spent or given back in a later year
+     */
+    public function letGo(): Money
+    {
+        if (! $this->isClosed) {
+            return Money::zero();
+        }
+
+        $open = clone ($this, ['isClosed' => false]);
+
+        return Money::fromCents(max(0, min(0, $this->position()->cents) - $open->position()->cents));
+    }
+
+    /**
+     * What the opening had and has been neither spent nor given back: it is in the social fund, so it is
+     * never income again
+     */
+    public function leftOfTheOpening(): Money
+    {
+        return $this->unspentOfTheOpening($this->repaid);
     }
 
     /**
@@ -104,6 +133,22 @@ final readonly class GrantRecognition
         };
 
         return Money::fromCents(max(0, min($this->spent->cents, $most->cents)));
+    }
+
+    /**
+     * What came in since the opening and, in the end, was neither spent nor given back of one closed.
+     * What is still to be spent or given back in a later year is not of it: the year still owes that.
+     */
+    private function stays(): Money
+    {
+        if (! $this->isClosed) {
+            return Money::zero();
+        }
+
+        $left = max(0, $this->receivedInAll->minus($this->repaidInAll)->minus($this->spentInAll)->cents);
+        $ofTheOpening = max(0, $this->already->minus($this->lostInAll)->minus($this->spentInAll)->minus($this->repaidInAll)->cents);
+
+        return Money::fromCents(max(0, $left - $ofTheOpening));
     }
 
     /**

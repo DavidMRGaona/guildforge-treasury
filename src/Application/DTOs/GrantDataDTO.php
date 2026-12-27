@@ -8,12 +8,16 @@ use DateTimeImmutable;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\MoneyLeftOver;
 
 /**
  * What is written of a grant, as typed: the service trims and checks it
  */
 final readonly class GrantDataDTO
 {
+    /**
+     * @param  MoneyLeftOver|null  $acceptedLeft  what whoever closes it was told would be left over, and took
+     */
     public function __construct(
         public string $granter,
         public string $reference,
@@ -29,5 +33,14 @@ final readonly class GrantDataDTO
         public ?string $report = null,
         public ?string $notes = null,
         public GrantBefore $before = new GrantBefore,
+        public ?MoneyLeftOver $acceptedLeft = null,
     ) {}
+
+    /**
+     * The same, once whoever closes it takes what is left over
+     */
+    public function accepting(MoneyLeftOver $left): self
+    {
+        return clone ($this, ['acceptedLeft' => $left]);
+    }
 }

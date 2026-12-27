@@ -162,7 +162,7 @@ final class TreasuryGrantResource extends BaseResource
                         ->helperText(static fn (TreasuryGrantModel $record): ?string => self::before($record->spent_before_cents)),
                     self::money('repaid', static fn (TreasuryGrantModel $record): Money => GrantSums::of($record)->repaid),
                     self::money('left', static fn (TreasuryGrantModel $record): Money => GrantSums::of($record)->left())
-                        ->helperText(self::text('helpers.left')),
+                        ->helperText(static fn (TreasuryGrantModel $record): string => self::text($record->status === GrantStatus::Closed->value ? 'helpers.left_closed' : 'helpers.left')),
                     TextEntry::make('opening_pendings')
                         ->label(self::text('fields.opening_pendings'))
                         ->state(static fn (TreasuryGrantModel $record): array => array_values($record->openingPendings->map(GrantBeforeTexts::pending(...))->all()))

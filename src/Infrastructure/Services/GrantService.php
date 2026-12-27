@@ -19,6 +19,7 @@ use Modules\Treasury\Domain\Enums\GrantRefusal;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
+use Modules\Treasury\Domain\Exceptions\GrantLeavesMoneyException;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
 use Modules\Treasury\Domain\Repositories\ActivityRepositoryInterface;
@@ -39,6 +40,7 @@ final readonly class GrantService implements GrantServiceInterface
         private AnnualAccountsRepositoryInterface $accounts,
         private ChangeLogInterface $changes,
         private GrantRemindersInterface $reminders,
+        private AnnualAccountsCalculator $calculator,
         private TreasuryWriteLock $lock,
     ) {}
 
@@ -50,6 +52,7 @@ final readonly class GrantService implements GrantServiceInterface
             $this->refuse($this->takesNewThings($grant->activityId) ? null : GrantRefusal::ActivityUnavailable);
             $this->refuse($this->beforeRefusal($grant));
             $this->grants->save($grant);
+            $this->refuseMoneyLeft($grant, null, $data);
             $this->changes->add(ChangeSubject::Grant, $grant->id, ChangeAction::Created, [], $actorId);
 
             return $grant;
@@ -70,6 +73,7 @@ final readonly class GrantService implements GrantServiceInterface
             // Saved as it was: nothing to tell
             if ($changes !== []) {
                 $this->grants->save($after);
+                $this->refuseMoneyLeft($after, $before->status, $data);
                 $this->changes->add(ChangeSubject::Grant, $id, ChangeAction::Updated, $changes, $actorId);
                 $this->settleReminders($before, $after);
             }
@@ -158,6 +162,25 @@ final readonly class GrantService implements GrantServiceInterface
             ! array_all($grant->before->pendingIds, fn (string $id): bool => $this->isToCollectOf($id, $grant->id)) => GrantRefusal::PendingUnavailable,
             default => null,
         };
+    }
+
+    /**
+     * Nobody closes one with money left over without having been told how much. Asked once it is stored,
+     * so it is of what is being saved and not of what there was; refused, nothing of it stays.
+     *
+     * @throws GrantLeavesMoneyException
+     */
+    private function refuseMoneyLeft(Grant $grant, ?GrantStatus $was, GrantDataDTO $data): void
+    {
+        if ($grant->status !== GrantStatus::Closed || $was === GrantStatus::Closed) {
+            return;
+        }
+
+        $left = $this->calculator->leftOverOf($grant->id);
+
+        if (! $left->isNothing() && $data->acceptedLeft?->sameAs($left) !== true) {
+            throw GrantLeavesMoneyException::with($left);
+        }
     }
 
     private function isToCollectOf(string $pendingId, string $grantId): bool

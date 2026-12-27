@@ -301,6 +301,26 @@ final class ViewClosingTest extends ModuleTestCase
         $this->page()->assertSee('Antes de aprobar')->assertSee('Alguna subvención ha cambiado')->assertActionEnabled('approveYear')->assertSee('Queda por cobrar 20,00 €');
     }
 
+    public function test_what_was_left_of_a_closed_grant_is_told_as_the_income_it_is(): void
+    {
+        $grant = $this->aGrant();
+        $this->anEntry(EntryKind::Income, 100_000, categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 100_000)]);
+        $this->anEntry(cents: 60_000, activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 60_000)]);
+        $this->page()->assertSee('Queda sin gastar 400,00 €')->assertDontSee('Subvenciones cerradas con dinero sin gastar');
+
+        $this->closeGrant($grant->id, $this->grantData($grant->activityId, GrantStatus::Closed));
+        $this->page()
+            ->assertSee('Subvenciones cerradas con dinero sin gastar')
+            ->assertSee('Lo que quedó de ellas sin gastar ni devolver cuenta como ingreso: Ayuntamiento · 2026/14.')
+            ->assertDontSee('Subvenciones cobradas y sin gastar')
+            ->assertDontSee('Queda sin gastar');
+
+        // It counted in its year: the following one has nothing to say of it
+        $this->approved($this->year);
+        $next = app(FiscalYearServiceInterface::class)->openNext(null);
+        Livewire::test(ViewClosing::class, ['record' => $next->id])->assertOk()->assertDontSee('Subvenciones cerradas con dinero sin gastar');
+    }
+
     public function test_an_outdated_year_is_not_approved(): void
     {
         $this->closed($this->year);

@@ -26,6 +26,8 @@ final readonly class GrantOutcome
      * @param  Money  $already  what the opening of the first year counted of it, which $earned has
      * @param  Money  $spentBefore  what had been spent of it before that year, which $spentUntil has not. Both are here to tell whether
      *                              somebody corrected them since
+     * @param  Money|null  $letGo  of one closed, what of $earned was never spent; only while they are worked out: a copy does not keep it
+     * @param  Money|null  $leftOfTheOpening  what of $already was neither spent nor given back; as $letGo
      */
     public function __construct(
         public string $grantId,
@@ -47,6 +49,8 @@ final readonly class GrantOutcome
         public Money $position,
         public Money $already,
         public Money $spentBefore,
+        public ?Money $letGo = null,
+        public ?Money $leftOfTheOpening = null,
     ) {}
 
     /**

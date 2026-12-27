@@ -444,7 +444,8 @@ final class GrantsBeforeTest extends ModuleTestCase
     public function test_less_granted_of_one_already_closed_is_not_owed(): void
     {
         $this->opens(100_000);
-        $this->under(new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000)), status: GrantStatus::Closed, granted: 80_000);
+        $before = new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000));
+        $this->under($before, $this->under($before, granted: 80_000), GrantStatus::Closed, 80_000);
 
         $this->assertAccounts(['treasury' => 100_000], fund: 100_000, surplus: 0);
     }
@@ -707,7 +708,7 @@ final class GrantsBeforeTest extends ModuleTestCase
     {
         $data = $this->grantData($grant->activityId ?? $this->anActivity('Jornadas '.uniqid())->id, $status, ['granted' => Money::fromCents($granted), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => $before]);
 
-        return $grant instanceof Grant ? $this->editGrant($grant->id, $data) : app(GrantServiceInterface::class)->create($data, null);
+        return $grant instanceof Grant ? $this->closeGrant($grant->id, $data) : app(GrantServiceInterface::class)->create($data, null);
     }
 
     private function collects(string $owed, int $cents, ?string $activityId = null, string $on = '2026-03-01', bool $whole = false): Entry
