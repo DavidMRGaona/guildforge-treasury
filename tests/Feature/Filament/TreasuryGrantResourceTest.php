@@ -352,7 +352,7 @@ final class TreasuryGrantResourceTest extends ModuleTestCase
             ->fillForm(['status' => GrantStatus::Closed->value])
             ->call('save')
             ->assertActionMounted('closeWithMoneyLeft')
-            ->assertMountedActionModalSee(['Quedan 400,00 € sin gastar ni devolver', 'cuenta como ingreso en el primer ejercicio que siga abierto', 'tienen cuatro años', 'artículo 39 de la Ley 38/2003', 'de una comunidad autónoma o de una entidad privada'])
+            ->assertMountedActionModalSee(['Quedan 400,00 € sin gastar ni devolver', 'Lo que aún no haya contado cuenta en el primer ejercicio que siga abierto', 'tienen cuatro años', 'artículo 39 de la Ley 38/2003', 'de una comunidad autónoma o de una entidad privada'])
             ->assertMountedActionModalDontSee(['que ya contaba la apertura', 'por cobrar']);
         $this->assertSame(GrantStatus::Granted->value, $status());
 

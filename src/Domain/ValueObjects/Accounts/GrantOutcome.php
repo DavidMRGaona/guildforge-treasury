@@ -60,6 +60,20 @@ final readonly class GrantOutcome
     }
 
     /**
+     * Whether there is money that came in left over of it, closed, and the accounts of the year have it:
+     * as income, or because what it was to pay for was given up. What had counted in an earlier year
+     * does not count again when somebody changes what the grant says, and what is still to come in is
+     * no money yet.
+     */
+    public function leavesMoneyInYear(): bool
+    {
+        return $this->remainder instanceof GrantRemainder
+            && $this->remainder->letGoInYear->isPositive()
+            && $this->remainder->left()->counts->isPositive()
+            && ($this->income->isPositive() || $this->spent->isNegative());
+    }
+
+    /**
      * What had been let go of it by then. A copy does not say it: it is what would be owed if it had
      * been open, less what the copy says that is owed.
      *
