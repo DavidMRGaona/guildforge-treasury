@@ -257,21 +257,19 @@ final readonly class Entry
      */
     public function changesTo(?self $after, array $names): array
     {
-        $name = static fn (?string $id): ?string => $id === null ? null : $names[$id] ?? null;
-
         return [...FieldChange::real([
             new FieldChange('kind', $this->kind->value, $after?->kind->value),
             new FieldChange('occurred_on', $this->occurredOn->format('Y-m-d'), $after?->occurredOn->format('Y-m-d')),
-            new FieldChange('account', $name($this->accountId), $name($after?->accountId)),
-            new FieldChange('to_account', $name($this->toAccountId), $name($after?->toAccountId)),
+            FieldChange::ofOne('account', $this->accountId, $after?->accountId, $names),
+            FieldChange::ofOne('to_account', $this->toAccountId, $after?->toAccountId, $names),
             new FieldChange('amount', (string) $this->amount->cents, $after instanceof self ? (string) $after->amount->cents : null),
-            new FieldChange('category', $name($this->categoryId), $name($after?->categoryId)),
-            new FieldChange('activity', $name($this->activityId), $name($after?->activityId)),
+            FieldChange::ofOne('category', $this->categoryId, $after?->categoryId, $names),
+            FieldChange::ofOne('activity', $this->activityId, $after?->activityId, $names),
             new FieldChange('movement', $this->movement?->value, $after?->movement?->value),
             new FieldChange('concept', $this->concept, $after?->concept),
             new FieldChange('counterparty', $this->counterparty, $after?->counterparty),
             new FieldChange('notes', $this->notes, $after?->notes),
-            new FieldChange('settles_pending', $name($this->settles?->pendingId), $name($after?->settles?->pendingId)),
+            FieldChange::ofOne('settles_pending', $this->settles?->pendingId, $after?->settles?->pendingId, $names),
             new FieldChange('settled_amount', $this->centsOf($this->settles), $this->centsOf($after?->settles)),
         ]), ...$this->grants->changesTo($after->grants ?? new GrantShareList, $names)];
     }
