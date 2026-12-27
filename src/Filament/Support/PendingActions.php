@@ -351,7 +351,8 @@ final class PendingActions
 
     /**
      * The entries that may settle it: those of its kind in the open years after its own that settle
-     * nothing yet and are not of a grant that gives or takes money back
+     * nothing yet and are not money that came in of a grant. What gives it back settles only what the
+     * opening had, and of one grant alone
      *
      * @return Builder<TreasuryEntryModel>
      */
@@ -362,7 +363,11 @@ final class PendingActions
             ->whereIn('fiscal_year_id', array_keys(self::years($pending)))
             ->whereNull('reverses_entry_id')
             ->whereNull('settles_pending_id')
-            ->whereDoesntHave('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', '!=', GrantShareKind::Spent->value));
+            ->where(static fn (Builder $query): Builder => $query
+                ->whereDoesntHave('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', '!=', GrantShareKind::Spent->value))
+                ->when($pending->isOfOpening(), static fn (Builder $query): Builder => $query->orWhere(static fn (Builder $query): Builder => $query
+                    ->has('grantShares', '=', 1)
+                    ->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', GrantShareKind::Repaid->value)))));
     }
 
     /**

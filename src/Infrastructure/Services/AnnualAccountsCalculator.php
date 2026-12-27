@@ -42,6 +42,7 @@ use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRecognition;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRemainder;
 use Modules\Treasury\Domain\ValueObjects\Accounts\IncomeStatement;
+use Modules\Treasury\Domain\ValueObjects\Accounts\OpeningGivenBack;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PublicFunding;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
@@ -216,8 +217,8 @@ final readonly class AnnualAccountsCalculator
             $cents = (int) $row->cents;
 
             if ($row->kind === GrantShareKind::Repaid->value) {
-                // The cost stays where it was paid, up to what it is; the rest was owed already
-                $cost = min($costs[(string) $row->grant_id] ?? 0, max(0, $cents));
+                // The cost stays where it was paid, up to what it is; the rest was owed already. Undone, it goes from there
+                $cost = $cents < 0 ? min(0, max($costs[(string) $row->grant_id] ?? 0, $cents)) : max(0, min($costs[(string) $row->grant_id] ?? 0, $cents));
                 $costs[(string) $row->grant_id] = ($costs[(string) $row->grant_id] ?? 0) - $cost;
                 $cents = -($cents - $cost);
             }
@@ -255,7 +256,9 @@ final readonly class AnnualAccountsCalculator
         $inAll = $this->figures->ofEach($ids);
         $last = $this->years->last();
         $pendingInAll = $last instanceof FiscalYear && $last->id !== $year->id ? $this->pendingSpentOn($last) : $pending;
-        $lostBefore = $this->lostBefore($year, $before);
+        $toPay = OpeningOfGrantsToPay::until($year);
+        $toPayInAll = $last instanceof FiscalYear && $last->id !== $year->id ? OpeningOfGrantsToPay::until($last) : $toPay;
+        [$lostBefore, $toPayBefore] = $this->ofTheOpeningBefore($year, $before);
         $outcomes = [];
 
         $grants = TreasuryGrantModel::query()
@@ -296,6 +299,11 @@ final readonly class AnnualAccountsCalculator
                 already: $already,
                 lost: Money::fromCents($opening->lost[$grant->id] ?? 0),
                 lostInAll: Money::fromCents($opening->lostInAll[$grant->id] ?? 0),
+                givenBack: new OpeningGivenBack(
+                    Money::fromCents($toPay->left[$grant->id] ?? 0),
+                    Money::fromCents($toPayInAll->left[$grant->id] ?? 0),
+                    Money::fromCents($toPay->settledInYear[$grant->id] ?? 0),
+                ),
             );
             $outcomes[] = new GrantOutcome(
                 grantId: $grant->id,
@@ -319,7 +327,7 @@ final readonly class AnnualAccountsCalculator
                 spentBefore: $figures->spentBefore,
                 remainder: new GrantRemainder(
                     letGo: $counts->letGo(),
-                    letGoInYear: $counts->letGo()->minus($was?->letGo(Money::fromCents($lostBefore[$grant->id] ?? 0)) ?? Money::zero()),
+                    letGoInYear: $counts->letGo()->minus($was?->letGo(Money::fromCents($lostBefore[$grant->id] ?? 0), Money::fromCents($toPayBefore[$grant->id] ?? 0)) ?? Money::zero()),
                     ofTheOpening: $counts->leftOfTheOpening(),
                     // Of what the opening had, what neither came in nor was lost
                     toCome: Money::fromCents(($opening->toCollect[$grant->id] ?? 0) + ($opening->over[$grant->id] ?? 0) - ($opening->lost[$grant->id] ?? 0))->minus($figures->collected),
@@ -331,20 +339,20 @@ final readonly class AnnualAccountsCalculator
     }
 
     /**
-     * What had been lost of what the opening had to be collected, for the grants closed in a copy: it
-     * does not say it
+     * What had been lost of what the opening had to be collected, and what was still pending of what it
+     * had to be paid, for the grants closed in a copy: it does not say it
      *
-     * @return array<string, int> cents, by grant
+     * @return array{array<string, int>, array<string, int>} cents, by grant
      */
-    private function lostBefore(FiscalYear $year, ?AnnualAccounts $before): array
+    private function ofTheOpeningBefore(FiscalYear $year, ?AnnualAccounts $before): array
     {
         if (! array_any($before->grants ?? [], static fn (GrantOutcome $was): bool => $was->status === GrantStatus::Closed && ! $was->remainder instanceof GrantRemainder)) {
-            return [];
+            return [[], []];
         }
 
         $previous = $this->years->containing($year->startsOn->modify('-1 day'));
 
-        return $previous instanceof FiscalYear ? OpeningOfGrants::until($previous)->lost : [];
+        return $previous instanceof FiscalYear ? [OpeningOfGrants::until($previous)->lost, OpeningOfGrantsToPay::until($previous)->left] : [[], []];
     }
 
     /**

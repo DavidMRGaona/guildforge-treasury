@@ -10,6 +10,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -18,6 +19,7 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\EntryKind;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -25,6 +27,7 @@ use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
@@ -78,6 +81,20 @@ final class SettleFields
     }
 
     /**
+     * Money of a grant given back without saying that the opening had it to be paid would stay there as
+     * a debt. It is only said: nobody knows whether what is pending is of that grant
+     */
+    public static function reminder(): Callout
+    {
+        return Callout::make(self::text('reminder'))
+            ->warning()
+            ->visible(static fn (Get $get, ?TreasuryEntryModel $record): bool => $record?->reverses_entry_id === null
+                && blank($get(self::PENDING))
+                && GrantShareFields::givenBack($get)->isPositive()
+                && self::offered($get, $record)->where('origin', PendingOrigin::Opening->value)->exists());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function fill(Entry $entry): array
@@ -103,7 +120,7 @@ final class SettleFields
             return;
         }
 
-        $told = SettledPending::amountOf($entry->amount, $left, ($data[self::WHOLE] ?? false) === true);
+        $told = SettledPending::amountOf(Entry::amountThatSettles($entry->amount, $entry->grants), $left, ($data[self::WHOLE] ?? false) === true);
 
         if ($told->cents !== $entry->settles->amount->cents) {
             Notification::make()
@@ -116,11 +133,14 @@ final class SettleFields
     }
 
     /**
-     * «Luz de diciembre · salda 90,00 € · cuentan 5,00 € en el ejercicio»
+     * «Luz de diciembre · salda 90,00 € · cuentan 5,00 € en el ejercicio». What more is given back of a
+     * grant may have been owed already, so only its accounts say what counts of it
      */
     public static function told(TreasuryEntryModel $entry): string
     {
-        return self::text('told', [
+        $isGivenBack = $entry->grantShares->contains(static fn (TreasuryGrantShareModel $share): bool => $share->kind === GrantShareKind::Repaid->value);
+
+        return self::text($isGivenBack ? 'told_given_back' : 'told', [
             'pending' => $entry->pending->concept ?? '',
             'settled' => TreasuryTexts::money(Money::fromCents(abs($entry->settled_cents))),
             'counted' => TreasuryTexts::signedMoney(Money::fromCents($entry->effect_cents - $entry->settled_cents)),
@@ -189,8 +209,16 @@ final class SettleFields
     private static function beforehand(Get $get): string
     {
         [$left, $amount] = [self::left($get) ?? Money::zero(), self::amount($get) ?? Money::zero()];
-        $settled = SettledPending::amountOf($amount, $left, $get(self::WHOLE) === true);
+        $settled = SettledPending::amountOf(self::settling($get, $amount), $left, $get(self::WHOLE) === true);
         $counted = $get('kind') === EntryKind::Income->value ? $amount->minus($settled) : $settled->minus($amount);
+
+        if ($counted->isNegative() && GrantShareFields::givenBack($get)->isPositive()) {
+            return self::text('beforehand_given_back', [
+                'settled' => TreasuryTexts::money($settled),
+                'left' => TreasuryTexts::money($left->minus($settled)),
+                'rest' => TreasuryTexts::money($amount->minus($settled)),
+            ]);
+        }
 
         return self::text($counted->cents === 0 ? 'beforehand' : 'beforehand_difference', [
             'settled' => TreasuryTexts::money($settled),
@@ -203,7 +231,17 @@ final class SettleFields
     {
         [$left, $amount] = [self::left($get), self::amount($get)];
 
-        return $left instanceof Money && $amount instanceof Money && $amount->cents < $left->cents;
+        return $left instanceof Money && $amount instanceof Money && self::settling($get, $amount)->cents < $left->cents;
+    }
+
+    /**
+     * What of the amount may settle it, as Entry::amountThatSettles() says of what is written
+     */
+    private static function settling(Get $get, Money $amount): Money
+    {
+        $givenBack = GrantShareFields::givenBack($get);
+
+        return $givenBack->isPositive() ? $givenBack : $amount;
     }
 
     private static function amount(Get $get): ?Money

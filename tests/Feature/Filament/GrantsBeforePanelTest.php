@@ -30,6 +30,7 @@ use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\CreateTreasuryEntry;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ListTreasuryEntries;
+use Modules\Treasury\Filament\Resources\TreasuryEntryResource\Pages\ViewTreasuryEntry;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\CreateTreasuryGrant;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\EditTreasuryGrant;
@@ -37,10 +38,13 @@ use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ListTreasury
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\PrintGrantAccount;
 use Modules\Treasury\Filament\Resources\TreasuryGrantResource\Pages\ViewTreasuryGrant;
 use Modules\Treasury\Filament\Resources\TreasuryPendingResource;
+use Modules\Treasury\Filament\Resources\TreasuryPendingResource\Pages\ViewTreasuryPending;
 use Modules\Treasury\Filament\Resources\TreasuryStatementLineResource;
 use Modules\Treasury\Filament\Support\ChangeHistory;
 use Modules\Treasury\Filament\Support\GrantAccountActions;
+use Modules\Treasury\Filament\Support\PendingActions;
 use Modules\Treasury\Filament\Support\VoucherArchiveAction;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Tests\Support\ActsWithTreasuryPermissions;
@@ -103,6 +107,63 @@ final class GrantsBeforePanelTest extends ModuleTestCase
             ->call('save')
             ->assertHasNoFormErrors();
         $this->assertSame([70_000, null, null], [$grant->refresh()->received_before_cents, $grant->spent_before_cents, TreasuryPendingModel::query()->findOrFail($this->owed)->grant_id]);
+    }
+
+    public function test_giving_back_what_the_opening_had_to_be_paid_settles_it(): void
+    {
+        $grant = $this->aGrant();
+        $left = TreasuryPendingModel::query()->where('concept', 'Factura vieja')->sole()->id;
+        $row = static fn (string $amount, string $kind = 'repaid'): array => ['grants' => ['a' => ['grant_id' => $grant->id, 'kind' => $kind, 'amount' => $amount]]];
+        $reminder = 'Si en la apertura dejaste este dinero como pendiente de pago, elígelo';
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['kind' => 'expense', 'occurred_on' => '2026-02-01', 'amount' => '32', 'category_id' => $this->usual('Reintegro de subvenciones'), 'concept' => 'Devolución', ...$row('30', 'spent')])
+            ->assertDontSee($reminder)
+            ->fillForm($row('30'))
+            ->assertSee($reminder)
+            ->fillForm(['settles_pending_id' => $left])
+            ->assertDontSee($reminder)
+            ->assertSee(['Salda 30,00 € y quedan 20,00 €. Los otros 2,00 € de esta entrada no saldan el pendiente.', 'Con esto queda saldado'])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotNotified('Esta entrada salda 30,00 €, y no 32,00 €');
+
+        $entry = TreasuryEntryModel::query()->sole();
+        $this->assertSame([-3_000, 2_000], [$entry->settled_cents, $this->leftOf($left)]);
+        Livewire::test(ViewTreasuryEntry::class, ['record' => $entry->id])
+            ->assertSee('Factura vieja · salda 30,00 €')
+            ->assertDontSee('cuenta en el ejercicio');
+    }
+
+    public function test_several_grants_are_not_given_back_in_an_entry_that_settles_it(): void
+    {
+        $left = TreasuryPendingModel::query()->where('concept', 'Factura vieja')->sole()->id;
+        $row = fn (): array => ['grant_id' => $this->aGrant()->id, 'kind' => 'repaid', 'amount' => '10'];
+
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm(['kind' => 'expense', 'occurred_on' => '2026-02-01', 'amount' => '20', 'category_id' => $this->usual('Reintegro de subvenciones'), 'concept' => 'Devolución', 'settles_pending_id' => $left, 'grants' => ['a' => $row(), 'b' => $row()]])
+            ->call('create')
+            ->assertNotified('Un reintegro que salda un pendiente solo puede ser de una subvención. Apunta una entrada por cada una.');
+
+        $this->assertSame(0, TreasuryEntryModel::query()->count());
+    }
+
+    public function test_what_was_given_back_can_be_linked_from_what_the_opening_had_to_be_paid(): void
+    {
+        [$one, $other] = [$this->aGrant(), $this->aGrant()];
+        $left = TreasuryPendingModel::query()->where('concept', 'Factura vieja')->sole()->id;
+        $entry = $this->anEntry(cents: 3_000, on: '2026-02-01', concept: 'De una', grants: [$this->share($one, GrantShareKind::Repaid, 3_000)]);
+        $this->anEntry(cents: 3_000, on: '2026-02-01', concept: 'De dos', grants: [$this->share($one, GrantShareKind::Repaid, 1_000), $this->share($other, GrantShareKind::Repaid, 1_000)]);
+
+        Livewire::test(ViewTreasuryPending::class, ['record' => $left])
+            ->mountAction(PendingActions::SETTLE)
+            ->assertMountedActionModalSee('De una')
+            ->assertMountedActionModalDontSee('De dos')
+            ->fillForm(['entries' => [$entry->id]])
+            ->callMountedAction()
+            ->assertNotified('1 entrada vinculada.');
+
+        $this->assertSame(2_000, $this->leftOf($left));
     }
 
     public function test_what_is_typed_and_then_hidden_is_not_kept(): void

@@ -101,9 +101,9 @@ final readonly class Entry
             throw new InvalidArgumentException('An entry is shared as its kind allows, and never more than there is of it');
         }
 
-        // What a grant gives or takes back is never pending: its own figures say it
-        if ($settles instanceof SettledPending && (! $kind->takesActivity() || array_any($grants->shares, static fn (GrantShare $share): bool => $share->kind !== GrantShareKind::Spent))) {
-            throw new InvalidArgumentException('Only income and expenses settle something pending, and never a grant');
+        // What came in of a grant is never pending: its own figures say it
+        if ($settles instanceof SettledPending && (! $kind->takesActivity() || ! $grants->maySettle())) {
+            throw new InvalidArgumentException('Only income and expenses settle something pending, and never money that came in of a grant');
         }
 
         $this->concept = $this->text($concept, self::CONCEPT_MAX_LENGTH) ?? throw new InvalidArgumentException('An entry says what it is');
@@ -209,11 +209,20 @@ final readonly class Entry
     }
 
     /**
+     * What of an entry may settle something pending: all of it, or only what is given back of a grant.
+     * The interest paid with it was never pending.
+     */
+    public static function amountThatSettles(Money $amount, GrantShareList $grants): Money
+    {
+        return $grants->repaid()->isPositive() ? $grants->repaid() : $amount;
+    }
+
+    /**
      * Whether it settles more than it is worth: nothing is left pending though less was paid
      */
     public function settlesForLess(): bool
     {
-        return $this->settles instanceof SettledPending && $this->settles->amount->cents > $this->amount->cents;
+        return $this->settles instanceof SettledPending && $this->settles->amount->cents > self::amountThatSettles($this->amount, $this->grants)->cents;
     }
 
     /**

@@ -28,6 +28,7 @@ final readonly class GrantRecognition
      *                          the social fund and never income again
      * @param  Money  $lost  what of $already never came in: given up, or settled for less. The ledger and what was given up say its cost
      * @param  Money  $lostInAll  until now, later years included
+     * @param  OpeningGivenBack  $givenBack  what the opening had to be paid of it, once giving it back settles it
      */
     public function __construct(
         private Money $granted,
@@ -45,6 +46,7 @@ final readonly class GrantRecognition
         private Money $already,
         private Money $lost,
         private Money $lostInAll,
+        private OpeningGivenBack $givenBack = new OpeningGivenBack,
     ) {}
 
     /**
@@ -67,16 +69,23 @@ final readonly class GrantRecognition
     /**
      * What was given back in the year and had been income of another one, or was in the opening: only
      * that is a cost. What the opening had and nobody spent is given back first, then what was owed when
-     * the year started.
+     * the year started. Below zero when it was undone and is pending again as the opening had it: that
+     * is no income.
      */
     public function repaidCost(): Money
     {
+        if ($this->repaidInYear->isNegative() && $this->givenBack->settledInYear->isNegative()) {
+            $earned = $this->earned()->minus($this->earnedBefore)->cents;
+
+            return Money::fromCents(-max(0, min($earned, -$this->repaidInYear->cents, -$this->givenBack->settledInYear->cents)));
+        }
+
         $lost = $this->earnedBefore->minus($this->earned())->cents;
 
         $repaidBefore = $this->repaid->minus($this->repaidInYear);
         $owed = $this->received->minus($this->receivedInYear)->minus($repaidBefore)->minus($this->earnedBefore);
 
-        $ofTheOpening = min($this->repaidInYear->cents, $this->unspentOfTheOpening($repaidBefore)->cents);
+        $ofTheOpening = min($this->repaidInYear->cents, max($this->unspentOfTheOpening($repaidBefore)->cents, $this->givenBack->settledInYear->cents));
 
         return Money::fromCents(max(0, min($lost, max($ofTheOpening, $this->repaidInYear->cents - max(0, $owed->cents)))));
     }
@@ -112,11 +121,15 @@ final readonly class GrantRecognition
 
     /**
      * What the opening had and has been neither spent nor given back: it is in the social fund, so it is
-     * never income again
+     * never income again. What is pending because giving it back was undone is told there too, though
+     * more was given back since.
      */
     public function leftOfTheOpening(): Money
     {
-        return $this->unspentOfTheOpening($this->repaid);
+        $open = $this->isClosed ? clone ($this, ['isClosed' => false]) : $this;
+        $over = max(0, $this->kept()->minus($open->due())->cents);
+
+        return Money::fromCents(max($this->unspentOfTheOpening($this->repaid)->cents, min($this->givenBack->left->cents, $over)));
     }
 
     /**
@@ -146,7 +159,7 @@ final readonly class GrantRecognition
         }
 
         $left = max(0, $this->receivedInAll->minus($this->repaidInAll)->minus($this->spentInAll)->cents);
-        $ofTheOpening = max(0, $this->already->minus($this->lostInAll)->minus($this->spentInAll)->minus($this->repaidInAll)->cents);
+        $ofTheOpening = max(0, $this->already->minus($this->lostInAll)->minus($this->spentInAll)->minus($this->repaidInAll)->cents, $this->givenBack->leftInAll->cents);
 
         return Money::fromCents(max(0, $left - $ofTheOpening));
     }

@@ -32,6 +32,24 @@ final readonly class GrantShareList
     }
 
     /**
+     * What is given back of them
+     */
+    public function repaid(): Money
+    {
+        return Money::sum(array_values(array_map(static fn (GrantShare $share): Money => $share->amount, array_filter($this->shares, static fn (GrantShare $share): bool => $share->kind === GrantShareKind::Repaid))));
+    }
+
+    /**
+     * Whether an entry shared so may settle something pending: one that only pays, or that gives back
+     * money of one grant alone, or nobody would know whose it was
+     */
+    public function maySettle(): bool
+    {
+        return array_all($this->shares, static fn (GrantShare $share): bool => $share->kind === GrantShareKind::Spent)
+            || (count($this->shares) === 1 && $this->shares[0]->kind === GrantShareKind::Repaid);
+    }
+
+    /**
      * @return array<string, GrantShare>
      */
     public function byGrant(): array

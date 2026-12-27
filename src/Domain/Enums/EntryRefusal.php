@@ -77,6 +77,12 @@ enum EntryRefusal: string
     /** Nothing is left of what it would settle: another entry did, or it was given up */
     case PendingSettled = 'pending_settled';
 
-    /** What a grant gives or takes back is not settled as something pending */
+    /** What came in of a grant is not settled as something pending */
     case SettlesAndShares = 'settles_and_shares';
+
+    /** Giving back money of a grant settles only what the opening had to be paid */
+    case RepaysNotOfOpening = 'repays_not_of_opening';
+
+    /** Giving back money of several grants, or besides paying with another, does not say whose the pending was */
+    case RepaysSeveral = 'repays_several';
 }

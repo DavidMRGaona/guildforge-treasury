@@ -73,13 +73,27 @@ final class GrantShareFields
                             ->default(GrantShareKind::Spent->value)
                             ->native(false)
                             ->selectablePlaceholder(false)
+                            // What is given back is what settles something pending
+                            ->live()
                             ->visible(static fn (Get $get): bool => $get('../../kind') === EntryKind::Expense->value)
                             ->required(),
                         MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
                             ->label(self::text('amount'))
+                            ->live(onBlur: true)
                             ->required(),
                     ]),
             ]);
+    }
+
+    /**
+     * What the form says that is given back of the grants
+     */
+    public static function givenBack(Get $get): Money
+    {
+        $rows = $get('kind') === EntryKind::Expense->value ? self::rows($get(self::NAME)) : [];
+        $repaid = array_filter($rows, static fn (array $row): bool => ($row['kind'] ?? null) === GrantShareKind::Repaid->value);
+
+        return Money::sum(array_values(array_map(static fn (array $row): Money => MoneyInput::read($row['amount'] ?? null) ?? Money::zero(), $repaid)));
     }
 
     /**

@@ -61,7 +61,7 @@ Los ingresos que saldan un pendiente no se imputan en la entrada: si llega más 
 **Si rebajan la ayuda, antes o después de abrir la tesorería**, cambia el importe concedido. Lo que ya se había gastado de más y falta por devolver sale solo como deuda en las cuentas, mientras la subvención no esté **Cerrada**. Esa deuda no la apuntes como pendiente de pago, porque saldría dos veces. Lo que había sobrado no sale ahí: déjalo en la apertura como pendiente de pago. Lo que devuelvas cuenta primero como lo que había sobrado, y después como lo rebajado.
 
 > [!TIP]
-> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado. Si al final lo devuelves, apúntalo como **Reintegro** sin elegir el pendiente. Cuando hayas devuelto todo lo que había sobrado, usa **Dar de baja** en ese pendiente. Si lo haces antes, lo que falte por devolver contará como ingreso. Si eliges el pendiente en la entrada, la subvención no sabe que lo has devuelto y puede seguir saliendo como deuda.
+> En las cuentas anuales, lo de antes no vuelve a ser ingreso, porque ya está en el fondo social. Por eso gastarlo después baja el resultado. Si al abrir quedaba mucho por gastar, puedes dejarlo en la apertura como pendiente de pago y elegirlo en cada gasto, en **Cobra o paga un pendiente**. Así no cambia el resultado. Si al final lo devuelves, apúntalo como **Reintegro** y elige también el pendiente. Baja con cada devolución, aunque sea en años distintos. Si devuelves más de lo que quedaba pendiente, el resto cuenta como lo rebajado. Los intereses no lo saldan: cuentan como gasto. Si al final no hay que devolverlo todo, usa **Dar de baja** en lo que quede y contará como ingreso.
 
 Si se elimina el primer ejercicio para abrirlo con otro año, los datos de este apartado se borran con su apertura. El historial de cada subvención guarda lo que decían. Escríbelos de nuevo cuando esté abierto el año bueno.
 
@@ -111,7 +111,7 @@ El ZIP lleva los datos de las personas que salen en las facturas. Entrégalo sol
 
 ## Si sobra dinero
 
-El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. La Administración puede pedir además intereses.
+El **Remanente** es lo cobrado que no se ha gastado ni devuelto. Al devolverlo, apunta un gasto en la partida "Reintegro de subvenciones" e impútalo como **Reintegro**. Si lo dejaste en la apertura como pendiente de pago, elígelo también en la entrada. La Administración puede pedir además intereses.
 
 Mientras la subvención no esté **Cerrada**, lo que queda sale como deuda en las cuentas. Si la cierras sin devolverlo, la web dice cuánto es y pide que lo confirmes. También lo pide si cambias algo de una ya cerrada y queda más que antes.
 

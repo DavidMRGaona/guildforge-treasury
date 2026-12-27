@@ -78,8 +78,9 @@ final readonly class GrantOutcome
      * been open, less what the copy says that is owed.
      *
      * @param  Money  $lost  what the opening had to be collected and had been lost by then
+     * @param  Money  $toPay  what it had to be paid and giving it back had settled a part of, still pending then
      */
-    public function letGo(Money $lost): Money
+    public function letGo(Money $lost, Money $toPay): Money
     {
         if ($this->status !== GrantStatus::Closed) {
             return Money::zero();
@@ -95,7 +96,7 @@ final readonly class GrantOutcome
             received: $received, spent: $this->spentUntil->plus($this->spentBefore), repaid: $this->repaidUntil,
             receivedInYear: $this->received, repaidInYear: $this->repaid,
             receivedInAll: $received->minus($lost), repaidInAll: $this->repaidUntil, spentInAll: $this->spentUntil->plus($this->spentBefore),
-            earnedBefore: $this->earnedBefore, already: $this->already, lost: $lost, lostInAll: $lost,
+            earnedBefore: $this->earnedBefore, already: $this->already, lost: $lost, lostInAll: $lost, givenBack: new OpeningGivenBack($toPay),
         );
 
         return Money::fromCents(max(0, min(0, $this->position->cents) - $open->position()->cents));
