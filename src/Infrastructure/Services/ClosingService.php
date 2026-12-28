@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use Modules\Treasury\Application\DTOs\PreviousAccountsDTO;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Domain\Entities\Budget;
@@ -17,6 +18,7 @@ use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Enums\PreviousYearStanding;
 use Modules\Treasury\Domain\Exceptions\AnnualAccountsUnavailableException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearNotFoundException;
 use Modules\Treasury\Domain\Exceptions\FiscalYearRefusedException;
@@ -44,6 +46,30 @@ final readonly class ClosingService implements ClosingServiceInterface
     public function show(string $fiscalYearId): YearAccountsDTO
     {
         return $this->accountsOf($this->find($fiscalYearId));
+    }
+
+    public function previous(string $fiscalYearId): ?PreviousAccountsDTO
+    {
+        $year = $this->find($fiscalYearId);
+        $previous = $year->isFirst() ? null : $this->years->containing($year->startsOn->modify('-1 day'));
+
+        if (! $previous instanceof FiscalYear) {
+            return null;
+        }
+
+        if ($previous->isOpen() || $previous->isOutdated) {
+            return new PreviousAccountsDTO($previous->label, $previous->isOpen() ? PreviousYearStanding::Open : PreviousYearStanding::Outdated);
+        }
+
+        try {
+            return new PreviousAccountsDTO(
+                $previous->label,
+                $previous->status === FiscalYearStatus::Approved ? PreviousYearStanding::Approved : PreviousYearStanding::Waiting,
+                $this->accounts->of($previous->id),
+            );
+        } catch (AnnualAccountsUnavailableException) {
+            return new PreviousAccountsDTO($previous->label, PreviousYearStanding::Unreadable);
+        }
     }
 
     public function closingRefusal(string $fiscalYearId): ?FiscalYearRefusal

@@ -110,6 +110,9 @@
 
         td.number, th.number, td.day { white-space: nowrap; }
 
+        /* Two years side by side, in the same place in every table */
+        .compared th.number { width: 8.5rem; }
+
         tbody.category th[scope="rowgroup"] { padding-top: 12px; font-size: 14px; border-bottom: 1px solid #a8a29e; }
 
         tr.line th { font-size: inherit; border-bottom: 1px solid #a8a29e; padding-top: 10px; }
@@ -152,6 +155,9 @@
             .sheet { padding: 20px 14px; }
             .scroll { overflow-x: auto; }
             .scroll table { min-width: 34rem; }
+            /* Both years in sight on a phone: the names wrap */
+            .compared table { min-width: 18rem; }
+            .compared th.number { width: auto; }
             .signatures { grid-template-columns: 1fr; }
         }
 

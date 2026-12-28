@@ -59,13 +59,15 @@ final class PrintAnnualAccounts extends Page
     {
         $closing = $this->closing();
         $site = app(SiteBrandingServiceInterface::class)->siteName();
+        $previous = $closing instanceof YearAccountsDTO ? app(ClosingServiceInterface::class)->previous($this->year()->id) : null;
         $standing = $closing instanceof YearAccountsDTO ? AnnualAccountsTexts::standing($closing->year) : null;
         /** @var view-string $view */
         $view = $this->view;
 
         return view($view, [
             'closing' => $closing,
-            'facts' => $closing instanceof YearAccountsDTO ? AnnualAccountsTexts::facts($closing, $this->year()->annualAccounts()->first()) : [],
+            'facts' => $closing instanceof YearAccountsDTO ? AnnualAccountsTexts::facts($closing, $this->year()->annualAccounts()->first(), $previous) : [],
+            'previous' => $previous?->accounts,
             'standing' => $standing,
             'site' => $site,
             'title' => $this->getTitle(),

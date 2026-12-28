@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\Treasury\Filament\Support;
 
 use App\Application\Services\TimezoneServiceInterface;
+use Closure;
 use DateTimeInterface;
+use Modules\Treasury\Application\DTOs\PreviousAccountsDTO;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\BalanceSection;
@@ -13,6 +15,7 @@ use Modules\Treasury\Domain\Enums\CategoryType;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\PreviousYearStanding;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceSheet;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BudgetOutcome;
@@ -26,6 +29,8 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAc
  * How the annual accounts read outside the panel: on the sheet to print and in their files. What is
  * pending, lent or deposited is told by section and never by its concept, which may name somebody:
  * what is signed is what is published.
+ *
+ * @phpstan-type Row array{name: string, section: string|null, amount: Money, previous: Money|null, isOnlyCompared: bool}
  */
 final class AnnualAccountsTexts
 {
@@ -61,11 +66,12 @@ final class AnnualAccountsTexts
     }
 
     /**
-     * What they are and how they stand: label and value. Who closed them is not in it.
+     * What they are and how they stand: label and value. Who closed them is not in it. Of the year
+     * before, only what has to be said: that it is not compared, and why, or that it may still change.
      *
      * @return list<array{string, string|DateTimeInterface}>
      */
-    public static function facts(YearAccountsDTO $closing, ?TreasuryAnnualAccountsModel $kept): array
+    public static function facts(YearAccountsDTO $closing, ?TreasuryAnnualAccountsModel $kept, ?PreviousAccountsDTO $previous = null): array
     {
         $isKept = ! $closing->year->isOpen();
         // Approved while this was being read: they still say they wait, so nothing of the assembly goes with them
@@ -77,6 +83,9 @@ final class AnnualAccountsTexts
             [self::text('facts.assembly_on'), $isApproved ? $kept?->assembly_on : null],
             [self::text('facts.minutes'), $isApproved ? $kept?->minutes : null],
             [(string) __('treasury::personal_data.removal.accounts_fact'), $isKept ? self::nameRemoved($kept) : null],
+            [self::text('facts.previous'), $previous instanceof PreviousAccountsDTO && $previous->standing !== PreviousYearStanding::Approved
+                ? self::text('previous.'.$previous->standing->value, ['year' => $previous->year])
+                : null],
         ];
 
         return array_values(array_filter($facts, static fn (array $fact): bool => $fact[1] !== null));
@@ -94,27 +103,106 @@ final class AnnualAccountsTexts
 
     /**
      * The lines of the official income statement there is something of, each with its categories.
-     * Expenses are below zero.
+     * Expenses are below zero. Next to those of the year before, also the ones only that year had, and
+     * a line one of them had nothing of is zero in it: such a zero of this year is only told compared.
+     * Categories are not compared: they may be called
+     * otherwise, or go to another line, from one year to the next.
      *
-     * @return list<array{line: string, amount: Money, categories: list<array{string, Money}>}>
+     * @return list<array{line: string, amount: Money, previous: Money|null, isOnlyCompared: bool, categories: list<array{string, Money}>}>
      */
-    public static function result(IncomeStatement $result): array
+    public static function result(IncomeStatement $result, ?IncomeStatement $previous = null): array
     {
         $signed = static fn (CategoryResult $category): Money => $category->type === CategoryType::Expense ? Money::zero()->minus($category->total()) : $category->total();
         $lines = [];
+        [$now, $before] = [$result->byLine(), $previous?->byLine()];
 
-        foreach ($result->byLine() as $line => $amount) {
+        foreach (ModelLine::cases() as $line) {
+            if (! isset($now[$line->value]) && ! isset($before[$line->value])) {
+                continue;
+            }
+
             $lines[] = [
-                'line' => self::line(ModelLine::from($line)),
-                'amount' => $amount,
+                'line' => self::line($line),
+                'amount' => $now[$line->value] ?? Money::zero(),
+                'previous' => $before === null ? null : $before[$line->value] ?? Money::zero(),
+                'isOnlyCompared' => ! isset($now[$line->value]),
                 'categories' => array_values(array_map(
                     static fn (CategoryResult $category): array => [$category->name, $signed($category)],
-                    array_filter($result->categories, static fn (CategoryResult $category): bool => $category->line->value === $line),
+                    array_filter($result->categories, static fn (CategoryResult $category): bool => $category->line === $line),
                 )),
             ];
         }
 
         return $lines;
+    }
+
+    /**
+     * What there is, what is owed and what is its own, each with what it adds up to. Next to those of
+     * the year before they go by section, also the ones only that year had, and what each is made of
+     * below it, which is not compared. What such a section adds up to this year is only told compared:
+     * otherwise its parts are told in its place.
+     *
+     * @return list<array{rows: list<Row>, total: string, amount: Money, previous: Money|null}> a row with a section is a part of it
+     */
+    public static function balance(BalanceSheet $balance, ?BalanceSheet $previous = null): array
+    {
+        $row = static fn (string $name, Money $amount, ?Money $before = null, ?string $section = null, bool $isOnlyCompared = false): array => [
+            'name' => $name, 'section' => $section, 'amount' => $amount, 'previous' => $before, 'isOnlyCompared' => $isOnlyCompared,
+        ];
+        $sides = [];
+
+        foreach ([true, false] as $assets) {
+            $sides[] = [
+                'rows' => $previous instanceof BalanceSheet
+                    ? self::sections($balance, $previous, $assets, $row)
+                    : array_map(static fn (array $told): array => $row(...$told), self::side($balance, $assets)),
+                'total' => TreasuryTexts::text('closing.totals.'.($assets ? 'assets' : 'debts')),
+                'amount' => $assets ? $balance->assets() : $balance->debts(),
+                'previous' => $assets ? $previous?->assets() : $previous?->debts(),
+            ];
+        }
+
+        $before = $previous instanceof BalanceSheet ? array_column(self::own($previous), 1) : [];
+
+        return [...$sides, [
+            'rows' => array_map(static fn (array $told, ?Money $of): array => $row($told[0], $told[1], $of), self::own($balance), array_pad($before, count(self::own($balance)), null)),
+            'total' => TreasuryTexts::text('closing.totals.net_worth'),
+            'amount' => $balance->netWorth(),
+            'previous' => $previous?->netWorth(),
+        ]];
+    }
+
+    /**
+     * @param  Closure(string, Money, ?Money, ?string, bool): Row  $row
+     * @return list<Row>
+     */
+    private static function sections(BalanceSheet $balance, BalanceSheet $previous, bool $assets, Closure $row): array
+    {
+        $rows = [];
+
+        foreach (BalanceSection::of($assets) as $section) {
+            $items = $balance->of($section);
+
+            if ($items === [] && $previous->of($section) === []) {
+                continue;
+            }
+
+            $name = self::text('sections.'.$section->value);
+            $parts = self::side(new BalanceSheet($items, Money::zero(), Money::zero(), Money::zero()), $assets);
+
+            // One that is all of its section and is called as it says nothing else
+            if (count($parts) === 1 && $parts[0][0] === $name) {
+                $parts = [];
+            }
+
+            $rows[] = $row($name, $balance->total($section), $previous->total($section), null, $items === [] || $parts !== []);
+
+            foreach ($parts as [$part, $amount]) {
+                $rows[] = $row($part, $amount, null, $name, false);
+            }
+        }
+
+        return $rows;
     }
 
     /**

@@ -12,6 +12,7 @@ use Filament\Actions\ActionGroup;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Modules\Treasury\Application\DTOs\PreviousAccountsDTO;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Domain\Enums\CategoryType;
@@ -66,9 +67,10 @@ final class ClosingExport
             TreasuryFiscalYearModel::class,
             static function (object $livewire, ?Model $record, string $format): array {
                 $year = self::year($record);
-                $closing = app(ClosingServiceInterface::class)->show($year->id);
+                $closings = app(ClosingServiceInterface::class);
+                [$closing, $previous] = [$closings->show($year->id), $closings->previous($year->id)];
 
-                return $format === ExportAction::CSV ? [self::figures($closing)] : self::sheets($closing, $year->annualAccounts()->first());
+                return $format === ExportAction::CSV ? [self::figures($closing, $previous)] : self::sheets($closing, $year->annualAccounts()->first(), $previous);
             },
             static fn (?Model $record): string => self::fileName(self::year($record)),
             // As the sheet to print is headed
@@ -77,9 +79,10 @@ final class ClosingExport
     }
 
     /**
+     * @param  PreviousAccountsDTO|null  $previous  the year before; none for the first
      * @return non-empty-list<ExportSheet>
      */
-    public static function sheets(YearAccountsDTO $closing, ?TreasuryAnnualAccountsModel $kept): array
+    public static function sheets(YearAccountsDTO $closing, ?TreasuryAnnualAccountsModel $kept, ?PreviousAccountsDTO $previous = null): array
     {
         $report = $closing->report;
 
@@ -88,10 +91,10 @@ final class ClosingExport
                 [TreasuryTexts::text('exports.site'), app(SiteBrandingServiceInterface::class)->siteName()],
                 [TreasuryTexts::text('exports.on'), app(TimezoneServiceInterface::class)->today()],
                 [TreasuryTexts::text('years.fields.label'), $closing->accounts->year],
-                ...AnnualAccountsTexts::facts($closing, $kept),
+                ...AnnualAccountsTexts::facts($closing, $kept, $previous),
                 [TreasuryTexts::text('budgets.fields.state'), AnnualAccountsTexts::budget($closing->accounts->budget)],
             ]),
-            ...self::tables($closing->accounts),
+            ...self::tables($closing->accounts, $previous?->accounts),
             new ExportSheet(self::text('sheets.items'), [self::text('columns.section'), self::text('columns.concept'), self::text('columns.of_year'), self::amount()], array_map(
                 static fn (BalanceItem $item): array => [AnnualAccountsTexts::text('sections.'.$item->section->value), $item->name, $item->detail, $item->amount],
                 $closing->accounts->balance->items,
@@ -106,9 +109,11 @@ final class ClosingExport
     /**
      * Every figure of the tables in a row of its own: of which year and how it stands, so it says so
      * wherever it ends up, which table, of what, whether that is income or expense, which column and
-     * how much
+     * how much. Those of the year before go after all of them, so whoever reads the others already
+     * finds them as they were. With them go the ones of this year that only show up compared: a zero
+     * for what only that one had, and what a section told by its parts adds up to.
      */
-    public static function figures(YearAccountsDTO $closing): ExportSheet
+    public static function figures(YearAccountsDTO $closing, ?PreviousAccountsDTO $previous = null): ExportSheet
     {
         $rows = [];
         $standing = AnnualAccountsTexts::text('running.'.AnnualAccountsTexts::standing($closing->year));
@@ -125,20 +130,57 @@ final class ClosingExport
             }
         }
 
+        foreach ($previous?->accounts instanceof AnnualAccounts ? self::compared($closing->accounts, $previous->accounts) : [] as [$table, $concept, $figure, $amount]) {
+            $rows[] = [$closing->accounts->year, $standing, $table, $concept, null, $figure, $amount];
+        }
+
         return new ExportSheet(self::text('sheets.figures'), array_map(static fn (string $column): string => self::text('columns.'.$column), ['year', 'standing', 'part', 'concept', 'type', 'figure', 'amount']), $rows);
     }
 
     /**
+     * The figures of the year before, by line and by section, and those of this one nobody told yet
+     *
+     * @return list<array{string, string, string, Money}> the table, the concept, which figure and how much
+     */
+    private static function compared(AnnualAccounts $accounts, AnnualAccounts $previous): array
+    {
+        $figure = self::text('columns.amount_of', ['year' => $previous->year]);
+        $rows = [];
+
+        foreach (AnnualAccountsTexts::result($accounts->result, $previous->result) as $line) {
+            $rows[] = ['result', $line['line'], $line['amount'], $line['previous'], $line['isOnlyCompared']];
+        }
+        $rows[] = ['result', TreasuryTexts::text('closing.totals.surplus'), $accounts->result->surplus(), $previous->result->surplus(), false];
+
+        foreach (AnnualAccountsTexts::balance($accounts->balance, $previous->balance) as $side) {
+            foreach ($side['rows'] as $row) {
+                $rows[] = ['balance', $row['name'], $row['amount'], $row['previous'], $row['isOnlyCompared']];
+            }
+            $rows[] = ['balance', $side['total'], $side['amount'], $side['previous'], false];
+        }
+
+        $told = [];
+
+        foreach ($rows as [$table, $concept, $amount, $before, $isOnlyCompared]) {
+            if ($isOnlyCompared) {
+                $told[] = [self::text('sheets.'.$table), $concept, self::amount(), $amount];
+            }
+
+            if ($before instanceof Money) {
+                $told[] = [self::text('sheets.'.$table), $concept, $figure, $before];
+            }
+        }
+
+        return $told;
+    }
+
+    /**
+     * @param  AnnualAccounts|null  $previous  what the year before was closed with, when it is compared
      * @return list<ExportSheet> those with figures, none with the concept of anything pending
      */
-    private static function tables(AnnualAccounts $accounts): array
+    private static function tables(AnnualAccounts $accounts, ?AnnualAccounts $previous = null): array
     {
         $result = $accounts->result;
-        $balance = $accounts->balance;
-        $side = static fn (bool $assets): array => [
-            ...AnnualAccountsTexts::side($balance, $assets),
-            [TreasuryTexts::text('closing.totals.'.($assets ? 'assets' : 'debts')), $assets ? $balance->assets() : $balance->debts()],
-        ];
         $activities = [];
 
         foreach ($accounts->activities as $activity) {
@@ -152,12 +194,8 @@ final class ClosingExport
             self::table('categories', ['category', 'type', 'line', 'book', 'adjustments', 'year'], array_map(static fn (CategoryResult $category): array => [
                 $category->name, self::type($category->type), AnnualAccountsTexts::line($category->line), $category->book, $category->adjustments, $category->total(),
             ], $result->categories)),
-            self::table('result', ['line', 'amount'], array_map(static fn (array $line): array => [$line['line'], $line['amount']], AnnualAccountsTexts::result($result)), [
-                [TreasuryTexts::text('closing.totals.surplus'), $result->surplus()],
-            ]),
-            self::table('balance', ['section', 'amount'], [...$side(true), ...$side(false), ...AnnualAccountsTexts::own($balance)], [
-                [TreasuryTexts::text('closing.totals.net_worth'), $balance->netWorth()],
-            ]),
+            self::result($accounts, $previous),
+            self::balance($accounts, $previous),
             self::table('budget', ['category', 'type', 'planned', 'actual', 'difference'], array_map(
                 static fn (array $row): array => [$row['name'], $row['type'] instanceof CategoryType ? self::type($row['type']) : null, $row['planned'], $row['actual'], $row['difference']],
                 AnnualAccountsTexts::budgetRows($accounts->budget),
@@ -170,6 +208,52 @@ final class ClosingExport
             ], $accounts->grants)),
             self::table('checks', ['account', 'book', 'real'], array_map(static fn (CheckedBalance $check): array => [$check->name, $check->book, $check->real], $accounts->checks)),
         ];
+    }
+
+    private static function result(AnnualAccounts $accounts, ?AnnualAccounts $previous): ExportSheet
+    {
+        $row = static fn (string $name, Money $amount, ?Money $before): array => $previous instanceof AnnualAccounts ? [$name, $amount, $before] : [$name, $amount];
+
+        return new ExportSheet(
+            self::text('sheets.result'),
+            [self::text('columns.line'), ...self::years($accounts, $previous)],
+            array_map(static fn (array $line): array => $row($line['line'], $line['amount'], $line['previous']), AnnualAccountsTexts::result($accounts->result, $previous?->result)),
+            [$row(TreasuryTexts::text('closing.totals.surplus'), $accounts->result->surplus(), $previous?->result->surplus())],
+        );
+    }
+
+    /**
+     * Compared, what a section is made of goes in a column of its own, so it is not added up with it
+     */
+    private static function balance(AnnualAccounts $accounts, ?AnnualAccounts $previous): ExportSheet
+    {
+        $row = static fn (string $name, Money $amount, ?Money $before, ?string $section = null): array => $previous instanceof AnnualAccounts
+            ? [$section ?? $name, $section === null ? null : $name, $amount, $before]
+            : [$name, $amount];
+        $rows = [];
+
+        foreach (AnnualAccountsTexts::balance($accounts->balance, $previous?->balance) as $side) {
+            $rows = [
+                ...$rows,
+                ...array_map(static fn (array $told): array => $row($told['name'], $told['amount'], $told['previous'], $told['section']), $side['rows']),
+                $row($side['total'], $side['amount'], $side['previous']),
+            ];
+        }
+
+        return new ExportSheet(
+            self::text('sheets.balance'),
+            [self::text('columns.section'), ...($previous instanceof AnnualAccounts ? [self::text('columns.detail')] : []), ...self::years($accounts, $previous)],
+            array_slice($rows, 0, -1),
+            array_slice($rows, -1),
+        );
+    }
+
+    /**
+     * @return list<string> the headers of the amounts: of which year each is, when there are two
+     */
+    private static function years(AnnualAccounts $accounts, ?AnnualAccounts $previous): array
+    {
+        return $previous instanceof AnnualAccounts ? [$accounts->year, $previous->year] : [self::amount()];
     }
 
     /**
