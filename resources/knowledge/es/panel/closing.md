@@ -80,7 +80,8 @@ Desde el segundo ejercicio, la cuenta de resultados y el balance llevan al lado 
 - Se comparan las líneas del modelo, los apartados del balance y los totales. Las partidas y las cuentas van debajo, sin cifra del año anterior, porque pueden cambiar de nombre.
 - Lo que solo hubo un año sale con 0,00 € en el otro.
 - Si la asamblea no ha aprobado todavía el ejercicio anterior, la hoja lo dice en **Ejercicio anterior**.
-- Si sigue abierto, está desfasado o no se puede leer su copia, no hay columna y ahí mismo dice por qué.
+- Si sigue abierto o está desfasado, no hay columna y ahí mismo dice por qué.
+- Si no se puede leer su copia, tampoco hay columna. Y si además el ejercicio que miras está abierto, no salen ni la hoja ni la descarga.
 
 El Excel y el CSV llevan las mismas cifras. En el CSV van al final, como "Importe de 2026".
 

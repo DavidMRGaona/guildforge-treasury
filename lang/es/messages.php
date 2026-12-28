@@ -1581,7 +1581,7 @@ return [
             'menu' => 'Imprimir o exportar',
             'print' => 'Ver e imprimir',
             'heading' => 'Exportar las cuentas',
-            'description' => 'Las cuentas del ejercicio como están en esta página. Para la asamblea o para publicarlas, usa la hoja de imprimir.',
+            'description' => 'Las cuentas del ejercicio como están en esta página, con las cifras del anterior si se pueden comparar. Para la asamblea o para publicarlas, usa la hoja de imprimir.',
             'xlsx' => 'Para trabajar con ellas, una hoja por apartado. Lleva los conceptos de los pendientes, que pueden nombrar a personas: no es para publicar.',
             'csv' => 'Para otros programas: solo cifras, una en cada fila.',
             'file' => 'cuentas :year :standing',

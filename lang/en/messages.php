@@ -1581,7 +1581,7 @@ return [
             'menu' => 'Print or export',
             'print' => 'See and print',
             'heading' => 'Export the accounts',
-            'description' => 'The accounts of the year as they are on this page. For the general assembly or to publish them, use the sheet to print.',
+            'description' => 'The accounts of the year as they are on this page, with the figures of the previous one if they can be compared. For the general assembly or to publish them, use the sheet to print.',
             'xlsx' => 'To work with them, a sheet for each part. It has the concepts of what is pending, which may name people: it is not to be published.',
             'csv' => 'For other programs: only figures, one in each row.',
             'file' => 'accounts :year :standing',
