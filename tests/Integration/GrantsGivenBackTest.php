@@ -606,6 +606,82 @@ final class GrantsGivenBackTest extends ModuleTestCase
     }
 
     /**
+     * 500 € are pending, 400 € of A and 100 € of B, and nobody said it before the first year was approved: they
+     * cannot be split any more. What is spent chooses it as always, and what is given back does without its grant
+     */
+    public function test_what_can_be_done_once_two_grants_in_one_cannot_be_split(): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Payable, 'Las dos', 50_000)]));
+        $grants = array_map(fn (string $name, int $spent): Grant => app(GrantServiceInterface::class)->create($this->grantData($this->anActivity($name)->id, data: ['reference' => $name, 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents($spent))]), null), ['A', 'B'], [60_000, 90_000]);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $year = app(FiscalYearServiceInterface::class)->openNext(null);
+        $both = $this->pendingCalled('Las dos');
+        $back = fn (int $euros): Entry => $this->anEntry(cents: $euros * 100, on: '2027-02-02', categoryId: $this->usual('Reintegro de subvenciones'), settles: $both);
+
+        $this->anEntry(cents: 30_000, on: '2027-02-01', activityId: $grants[0]->activityId, grants: [$this->share($grants[0], GrantShareKind::Spent, 30_000)], settles: $both);
+        $this->assertSame([200, 0, 0], $this->told($year));
+
+        $back(100);
+        $this->assertSame([100, 0, 0], $this->told($year));
+
+        $back(100);
+        $this->assertSame([0, 0, 0], $this->told($year));
+    }
+
+    /**
+     * 600 € had come in, 400 € were to come and 500 € were spent. Those 400 € never come: what there really was is
+     * given back first, and the rest is nobody's
+     */
+    public function test_what_was_to_come_and_never_does_is_given_up_after_giving_back_what_there_was(): void
+    {
+        $this->travelTo('2026-06-15 10:00:00');
+        $year = $this->firstYear(opening: $this->opening([$this->anAccount()->id => 200_000], [], [$this->pending(PendingDirection::Receivable, 'Segundo pago', 40_000), $this->pending(PendingDirection::Payable, 'Sin gastar', 50_000)]));
+        [$toCome, $left] = [$this->pendingCalled('Segundo pago'), $this->pendingCalled('Sin gastar')];
+        $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, data: ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(60_000), Money::fromCents(50_000), [$toCome, $left])]), null);
+
+        $this->givenBack($grant, 100, '2026-02-01', $left, 0, false);
+        $this->writeOff($toCome, $year);
+        $this->writeOff($left, $year, 'Otros ingresos', 'No llegó');
+
+        $this->assertSame([0, 0, 0], $this->told($year));
+    }
+
+    /**
+     * 1.000 € came in and 600 € were spent, with a bill of 300 € still to be paid with it: 100 € were left
+     */
+    public function test_a_bill_the_grant_was_to_pay_was_spent_before(): void
+    {
+        [, , $year] = $this->aGrantLeftWith(100, others: 300);
+
+        $this->anEntry(cents: 30_000, on: '2026-02-01', settles: $this->pendingCalled('Factura'));
+
+        $this->assertSame([100, 0, 0], $this->told($year));
+    }
+
+    /**
+     * 100 € of what was left are spent, and 100 € more are given back without saying that they were of it. Undoing
+     * both, only what was given back could be told as less given back, and it had not settled anything
+     */
+    public function test_undoing_what_was_spent_of_what_was_left_says_nothing_of_what_was_given_back(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400);
+        $spent = $this->anEntry(cents: 10_000, on: '2026-02-01', activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 10_000)], settles: $pending);
+        $back = $this->givenBack($grant, 100, '2026-02-02', null, 0, false);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $year = app(FiscalYearServiceInterface::class)->openNext(null);
+
+        foreach ([$spent, $back] as $entry) {
+            $this->reverse($entry->id, new ReversalDataDTO(new DateTimeImmutable('2027-02-01'), Money::fromCents(10_000), 'Contraasiento', 'Error'));
+        }
+
+        $this->assertSame([400, 0, 100], $this->told($year));
+        $this->assertSame(['Subvenciones de la actividad' => 100], $this->categories($this->accounts($year)));
+    }
+
+    /**
      * 600 € had come in, 400 € more were to come and 700 € were spent: 300 € of it would have to be given back
      */
     public function test_what_was_still_to_come_may_be_what_was_left(): void

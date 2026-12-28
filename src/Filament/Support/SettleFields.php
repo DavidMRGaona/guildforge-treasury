@@ -22,6 +22,8 @@ use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\PendingItem;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
@@ -91,25 +93,52 @@ final class SettleFields
         return Callout::make(self::text('reminder'))
             ->warning()
             ->visible(static fn (Get $get, ?TreasuryEntryModel $record): bool => self::mayBeOfTheOpening($get, $record)
+                && blank($get(self::PENDING))
                 && self::toPayOf($get, $record)->whereIn('grant_id', array_keys(GrantShareFields::shares($get)))->exists());
     }
 
     /**
-     * The same while nobody said in the page of the grant that what is pending is of it. It is only asked:
-     * it may be of anything else
+     * While nobody said in the page of the grant that something of the opening is what was left of it, neither
+     * the entry nor who chooses it there knows how much of it is of the grant. It is only asked: it may be of
+     * anything else
      */
     public static function reminderOfTheGrant(): Callout
     {
-        return Callout::make(self::text('reminder_of_grant'))
+        return Callout::make(static fn (Get $get, ?TreasuryEntryModel $record): string => self::askedOfTheGrant($get, $record) ?? '')
             ->warning()
-            ->visible(static fn (Get $get, ?TreasuryEntryModel $record): bool => self::mayBeOfTheOpening($get, $record)
-                && self::toPayOf($get, $record)->whereNull('grant_id')->exists()
-                && array_any(array_keys(GrantShareFields::shares($get)), self::hadSomethingLeft(...)));
+            ->visible(static fn (Get $get, ?TreasuryEntryModel $record): bool => self::askedOfTheGrant($get, $record) !== null);
+    }
+
+    /**
+     * Where to say it: in its page or, once that is too late, how to go on without it
+     */
+    private static function askedOfTheGrant(Get $get, ?TreasuryEntryModel $record): ?string
+    {
+        if (! self::mayBeOfTheOpening($get, $record)) {
+            return null;
+        }
+
+        $chosen = $get(self::PENDING);
+        $pendings = (blank($chosen) ? self::toPayOf($get, $record) : TreasuryPendingModel::query()->ofOpeningToPay()->whereKey($chosen))->whereNull('grant_id')->pluck('amount_cents');
+        $ids = $pendings->isEmpty() ? [] : array_filter(array_keys(GrantShareFields::shares($get)), Str::isUuid(...));
+        $left = TreasuryGrantModel::query()->with('openingPendings')->findMany($ids)
+            ->map(static fn (TreasuryGrantModel $grant): Money => $grant->leftUnsaid())
+            ->first(static fn (Money $left): bool => $left->isPositive());
+
+        if (! $left instanceof Money) {
+            return null;
+        }
+
+        // One with something else in it is split in the opening, while that can still be corrected
+        $isTooLate = app(FiscalYearRepositoryInterface::class)->first()?->status === FiscalYearStatus::Approved
+            && $pendings->every(static fn (mixed $cents): bool => is_numeric($cents) && (int) $cents > $left->cents);
+
+        return $isTooLate ? self::text('reminder_too_late', ['left' => TreasuryTexts::money($left)]) : self::text('reminder_of_grant');
     }
 
     private static function mayBeOfTheOpening(Get $get, ?TreasuryEntryModel $record): bool
     {
-        return $get('kind') === EntryKind::Expense->value && $record?->reverses_entry_id === null && blank($get(self::PENDING));
+        return $get('kind') === EntryKind::Expense->value && $record?->reverses_entry_id === null;
     }
 
     /**
@@ -118,19 +147,6 @@ final class SettleFields
     private static function toPayOf(Get $get, ?TreasuryEntryModel $record): Builder
     {
         return self::offered($get, $record)->where('origin', PendingOrigin::Opening->value);
-    }
-
-    /**
-     * Whether its page says that more had come in before than was spent, and that nothing in the opening
-     * is that money
-     */
-    private static function hadSomethingLeft(string $grantId): bool
-    {
-        $grant = Str::isUuid($grantId) ? TreasuryGrantModel::query()->with('openingPendings')->find($grantId) : null;
-
-        return $grant instanceof TreasuryGrantModel
-            && $grant->already()->cents > ($grant->spent_before_cents ?? 0)
-            && ! $grant->openingPendings->contains(static fn (TreasuryPendingModel $pending): bool => $pending->isLeftOfAGrant());
     }
 
     /**
@@ -247,6 +263,10 @@ final class SettleFields
     private static function beforehand(Get $get): string
     {
         [$left, $amount, $worth] = [self::left($get) ?? Money::zero(), self::amount($get) ?? Money::zero(), self::worth($get)];
+
+        if (self::pending($get(self::PENDING))?->isLeftOfAGrant() !== true && array_any(GrantShareFields::shares($get), static fn (array $share): bool => $share['kind'] === GrantShareKind::Repaid)) {
+            return EntryActions::refusal(EntryRefusal::RepaysNotItsOwn);
+        }
 
         if (! $worth->isPositive()) {
             return EntryActions::refusal(EntryRefusal::SettlesOfGrant);

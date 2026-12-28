@@ -24,6 +24,7 @@ use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\GrantNotFoundException;
 use Modules\Treasury\Domain\Exceptions\GrantRefusedException;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
@@ -130,7 +131,12 @@ final class GrantActions
 
     public static function refusal(GrantRefusal $refusal): string
     {
-        return self::text('refusals.'.$refusal->value);
+        // What to do about it depends on whether the opening can still be corrected
+        return self::text('refusals.'.$refusal->value.($refusal === GrantRefusal::PendingOverLeft ? match (app(FiscalYearRepositoryInterface::class)->first()?->status) {
+            FiscalYearStatus::Closed => '_closed',
+            FiscalYearStatus::Approved => '_approved',
+            default => '',
+        } : ''));
     }
 
     public static function statusColour(string $status): string

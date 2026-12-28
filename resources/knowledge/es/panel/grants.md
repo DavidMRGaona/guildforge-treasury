@@ -70,7 +70,7 @@ Si se elimina el primer ejercicio para abrirlo con otro año, los datos de este 
 
 Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devolverlo después no cambia el resultado.
 
-1. **Al abrir**: apunta un pendiente por cada subvención, con lo que quedaba de ella. Es lo cobrado menos lo gastado antes. Si además tenía un cobro pendiente en la apertura, súmalo.
+1. **Al abrir**: apunta un pendiente por cada subvención, con lo que quedaba de ella. Es lo cobrado menos lo gastado antes. Si además tenía un cobro pendiente en la apertura, súmalo. Si una factura que ya debíais se iba a pagar con ella, súmala a lo gastado antes.
 2. **En la ficha de la subvención**: elígelo en **Pendientes de pago de la apertura**. Se hace una sola vez, y así la web sabe de quién es ese dinero.
 3. **Al gastarlo**: en cada gasto imputado a ella, elige el pendiente en **Cobra o paga un pendiente**. Al elegirlo, la imputación se rellena sola.
 4. **Al devolverlo**: apúntalo como **Reintegro** y elige también el pendiente. Baja con cada devolución, aunque sea en años distintos.
@@ -78,10 +78,12 @@ Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devol
 
 - **El pendiente baja solo con lo imputado a su subvención.** Lo que pase de lo que quedaba, los intereses y lo que pagáis por otro lado no lo bajan.
 - **Si una factura la pagan dos subvenciones** y las dos tienen un pendiente así, apunta una entrada por cada una. Cada entrada solo puede elegir un pendiente.
-- **Si el pendiente lleva algo más**, como una factura o lo que sobraba de otra subvención, la ficha no lo admite. Sepáralo antes con **Corregir la apertura**.
-- **Las facturas que ya debíais al abrir** no se eligen en la ficha, aunque las pague una subvención. Se pagan como cualquier otro pendiente.
-- **Para cambiar lo cobrado o lo gastado antes**, con el primer ejercicio abierto baja primero el pendiente en la apertura si ahora quedaba menos. Si ese ejercicio ya está cerrado o aprobado, cambia la ficha y da de baja lo que sobre en el pendiente.
-- **Para quitar el pendiente de la ficha**, quítalo antes de las entradas que lo saldan.
+- **Si el pendiente lleva algo más**, como una factura o lo que sobraba de otra subvención, la ficha no lo admite. Sepáralo antes con **Corregir la apertura**. El cierre del primer ejercicio lo recuerda.
+- **Si ese ejercicio ya está aprobado**, no se puede separar, y tampoco lo elijas en la ficha. Al gastar ese dinero, imputa el gasto como siempre y elige el pendiente, sin pasar de lo que sobraba. Al devolverlo, apunta el gasto en la partida "Reintegro de subvenciones" y elige el pendiente, pero no lo imputes. Las cuentas salen bien, aunque la ficha lo seguirá contando como remanente.
+- **Las facturas que ya debíais al abrir** no se eligen en la ficha. Si las paga la subvención, cuentan en **Gastado antes**. Al pagarlas, elige su pendiente y no imputes la entrada a la subvención, porque contaría dos veces.
+- **Si el cobro que sumaste no va a llegar**, el orden importa. Gasta o devuelve primero lo que sí teníais, eligiendo el pendiente de pago. Después da de baja el cobro y lo que quede por pagar.
+- **Para cambiar lo cobrado o lo gastado antes**, con el primer ejercicio abierto baja primero el pendiente en la apertura si ahora quedaba menos. Si alguna entrada ya saldaba más, quítaselo antes y vuelve a elegirlo después. Si ese ejercicio ya está cerrado o aprobado, cambia la ficha y da de baja lo que sobre en el pendiente.
+- **Para quitar el pendiente de la ficha**, quítalo antes de las entradas que lo saldan. Si está dado de baja, deshaz la baja.
 
 ## Los plazos
 

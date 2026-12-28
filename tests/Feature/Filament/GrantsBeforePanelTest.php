@@ -11,6 +11,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Treasury\Application\Authorization\TreasuryPermissions;
 use Modules\Treasury\Application\DTOs\GrantDataDTO;
+use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
 use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\EntryKind;
@@ -133,7 +134,7 @@ final class GrantsBeforePanelTest extends ModuleTestCase
             ->fillForm(['opening_to_pay' => []])
             ->call('save')
             ->assertHasFormErrors(['opening_to_pay'])
-            ->assertSee('Ya hay entradas que saldan ese pendiente. Quítalo antes de ellas.');
+            ->assertSee('Ese pendiente ya lo saldan algunas entradas o está dado de baja. Quítalo antes de las entradas, o deshaz la baja.');
     }
 
     public function test_giving_back_what_was_left_of_a_grant_settles_it(): void
@@ -185,10 +186,77 @@ final class GrantsBeforePanelTest extends ModuleTestCase
             ->assertDontSee($asked);
 
         $page->fillForm([...$form($this->aGrantWithMoneyLeft(5_000, isSaid: false)), 'concept' => 'Devolución', 'category_id' => $this->usual('Reintegro de subvenciones'), 'settles_pending_id' => $this->pendingCalled('Factura vieja')])
-            ->assertDontSee($asked)
+            // Choosing what is pending does not say how much of it is of the grant, and here it cannot be saved
+            ->assertSee([$asked, 'Un reintegro solo salda lo que sobraba de su subvención.'])
+            ->assertDontSee('Salda 30,00 €')
             ->call('create')
             ->assertNotified('Un reintegro solo salda lo que sobraba de su subvención. Si lo dejaste en la apertura, elígelo antes en la ficha de la subvención.');
         $this->assertSame(0, TreasuryEntryModel::query()->count());
+
+        // Spent it can be, whatever part of it is of the grant, so it is asked all the same
+        Livewire::test(CreateTreasuryEntry::class)
+            ->fillForm([...$form($this->aGrantWithMoneyLeft(3_000, isSaid: false)), 'settles_pending_id' => $this->pendingCalled('Factura vieja'), 'grants' => ['a' => ['grant_id' => TreasuryGrantModel::query()->where('reference', '2025/3000')->sole()->id, 'kind' => 'spent', 'amount' => '30']]])
+            ->assertSee([$asked, 'Salda 30,00 € y quedan 20,00 €.']);
+    }
+
+    /**
+     * 50 € are pending and 30 € were left of the grant. With the first year closed it can be opened again, and
+     * once it is approved nobody can split them
+     */
+    public function test_what_to_do_is_another_thing_once_the_opening_cannot_be_corrected(): void
+    {
+        $year = app(FiscalYearRepositoryInterface::class)->first() ?? $this->fail('There is one');
+        $grant = $this->aGrantWithMoneyLeft(3_000, isSaid: false);
+        $left = $this->pendingCalled('Factura vieja');
+        $says = fn (string $what) => Livewire::test(EditTreasuryGrant::class, ['record' => $grant->id])->fillForm(['opening_to_pay' => [$left]])->call('save')->assertHasFormErrors(['opening_to_pay'])->assertSee($what);
+        $entry = fn (string $kind) => Livewire::test(CreateTreasuryEntry::class)->fillForm(['kind' => 'expense', 'occurred_on' => '2027-02-01', 'amount' => '30', 'concept' => 'Una entrada', 'category_id' => $this->usual('Reintegro de subvenciones'), 'settles_pending_id' => $left, 'grants' => ['a' => ['grant_id' => $grant->id, 'kind' => $kind, 'amount' => '30']]]);
+        $says('Si incluye algo más, sepáralo en la apertura.');
+
+        $this->travelTo('2027-06-15 10:00:00');
+        $this->closed($year);
+        $says('Si incluye algo más, reabre el primer ejercicio y sepáralo en la apertura.');
+
+        $this->approveYear($year->id);
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $says('Si incluye algo más, ya no se puede separar, así que no lo elijas aquí.');
+        $tooLate = 'Puede que lo que sobraba de esta subvención (30,00 €) esté en un pendiente de la apertura con algo más, y ya no se puede separar.';
+        $entry('spent')->assertSee([$tooLate, 'Salda 30,00 € y quedan 20,00 €.'])->assertDontSee('elígelo antes en su ficha');
+        $refused = 'Un reintegro solo salda lo que sobraba de su subvención, y hay que elegirlo antes en su ficha. Si la ficha no lo admite porque lleva algo más, quita la imputación de esta entrada: saldará el pendiente igual. La ficha lo seguirá contando como remanente.';
+        $entry('repaid')->assertSee([$tooLate, $refused])->call('create')->assertNotified($refused)
+            // As it says
+            ->set('data.grants', [])
+            ->assertDontSee($tooLate)
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertSame(2_000, $this->leftOf($left));
+    }
+
+    /** While the opening can be corrected: afterwards nobody can split what has something else in it */
+    public function test_that_nobody_said_whose_what_is_to_be_paid_is_is_told_in_the_closing_of_the_first_year(): void
+    {
+        $year = app(FiscalYearRepositoryInterface::class)->first() ?? $this->fail('There is one');
+        $page = fn (string $id) => Livewire::test(ViewClosing::class, ['record' => $id])->assertOk();
+        $title = 'Puede que falte decir de quién es un pendiente de pago';
+        $this->aGrant();
+        $this->under(new GrantBefore(Money::fromCents(60_000), Money::fromCents(60_000)));
+        $page($year->id)->assertDontSee($title);
+
+        $this->aGrantWithMoneyLeft(5_000, isSaid: false);
+        $page($year->id)->assertSee([$title, 'De Ayuntamiento · 2025/5000 quedaba dinero sin gastar al abrir la tesorería, y la apertura tiene pagos pendientes sin subvención: Factura vieja.']);
+
+        // Paid already, it may have been that money all the same
+        $this->anEntry(cents: 5_000, on: '2026-02-01', settles: $this->pendingCalled('Factura vieja'));
+        $page($year->id)->assertSee($title);
+        $this->travelTo('2027-06-15 10:00:00');
+        $this->approved($year);
+        $page(app(FiscalYearServiceInterface::class)->openNext(null)->id)->assertDontSee($title);
+    }
+
+    public function test_what_was_left_already_said_is_not_told_in_the_closing(): void
+    {
+        $this->aGrantWithMoneyLeft(5_000);
+
+        Livewire::test(ViewClosing::class, ['record' => app(FiscalYearRepositoryInterface::class)->first()?->id])->assertDontSee('Puede que falte decir de quién es un pendiente de pago');
     }
 
     public function test_what_is_not_of_the_grant_is_told_before_saving(): void

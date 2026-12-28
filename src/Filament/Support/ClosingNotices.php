@@ -71,6 +71,7 @@ final class ClosingNotices
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
             self::toCollectTwice($accounts->grants, $grantsPage),
+            $year->isFirst() ? self::leftUnsaid($grantsPage) : null,
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
             self::named('grants_closed', array_values(array_map(
                 static fn (GrantOutcome $grant): string => $grant->label(),
@@ -153,6 +154,26 @@ final class ClosingNotices
             ->all());
 
         return $pendings === [] ? null : self::named('collected_twice', $names, $link, ['pendings' => self::listed($pendings)]);
+    }
+
+    /**
+     * Grants that had money left when the first year opened, while the opening has something to be paid that
+     * nobody says whose it is: it may be that money. Only in that year, since the opening cannot be corrected
+     * once it is approved
+     *
+     * @return Told|null
+     */
+    private static function leftUnsaid(string $link): ?array
+    {
+        $pendings = TreasuryPendingModel::query()->ofOpeningToPay()->whereNull('grant_id')->orderBy('sort')->get()
+            ->map(static fn (TreasuryPendingModel $pending): string => $pending->concept)
+            ->all();
+        $names = $pendings === [] ? [] : TreasuryGrantModel::query()->with('openingPendings')->where(static fn (Builder $query): Builder => $query->withBefore()->orWhereHas('openingPendings'))->orderBy('granter')->orderBy('reference')->get()
+            ->filter(static fn (TreasuryGrantModel $grant): bool => $grant->leftUnsaid()->isPositive())
+            ->map(static fn (TreasuryGrantModel $grant): string => $grant->label())
+            ->all();
+
+        return self::named('left_unsaid', array_values($names), $link, ['pendings' => self::listed(array_values($pendings))]);
     }
 
     /**

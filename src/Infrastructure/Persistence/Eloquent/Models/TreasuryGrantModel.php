@@ -133,6 +133,17 @@ final class TreasuryGrantModel extends Model
     }
 
     /**
+     * What was left of it without spending when the first year opened, while nobody has said that something
+     * the opening had to be paid is that money; nothing once it is said
+     */
+    public function leftUnsaid(): Money
+    {
+        $isSaid = $this->openingPendings->contains(static fn (TreasuryPendingModel $pending): bool => $pending->isLeftOfAGrant());
+
+        return Money::fromCents($isSaid ? 0 : max(0, $this->already()->cents - ($this->spent_before_cents ?? 0)));
+    }
+
+    /**
      * Whether the panel offers to delete it; the service has the last word. It asks nothing more of
      * a row read withExists(self::USES).
      */
