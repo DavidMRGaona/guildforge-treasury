@@ -164,6 +164,7 @@ final class ListTreasuryEntries extends ListRecords
                 TreasuryEntryModel::class,
                 fn (): array => LedgerExport::ofList($this)->sheets(),
                 LedgerExport::fileName(...),
+                LedgerExport::title(...),
             ),
             ChangeHistory::deletedEntries(),
             ...array_filter([$this->knowledgeGuideAction('treasury.panel.ledger')]),

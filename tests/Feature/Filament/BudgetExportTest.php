@@ -114,9 +114,11 @@ final class BudgetExportTest extends ModuleTestCase
         $this->anEntry(cents: 1_250, activityId: $activity->id);
         $page = Livewire::test(ViewTreasuryActivity::class, ['record' => $activity->id]);
 
-        $sheets = $this->workbook($this->export($page, 'xlsx'));
+        $bytes = $this->export($page, 'xlsx');
+        $sheets = $this->workbook($bytes);
 
         $page->assertFileDownloaded('presupuesto-jornadas-2026.xlsx');
+        $this->assertSame('Presupuesto Jornadas 2026', $this->titleOf($bytes));
         $this->assertSame(['Alquiler del local', 'Gasto', 300, 12.5, -287.5], $sheets['Previsto y real'][2]);
         $this->assertContains(['Actividad', 'Jornadas 2026'], $sheets['Datos']);
         $this->assertContains(['Versión 1', 'Versión 1, fijada'], $sheets['Datos']);

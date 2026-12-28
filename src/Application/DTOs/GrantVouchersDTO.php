@@ -75,7 +75,7 @@ final readonly class GrantVouchersDTO
      */
     public function fingerprint(): string
     {
-        return hash('sha256', serialize(array_map(static fn (GrantVoucherDTO $line): array => [
+        return hash('sha256', serialize([$this->grant, array_map(static fn (GrantVoucherDTO $line): array => [
             $line->expense->entryId,
             $line->expense->paidOn->format('Y-m-d'),
             $line->expense->category,
@@ -88,6 +88,6 @@ final readonly class GrantVouchersDTO
             $line->voucher?->issuedOn?->format('Y-m-d'),
             $line->voucher?->issuerTaxId,
             $line->file()?->path,
-        ], $this->lines)));
+        ], $this->lines)]));
     }
 }

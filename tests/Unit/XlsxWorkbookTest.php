@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Unit;
 
+use DOMDocument;
 use Generator;
 use Modules\Treasury\Infrastructure\Export\ExportSheet;
 use Modules\Treasury\Infrastructure\Export\XlsxWorkbook;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use ZipArchive;
 
 final class XlsxWorkbookTest extends TestCase
 {
@@ -36,7 +38,7 @@ final class XlsxWorkbookTest extends TestCase
             yield ['Ana Ejemplo'];
         };
 
-        $this->assertStringStartsWith('PK', (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], $rows())]));
+        $this->assertStringStartsWith('PK', (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], $rows())], 'Libro'));
         $this->assertSame([1, []], [$during, $this->left()]);
     }
 
@@ -48,7 +50,7 @@ final class XlsxWorkbookTest extends TestCase
         };
 
         try {
-            (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], $rows())]);
+            (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], $rows())], 'Libro');
             $this->fail('It was written');
         } catch (RuntimeException $exception) {
             $this->assertSame('Half way', $exception->getMessage());
@@ -70,7 +72,7 @@ final class XlsxWorkbookTest extends TestCase
         touch($elsewhere, time() - 7_200);
         symlink($elsewhere, $this->root.'/treasury-export-link');
 
-        (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], [['Uno']])]);
+        (new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], [['Uno']])], 'Libro');
 
         $this->assertSame(['elsewhere', 'treasury-export-link', 'treasury-export-new'], $this->left());
         $this->assertFileExists($elsewhere.'/kept');
@@ -80,6 +82,62 @@ final class XlsxWorkbookTest extends TestCase
         unlink($this->root.'/treasury-export-new/part');
         rmdir($elsewhere);
         rmdir($this->root.'/treasury-export-new');
+    }
+
+    /**
+     * Whoever opens it, or an office that receives it, reads which document it is and nobody's name
+     */
+    public function test_its_properties_say_which_document_it_is_and_nothing_else(): void
+    {
+        $parts = $this->parts((new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], [['Uno']])], 'Cuentas anuales de 2026'));
+
+        foreach ($parts as $name => $part) {
+            $this->assertDoesNotMatchRegularExpression('/openspout|untitled/i', $part, $name);
+        }
+        $core = $this->read($parts['docProps/core.xml']);
+        $this->assertSame(['Cuentas anuales de 2026', '', ''], [$this->property($core, 'title'), $this->property($core, 'creator'), $this->property($core, 'lastModifiedBy')]);
+        $this->assertSame('', $this->property($this->read($parts['docProps/app.xml']), 'Application'));
+    }
+
+    public function test_a_title_somebody_wrote_never_breaks_it(): void
+    {
+        $title = "Presupuesto \u{1}Dados & <b>\"tablero\"</b>\u{FFFE}\u{FFFF}\x1F\n'uno'";
+
+        $parts = $this->parts((new XlsxWorkbook($this->root))->bytes([new ExportSheet('Libro', ['Concepto'], [['Uno']])], $title));
+
+        $this->assertSame('Presupuesto Dados & <b>"tablero"</b> \'uno\'', $this->property($this->read($parts['docProps/core.xml']), 'title'));
+    }
+
+    /**
+     * @return array<string, string> by its name inside
+     */
+    private function parts(string $bytes): array
+    {
+        $path = $this->root.'/book.xlsx';
+        file_put_contents($path, $bytes);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $parts = [];
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $parts[(string) $zip->getNameIndex($index)] = (string) $zip->getFromIndex($index);
+        }
+        $zip->close();
+        unlink($path);
+
+        return $parts;
+    }
+
+    private function read(string $xml): DOMDocument
+    {
+        $document = new DOMDocument;
+        $this->assertTrue($document->loadXML($xml), 'It cannot be opened');
+
+        return $document;
+    }
+
+    private function property(DOMDocument $document, string $name): string
+    {
+        return (string) $document->getElementsByTagNameNS('*', $name)->item(0)?->textContent;
     }
 
     /**

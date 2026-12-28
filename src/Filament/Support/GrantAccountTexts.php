@@ -158,7 +158,12 @@ final class GrantAccountTexts
 
     public static function fileName(GrantAccountDTO $account): string
     {
-        return Str::limit(Str::slug(self::text('file').' '.$account->grant->label()), 100, '');
+        return Str::limit(Str::slug(self::title($account)), 100, '');
+    }
+
+    public static function title(GrantAccountDTO $account): string
+    {
+        return Str::ucfirst(self::text('file')).' '.$account->grant->label();
     }
 
     /**

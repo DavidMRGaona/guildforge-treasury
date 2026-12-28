@@ -73,6 +73,11 @@ final class LedgerExport
         return Str::slug(self::text('file')).'-'.app(TimezoneServiceInterface::class)->today()->format('Y-m-d');
     }
 
+    public static function title(): string
+    {
+        return Str::ucfirst(self::text('file')).' '.app(TimezoneServiceInterface::class)->today()->format('d/m/Y');
+    }
+
     /**
      * The entries first: the other sheet says what they added up to
      *

@@ -71,6 +71,8 @@ final class ClosingExport
                 return $format === ExportAction::CSV ? [self::figures($closing)] : self::sheets($closing, $year->annualAccounts()->first());
             },
             static fn (?Model $record): string => self::fileName(self::year($record)),
+            // As the sheet to print is headed
+            static fn (?Model $record): string => AnnualAccountsTexts::text('title', ['year' => self::year($record)->label]),
         )->visible(static fn (ViewClosing $livewire): bool => $livewire->isReadable());
     }
 

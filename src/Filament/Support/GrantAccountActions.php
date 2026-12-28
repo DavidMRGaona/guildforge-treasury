@@ -54,7 +54,7 @@ final class GrantAccountActions
                     return $account ??= app(GrantAccountInterface::class)->of($record->id);
                 };
 
-                return ExportAction::download(static fn (): array => GrantAccountTexts::sheets($read()), static fn (): string => GrantAccountTexts::fileName($read()));
+                return ExportAction::download(static fn (): array => GrantAccountTexts::sheets($read()), static fn (): string => GrantAccountTexts::fileName($read()), static fn (): string => GrantAccountTexts::title($read()));
             });
     }
 
