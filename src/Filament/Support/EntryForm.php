@@ -189,6 +189,7 @@ final class EntryForm
 
             SettleFields::section(),
             GrantShareFields::section(),
+            SettleFields::reminder(),
             GrantShareFields::dropped(),
 
             Section::make(TreasuryTexts::text('vouchers.title'))

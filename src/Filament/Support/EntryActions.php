@@ -233,7 +233,7 @@ final class EntryActions
             // The shares are not always in sight, and nothing may be refused without a word
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             // Nor is what it settles
-            EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares,
+            EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares, EntryRefusal::RepaysNotOfOpening, EntryRefusal::RepaysSeveral, EntryRefusal::RepaysNothingLeft, EntryRefusal::SettlesOfOthers,
             EntryRefusal::ChangedMeanwhile, EntryRefusal::Forgotten, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }

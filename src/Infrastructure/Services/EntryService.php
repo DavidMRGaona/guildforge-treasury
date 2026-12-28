@@ -116,7 +116,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
             $this->refuse(hash_equals($entry->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $this->refuse($this->sharesRefusal(null, $entry));
-            $this->refuse($entry->isReversal() && ! $this->settling->mayBeSettledAgain($entry) ? EntryRefusal::PendingSettled : null);
+            $this->refuse($entry->isReversal() ? $this->settling->refusalToSettleAgain($entry) : null);
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -166,7 +166,9 @@ final readonly class EntryService implements EntryServiceInterface
                 $this->refuse($left->cents === $read->cents && $left->isPositive() ? null : EntryRefusal::ChangedMeanwhile);
                 $this->refuse(! in_array(GrantShareKind::Spent, $before->shareKinds(), true) || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
                 $this->refuse(! $had instanceof GrantShare && count($before->grants->shares) >= GrantShareList::MAX ? EntryRefusal::TooManyGrants : null);
-                $after = $before->sharedAs($before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero()))));
+                $grants = $before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero())));
+                $this->refuse($before->settles instanceof SettledPending && ! $grants->maySettle() ? EntryRefusal::RepaysSeveral : null);
+                $after = $before->sharedAs($grants);
                 $this->refuse($this->sharesRefusal($after, $before));
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
@@ -189,8 +191,13 @@ final readonly class EntryService implements EntryServiceInterface
                 $year = $this->yearOf($before);
                 $this->refuse($this->stateRefusal($year));
                 $this->refuse($before->amount->cents === $amounts[$before->id]->cents && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
-                $this->refuse($this->settlesAndShares($before->grants) ? EntryRefusal::SettlesAndShares : null);
-                $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $year, null));
+
+                try {
+                    $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $before->grants, $year, null));
+                } catch (EntryRefusedException $refused) {
+                    throw EntryRefusedException::because($refused->reason, $before->id);
+                }
+
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $before->id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
             }
@@ -390,11 +397,10 @@ final readonly class EntryService implements EntryServiceInterface
         // Said as what it is, before it is no entry at all
         $this->refuse($grants->total()->cents > $data->amount->cents ? EntryRefusal::SharedTooMuch : null);
         $settles = match (true) {
-            $undoes instanceof Entry => $this->settling->undone($undoes, $data->amount, $before),
+            $undoes instanceof Entry => $this->settling->undone($undoes, $data->amount, $grants, $before),
             $data->settlesPendingId === null || ! $data->kind->takesActivity() => null,
-            default => $this->settling->settle($data->settlesPendingId, $data->settlesWhole, $data->kind, $data->amount, $year, $before),
+            default => $this->settling->settle($data->settlesPendingId, $data->settlesWhole, $data->kind, $data->amount, $grants, $year, $before),
         };
-        $this->refuse($settles instanceof SettledPending && $this->settlesAndShares($grants) ? EntryRefusal::SettlesAndShares : null);
 
         return new Entry(
             id: $id,
@@ -416,11 +422,6 @@ final readonly class EntryService implements EntryServiceInterface
             paymentId: $before?->paymentId,
             settles: $settles,
         );
-    }
-
-    private function settlesAndShares(GrantShareList $grants): bool
-    {
-        return array_any($grants->shares, static fn (GrantShare $share): bool => $share->kind !== GrantShareKind::Spent);
     }
 
     /**

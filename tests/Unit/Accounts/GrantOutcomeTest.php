@@ -29,6 +29,8 @@ final class GrantOutcomeTest extends TestCase
         yield 'not closed' => [['received' => 1_000, 'spent' => 600, 'position' => -400, 'open' => true], 0];
         yield 'left over of the opening' => [['already' => 1_000, 'spentBefore' => 600, 'position' => 0], 0];
         yield 'given up of the opening' => [['already' => 1_000, 'received' => 600, 'spent' => 500, 'lost' => 1_000, 'position' => 0], 100];
+        // 1.000 € with 600 € spent, given back 400 € and the first 100 € of them undone: they are pending again
+        yield 'pending again as the opening had it' => [['already' => 1_000, 'spentBefore' => 600, 'repaid' => 400, 'granted' => 500, 'toPay' => 100, 'position' => 0], 0];
         yield 'over what was granted' => [['received' => 1_200, 'spent' => 1_200, 'position' => 0], 200];
     }
 
@@ -40,13 +42,13 @@ final class GrantOutcomeTest extends TestCase
     {
         $euros = static fn (string $key): Money => Money::fromCents((int) ($data[$key] ?? 0) * 100);
         $copy = new GrantOutcome(
-            'a', 'Ayuntamiento', '2026/14', 'Jornadas', ($data['open'] ?? false) ? GrantStatus::Granted : GrantStatus::Closed, Money::fromCents(100_000), null,
-            received: $euros('received'), spent: $euros('spent'), repaid: Money::zero(),
-            receivedUntil: $euros('received'), spentUntil: $euros('spent'), repaidUntil: Money::zero(),
-            income: Money::zero(), earnedBefore: $euros('already'), earned: $euros('position')->plus($euros('already'))->plus($euros('received')), position: $euros('position'),
+            'a', 'Ayuntamiento', '2026/14', 'Jornadas', ($data['open'] ?? false) ? GrantStatus::Granted : GrantStatus::Closed, isset($data['granted']) ? $euros('granted') : Money::fromCents(100_000), null,
+            received: $euros('received'), spent: $euros('spent'), repaid: $euros('repaid'),
+            receivedUntil: $euros('received'), spentUntil: $euros('spent'), repaidUntil: $euros('repaid'),
+            income: Money::zero(), earnedBefore: $euros('already'), earned: $euros('position')->plus($euros('already'))->plus($euros('received'))->minus($euros('repaid')), position: $euros('position'),
             already: $euros('already'), spentBefore: $euros('spentBefore'),
         );
 
-        $this->assertSame($letGo * 100, $copy->letGo($euros('lost'))->cents);
+        $this->assertSame($letGo * 100, $copy->letGo($euros('lost'), $euros('toPay'))->cents);
     }
 }
