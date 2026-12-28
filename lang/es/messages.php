@@ -1612,7 +1612,9 @@ return [
                 'adjustments' => 'Ajustes',
                 'year' => 'Ejercicio',
                 'amount' => 'Importe',
+                'amount_of' => 'Importe de :year',
                 'section' => 'Apartado',
+                'detail' => 'Detalle',
                 'concept' => 'Concepto',
                 'of_year' => 'De qué ejercicio',
                 'planned' => 'Previsto',
@@ -1651,6 +1653,13 @@ return [
             'closed_on' => 'Cerradas el',
             'assembly_on' => 'Fecha de la asamblea',
             'minutes' => 'Acta',
+            'previous' => 'Ejercicio anterior',
+        ],
+        'previous' => [
+            'waiting' => 'Las cifras de :year están pendientes de que las apruebe la asamblea.',
+            'open' => 'No se compara con :year porque ese ejercicio sigue abierto.',
+            'outdated' => 'No se compara con :year porque su libro cambió después de cerrarlo.',
+            'unreadable' => 'No se compara con :year porque no se puede leer la copia de sus cuentas.',
         ],
         'standings' => [
             'open' => 'Provisionales, con el ejercicio abierto',

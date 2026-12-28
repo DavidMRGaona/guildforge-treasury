@@ -76,7 +76,8 @@ Ayuda a cumplir la obligación de llevar una contabilidad que refleje la imagen 
     - Dice siempre cómo están las cuentas. Con el ejercicio abierto, "Provisional" en todas las páginas y sin huecos para firmar. Si el libro ha cambiado después de cerrar, también lo dice y tampoco se firma.
     - No lleva conceptos de pendientes ni nombres de préstamos, fianzas o fondos: esas cantidades salen sumadas por apartado y año. La memoria y las actas salen tal como se escribieron.
     - Todo sale de la copia guardada al cerrar. Si no se puede leer, se dice y no se calcula nada en su lugar.
-  - Las cuentas se exportan en Excel, con una hoja por apartado y otra con el detalle del balance, que sí lleva los conceptos y no es para publicar, y en CSV, solo con cifras.
+    - Desde el segundo ejercicio, la cuenta de resultados y el balance llevan al lado las cifras del anterior, por líneas del modelo y por apartados. Salen de la copia con que se cerró. Si sigue abierto, está desfasado o su copia no se puede leer, no hay columna y se dice por qué. Si la asamblea no lo ha aprobado todavía, también se dice.
+  - Las cuentas se exportan en Excel, con una hoja por apartado y otra con el detalle del balance, que sí lleva los conceptos y no es para publicar, y en CSV, solo con cifras. Las dos llevan también las del ejercicio anterior. En el CSV van al final, sin cambiar las filas de siempre.
 - **Cuentas de tesorería** (cajas y bancos), en *Catálogos*, con su saldo y el último día en que se comprobó sin diferencia.
 - **Comprobar saldo**, en cada cuenta: se escribe lo que hay de verdad al acabar un día (el efectivo contado o lo que da el banco) y se compara con el libro.
   - Se guarda quién la hizo, la nota y lo que decía el libro. No apunta nada: una diferencia se enseña y lleva a las entradas de esa cuenta.

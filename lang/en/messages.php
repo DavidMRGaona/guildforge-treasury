@@ -1612,7 +1612,9 @@ return [
                 'adjustments' => 'Adjustments',
                 'year' => 'Fiscal year',
                 'amount' => 'Amount',
+                'amount_of' => 'Amount of :year',
                 'section' => 'Section',
+                'detail' => 'Detail',
                 'concept' => 'Concept',
                 'of_year' => 'Of which year',
                 'planned' => 'Expected',
@@ -1651,6 +1653,13 @@ return [
             'closed_on' => 'Closed on',
             'assembly_on' => 'Date of the general assembly',
             'minutes' => 'Minutes',
+            'previous' => 'Previous year',
+        ],
+        'previous' => [
+            'waiting' => 'The figures of :year are waiting for the general assembly to approve them.',
+            'open' => 'It is not compared with :year because that year is still open.',
+            'outdated' => 'It is not compared with :year because its ledger changed after it was closed.',
+            'unreadable' => 'It is not compared with :year because the copy of its accounts cannot be read.',
         ],
         'standings' => [
             'open' => 'Provisional, with the year open',

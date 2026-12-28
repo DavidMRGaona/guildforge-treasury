@@ -75,6 +75,15 @@ Si después de cerrar cambia una cuota, el ejercicio queda como **Cerrado, desfa
 
 La hoja lleva la cuenta de resultados, el balance, el presupuesto comparado con lo que ha habido, las actividades, las subvenciones y la memoria. Con el ejercicio cerrado o aprobado tiene sitio para las firmas. Mientras esté abierto dice **PROVISIONAL** y no lo tiene, y tampoco si está desfasado.
 
+Desde el segundo ejercicio, la cuenta de resultados y el balance llevan al lado una columna con las cifras del anterior. Salen de la copia que se guardó al cerrarlo, así que no cambian aunque cambie el libro.
+
+- Se comparan las líneas del modelo, los apartados del balance y los totales. Las partidas y las cuentas van debajo, sin cifra del año anterior, porque pueden cambiar de nombre.
+- Lo que solo hubo un año sale con 0,00 € en el otro.
+- Si la asamblea no ha aprobado todavía el ejercicio anterior, la hoja lo dice en **Ejercicio anterior**.
+- Si sigue abierto, está desfasado o no se puede leer su copia, no hay columna y ahí mismo dice por qué.
+
+El Excel y el CSV llevan las mismas cifras. En el CSV van al final, como "Importe de 2026".
+
 | Quieres… | Usa |
 |---|---|
 | Llevarla a la asamblea, firmarla o publicarla | **Ver e imprimir** |

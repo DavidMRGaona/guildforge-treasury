@@ -40,6 +40,7 @@
                     $accounts = $closing->accounts;
                     $result = $accounts->result;
                     $balance = $accounts->balance;
+                    $years = $previous === null ? [$text('columns.amount')] : [$accounts->year, $previous->year];
                     $grants = AnnualAccountsTexts::grants($accounts->grants);
                     $activities = array_filter($accounts->activities, static fn ($activity): bool => $activity->isOfYear());
                 @endphp
@@ -59,23 +60,31 @@
                 </dl>
 
                 <h2>1. {{ $text('parts.result') }}</h2>
-                <table>
+                <div @if ($previous !== null) class="scroll compared" role="region" tabindex="0" aria-label="{{ $text('parts.result') }}" @endif><table>
                     <thead>
                         <tr>
                             <th scope="col">{{ $text('columns.line') }}</th>
-                            <th scope="col" class="number">{{ $text('columns.amount') }}</th>
+                            @foreach ($years as $year)
+                                <th scope="col" class="number">{{ $year }}</th>
+                            @endforeach
                         </tr>
                     </thead>
-                    @foreach (AnnualAccountsTexts::result($result) as $line)
+                    @foreach (AnnualAccountsTexts::result($result, $previous?->result) as $line)
                         <tbody>
                             <tr class="line">
                                 <th scope="rowgroup">{{ $line['line'] }}</th>
                                 <td class="number">{{ $money($line['amount']) }}</td>
+                                @if ($previous !== null)
+                                    <td class="number">{{ $money($line['previous']) }}</td>
+                                @endif
                             </tr>
                             @foreach ($line['categories'] as [$name, $amount])
                                 <tr class="part">
                                     <td>{{ $name }}</td>
                                     <td class="number">{{ $money($amount) }}</td>
+                                    @if ($previous !== null)
+                                        <td></td>
+                                    @endif
                                 </tr>
                             @endforeach
                         </tbody>
@@ -84,37 +93,44 @@
                         <tr>
                             <td>{{ $closingText('totals.surplus') }}</td>
                             <td class="number">{{ $money($result->surplus()) }}</td>
+                            @if ($previous !== null)
+                                <td class="number">{{ $money($previous->result->surplus()) }}</td>
+                            @endif
                         </tr>
                     </tfoot>
-                </table>
+                </table></div>
 
                 <h2>2. {{ $text('parts.balance') }}</h2>
-                <table>
+                <div @if ($previous !== null) class="scroll compared" role="region" tabindex="0" aria-label="{{ $text('parts.balance') }}" @endif><table>
                     <thead>
                         <tr>
                             <th scope="col">{{ $text('columns.section') }}</th>
-                            <th scope="col" class="number">{{ $text('columns.amount') }}</th>
+                            @foreach ($years as $year)
+                                <th scope="col" class="number">{{ $year }}</th>
+                            @endforeach
                         </tr>
                     </thead>
-                    @foreach ([
-                        [AnnualAccountsTexts::side($balance, true), $closingText('totals.assets'), $balance->assets()],
-                        [AnnualAccountsTexts::side($balance, false), $closingText('totals.debts'), $balance->debts()],
-                        [AnnualAccountsTexts::own($balance), $closingText('totals.net_worth'), $balance->netWorth()],
-                    ] as [$rows, $total, $sum])
+                    @foreach (AnnualAccountsTexts::balance($balance, $previous?->balance) as $side)
                         <tbody class="whole">
-                            @foreach ($rows as [$name, $amount])
-                                <tr>
-                                    <td>{{ $name }}</td>
-                                    <td class="number">{{ $money($amount) }}</td>
+                            @foreach ($side['rows'] as $row)
+                                <tr @class(['part' => $row['section'] !== null])>
+                                    <td>{{ $row['name'] }}</td>
+                                    <td class="number">{{ $money($row['amount']) }}</td>
+                                    @if ($previous !== null)
+                                        <td class="number">{{ $row['previous'] === null ? '' : $money($row['previous']) }}</td>
+                                    @endif
                                 </tr>
                             @endforeach
                             <tr class="subtotal">
-                                <td>{{ $total }}</td>
-                                <td class="number">{{ $money($sum) }}</td>
+                                <td>{{ $side['total'] }}</td>
+                                <td class="number">{{ $money($side['amount']) }}</td>
+                                @if ($previous !== null)
+                                    <td class="number">{{ $money($side['previous']) }}</td>
+                                @endif
                             </tr>
                         </tbody>
                     @endforeach
-                </table>
+                </table></div>
 
                 <h2>3. {{ $text('parts.budget') }}</h2>
                 <p class="text">{{ AnnualAccountsTexts::budget($accounts->budget) }}</p>

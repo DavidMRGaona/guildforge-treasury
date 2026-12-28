@@ -6,6 +6,7 @@ namespace Modules\Treasury\Application\Services;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Modules\Treasury\Application\DTOs\PreviousAccountsDTO;
 use Modules\Treasury\Application\DTOs\YearAccountsDTO;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
@@ -30,6 +31,14 @@ interface ClosingServiceInterface
      *                                            from, cannot be read; it may still be reopened
      */
     public function show(string $fiscalYearId): YearAccountsDTO;
+
+    /**
+     * What the year before was closed with, to tell the accounts of this one next to it: never worked
+     * out, so there are none while it is open, out of date or cannot be read. Null for the first year.
+     *
+     * @throws FiscalYearNotFoundException
+     */
+    public function previous(string $fiscalYearId): ?PreviousAccountsDTO;
 
     /**
      * Why it cannot be closed now, if it cannot, whatever its figures say
