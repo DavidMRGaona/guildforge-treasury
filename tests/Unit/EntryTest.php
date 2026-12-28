@@ -219,7 +219,6 @@ final class EntryTest extends TestCase
             'with a transfer' => [['kind' => EntryKind::Transfer, 'toAccountId' => 'cash', 'categoryId' => null, 'settles' => self::settles(100)]],
             'with a loan' => [['kind' => EntryKind::Equity, 'movement' => EquityMovement::LoanRepaid, 'settles' => self::settles(100)]],
             'with what is received of a grant' => [['kind' => EntryKind::Income, 'settles' => self::settles(100), 'grants' => self::shares(GrantShareKind::Received, 100)]],
-            'with what is given back of several grants' => [['settles' => self::settles(100), 'grants' => new GrantShareList([new GrantShare('one', GrantShareKind::Repaid, Money::fromCents(50)), new GrantShare('other', GrantShareKind::Repaid, Money::fromCents(50))])]],
         ];
     }
 
@@ -239,14 +238,6 @@ final class EntryTest extends TestCase
         $entry = $this->entry(['settles' => self::settles(1_050), 'grants' => self::shares(GrantShareKind::Spent, 1_050)]);
 
         $this->assertSame(1_050, $entry->sharedAs($entry->grants)->settles?->amount->cents);
-    }
-
-    public function test_what_is_given_back_of_a_grant_may_settle_something_pending_and_its_interest_does_not(): void
-    {
-        $entry = $this->entry(['settles' => self::settles(1_000), 'grants' => self::shares(GrantShareKind::Repaid, 1_000)]);
-
-        $this->assertSame([1_000, false], [Entry::amountThatSettles($entry->amount, $entry->grants)->cents, $entry->settlesForLess()]);
-        $this->assertTrue($entry->settling(self::settles(1_001))->settlesForLess());
     }
 
     public function test_what_it_settles_is_part_of_what_was_read_and_of_what_is_told(): void

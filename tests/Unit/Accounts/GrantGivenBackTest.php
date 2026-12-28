@@ -4,12 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Treasury\Tests\Unit\Accounts;
 
-use Modules\Treasury\Domain\Entities\Entry;
-use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRecognition;
-use Modules\Treasury\Domain\ValueObjects\Accounts\OpeningGivenBack;
-use Modules\Treasury\Domain\ValueObjects\GrantShare;
-use Modules\Treasury\Domain\ValueObjects\GrantShareList;
+use Modules\Treasury\Domain\ValueObjects\Accounts\OpeningToPay;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\SettledPending;
 use Modules\Treasury\Tests\Support\GrantOnPaper;
@@ -18,8 +14,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * What was left of a grant when the first year opened, said there as something to be paid and given
- * back since, alone or in one thing pending with money of another grant and a bill. What is still
- * pending and what both grants owe, together, are what is owed on paper.
+ * back since, alone or with what was left of another grant and a bill. What is still pending and what
+ * both grants owe, together, are what is owed on paper.
  *
  * @phpstan-type Back array{repaid: int, settled: int}
  * @phpstan-type Of array{before: int, came: int, spent: int, granted: int, mine: int, repaid: int, in: int, back: int, settled: int, backs: list<Back>, paper: GrantOnPaper}
@@ -74,25 +70,6 @@ final class GrantGivenBackTest extends TestCase
 
         $this->assertGreaterThan(2_000, $compared - $odd);
         $this->assertGreaterThan(2_000, $odd);
-    }
-
-    /**
-     * In cents: what is left of each, what is still pending and which grants settle it by giving money back
-     */
-    public function test_what_is_still_pending_of_a_grant_is_what_is_left_of_it_and_never_more_than_there_is(): void
-    {
-        $this->assertSame([], OpeningGivenBack::stillPendingOf([], [], []));
-        $this->assertSame(['a' => 300, 'b' => 100], OpeningGivenBack::stillPendingOf(['a' => 300, 'b' => 100], ['x' => 500], ['x' => ['a', 'b']]));
-        // More was settled of it than was left
-        $this->assertSame(['a' => 0], OpeningGivenBack::stillPendingOf(['a' => -100], ['x' => 500], ['x' => ['a']]));
-        // Something else took some of it, or nobody waits for it any more
-        $this->assertSame(['a' => 200], OpeningGivenBack::stillPendingOf(['a' => 300], ['x' => 200], ['x' => ['a']]));
-        $this->assertSame(['a' => 0], OpeningGivenBack::stillPendingOf(['a' => 300], ['x' => 0], ['x' => ['a']]));
-        // Of the 150 only 120 are still pending: nobody says whose the 30 were
-        $this->assertSame(['a' => 70, 'b' => 20], OpeningGivenBack::stillPendingOf(['a' => 100, 'b' => 50], ['x' => 120], ['x' => ['a', 'b']]));
-        // In two things pending, it is no more than what is left of it
-        $this->assertSame(['a' => 300], OpeningGivenBack::stillPendingOf(['a' => 300], ['x' => 200, 'y' => 250], ['x' => ['a'], 'y' => ['a']]));
-        $this->assertSame(['a' => 250], OpeningGivenBack::stillPendingOf(['a' => 300], ['x' => 200, 'y' => 50], ['x' => ['a'], 'y' => ['a']]));
     }
 
     /**
@@ -170,14 +147,15 @@ final class GrantGivenBackTest extends TestCase
         $paper = $of['paper'];
 
         if (str_starts_with($step, 'back')) {
-            [$repaid, $interest] = [(int) substr($step, 5, 3), str_ends_with($step, 'interest') ? 20 : 0];
+            $repaid = (int) substr($step, 5, 3);
 
             if ($repaid > $paper->kept) {
                 return null;
             }
 
             $isOdd = $repaid > $paper->owed(null);
-            $settled = $of['mine'] === 0 ? 0 : $this->settled($repaid, $repaid + $interest, $of['mine']);
+            // The interest settles nothing
+            $settled = min($repaid, $of['mine']);
             $paper->isGivenBack($repaid, 0);
 
             return [$this->settling([...$of, 'repaid' => $of['repaid'] + $repaid, 'back' => $of['back'] + $repaid, 'settled' => $of['settled'] + $settled, 'backs' => [...$of['backs'], ['repaid' => $repaid, 'settled' => $settled]]], $settled), $settled, $isOdd];
@@ -228,34 +206,22 @@ final class GrantGivenBackTest extends TestCase
     }
 
     /**
-     * What an entry that gives money back settles, as the ledger says
-     */
-    private function settled(int $repaid, int $amount, int $left): int
-    {
-        $grants = new GrantShareList([new GrantShare('grant', GrantShareKind::Repaid, $this->euros($repaid))]);
-
-        return intdiv(SettledPending::amountOf(Entry::amountThatSettles($this->euros($amount), $grants), $this->euros($left), false)->cents, 100);
-    }
-
-    /**
      * @param  list<Year>  $years
      */
     private function compare(array $years, string $case): void
     {
         [$was, $wasClosed] = [['a' => 0, 'b' => 0], 0];
         $end = $years[count($years) - 1];
-        $againInTheEnd = $this->stillPending($end);
         $kept = $end['a']['paper']->kept;
         $stays = max(0, $kept - $end['a']['paper']->spent) - $end['a']['mine'];
 
         foreach ($years as $number => $year) {
-            $again = $this->stillPending($year);
             $in = $case.', year '.($number + 1);
             $shown = $year['pending'];
 
             foreach (['a', 'b'] as $name) {
                 $of = $year[$name];
-                $told = $this->grant($of, $was[$name], isClosed: false, end: $of, again: $again[$name] ?? 0, againInAll: $again[$name] ?? 0);
+                $told = $this->grant($of, $was[$name], isClosed: false, end: $of);
                 $position = intdiv($told->position()->cents, 100);
                 $shown -= $position;
 
@@ -285,7 +251,7 @@ final class GrantGivenBackTest extends TestCase
             // Closed in the end, with every year still open: what stays is owed to nobody, and what is pending is
             // until somebody gives it up. Below zero, it is still to come in later
             $of = $year['a'];
-            $told = $this->grant($of, $wasClosed, isClosed: true, end: $end['a'], again: $again['a'] ?? 0, againInAll: $againInTheEnd['a'] ?? 0);
+            $told = $this->grant($of, $wasClosed, isClosed: true, end: $end['a']);
             $wasClosed = intdiv($told->position()->cents, 100);
             $owed = $of['paper']->owed($kept);
             $owed = $owed < 0 ? $of['mine'] + $owed : max($of['mine'], $owed - max(0, $stays));
@@ -297,27 +263,16 @@ final class GrantGivenBackTest extends TestCase
     }
 
     /**
-     * @param  Year  $year
-     * @return array<string, int>
-     */
-    private function stillPending(array $year): array
-    {
-        $givers = array_values(array_filter(['a', 'b'], static fn (string $name): bool => $year[$name]['backs'] !== []));
-
-        return OpeningGivenBack::stillPendingOf(['a' => $year['a']['mine'], 'b' => $year['b']['mine']], ['pending' => $year['pending']], $givers === [] ? [] : ['pending' => $givers]);
-    }
-
-    /**
      * @param  Of  $of
      * @param  Of  $end  how it is the last day that is known
      */
-    private function grant(array $of, int $was, bool $isClosed, array $end, int $again, int $againInAll): GrantRecognition
+    private function grant(array $of, int $was, bool $isClosed, array $end): GrantRecognition
     {
         return new GrantRecognition(
             granted: $this->euros($of['granted']), isGrantedByThen: true, isClosed: $isClosed, received: $this->euros($of['came']), spent: $this->euros($of['spent']), repaid: $this->euros($of['repaid']),
             receivedInYear: $this->euros($of['in']), repaidInYear: $this->euros($of['back']), receivedInAll: $this->euros($end['came']), repaidInAll: $this->euros($end['repaid']), spentInAll: $this->euros($end['spent']),
             earnedBefore: $this->euros($was + $of['came'] - $of['in'] - $of['repaid'] + $of['back']), already: $this->euros($of['before']), lost: Money::zero(), lostInAll: Money::zero(),
-            givenBack: new OpeningGivenBack($this->euros($again), $this->euros($againInAll), $this->euros($of['settled'])),
+            toPay: new OpeningToPay($this->euros($of['mine']), $this->euros($end['mine']), $this->euros($of['settled'])),
         );
     }
 

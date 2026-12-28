@@ -28,6 +28,8 @@ use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\MoneyLeftOver;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\TreasuryWriteLock;
 
@@ -51,7 +53,7 @@ final readonly class GrantService implements GrantServiceInterface
             $this->lock->acquire();
             $grant = $this->grant(Str::uuid7()->toString(), $data);
             $this->refuse($this->takesNewThings($grant->activityId) ? null : GrantRefusal::ActivityUnavailable);
-            $this->refuse($this->beforeRefusal($grant));
+            $this->refuse($this->beforeRefusal($grant, new GrantBefore));
             $this->grants->save($grant);
             $this->refuseMoneyLeft($grant, $data);
             $this->changes->add(ChangeSubject::Grant, $grant->id, ChangeAction::Created, [], $actorId);
@@ -68,7 +70,7 @@ final readonly class GrantService implements GrantServiceInterface
             $before = $this->find($id);
             $this->refuse(hash_equals($before->fingerprint(), $read) ? null : GrantRefusal::ChangedMeanwhile);
             $after = $this->grant($id, $data);
-            $this->refuse($this->activityRefusal($before, $after) ?? $this->statusRefusal($after) ?? $this->beforeRefusal($after));
+            $this->refuse($this->activityRefusal($before, $after) ?? $this->statusRefusal($after) ?? $this->beforeRefusal($after, $before->before));
             $changes = $before->changesTo($after, $this->names());
             // Whoever closed it took this already
             $taken = $before->status === GrantStatus::Closed && $after->status === GrantStatus::Closed ? $this->calculator->leftOverOf($id) : null;
@@ -149,22 +151,59 @@ final readonly class GrantService implements GrantServiceInterface
     }
 
     /**
-     * What there was before the first year is of a grant that was there by then, and what was still to be
-     * collected of it is as the opening says it, of no other
+     * What there was before the first year is of a grant that was there by then, and what the opening had
+     * of it is of no other
      */
-    private function beforeRefusal(Grant $grant): ?GrantRefusal
+    private function beforeRefusal(Grant $grant, GrantBefore $was): ?GrantRefusal
     {
+        $pendings = [];
+
+        // What was left of it stays of it once entries settle it: whatever they are, they say that they are of it
+        foreach (array_diff($was->pendingIds, $grant->before->pendingIds) as $id) {
+            if ($this->pendings->find($id)?->isLeftOfAGrant() === true && $this->pendings->isUsed($id)) {
+                return GrantRefusal::PendingInUse;
+            }
+        }
+
         if ($grant->before->isNothing()) {
             return null;
         }
 
         $first = $this->years->first();
 
-        return match (true) {
-            ! $first instanceof FiscalYear, $grant->grantedOn?->format('Y-m-d') >= $first->startsOn->format('Y-m-d') => GrantRefusal::NotBefore,
-            ! array_all($grant->before->pendingIds, fn (string $id): bool => $this->isToCollectOf($id, $grant->id)) => GrantRefusal::PendingUnavailable,
-            default => null,
-        };
+        if (! $first instanceof FiscalYear || $grant->grantedOn?->format('Y-m-d') >= $first->startsOn->format('Y-m-d')) {
+            return GrantRefusal::NotBefore;
+        }
+
+        foreach ($grant->before->pendingIds as $id) {
+            $pending = Str::isUuid($id) ? $this->pendings->find($id) : null;
+
+            if (! $pending instanceof PendingItem || $pending->origin !== PendingOrigin::Opening || ! in_array($pending->grantId, [null, $grant->id], true)) {
+                return GrantRefusal::PendingUnavailable;
+            }
+
+            $pendings[$id] = $pending;
+        }
+
+        return $this->saysMoreLeft($grant->before, $was, $pendings, $first) ? GrantRefusal::PendingOverLeft : null;
+    }
+
+    /**
+     * Whether the opening had more to be paid of it than what was left, so there is something else in it.
+     * What it had already is let be once the opening cannot be corrected: it is given up instead.
+     *
+     * @param  array<string, PendingItem>  $pendings  what the opening had of it, by id
+     */
+    private function saysMoreLeft(GrantBefore $before, GrantBefore $was, array $pendings, FiscalYear $first): bool
+    {
+        $sum = static fn (PendingDirection $direction): Money => Money::sum(array_values(array_map(
+            static fn (PendingItem $pending): Money => $pending->amount,
+            array_filter($pendings, static fn (PendingItem $pending): bool => $pending->direction === $direction),
+        )));
+        $toPay = $sum(PendingDirection::Payable);
+        $isNew = array_any($pendings, static fn (PendingItem $pending): bool => $pending->direction === PendingDirection::Payable && ! in_array($pending->id, $was->pendingIds, true));
+
+        return $toPay->isPositive() && ($isNew || $first->isOpen()) && $toPay->cents > $before->left($sum(PendingDirection::Receivable))->cents;
     }
 
     /**
@@ -187,16 +226,6 @@ final readonly class GrantService implements GrantServiceInterface
         if (($taken instanceof MoneyLeftOver ? $left->exceeds($taken) : ! $left->isNothing()) && $data->acceptedLeft?->sameAs($left) !== true) {
             throw GrantLeavesMoneyException::with($left);
         }
-    }
-
-    private function isToCollectOf(string $pendingId, string $grantId): bool
-    {
-        $pending = Str::isUuid($pendingId) ? $this->pendings->find($pendingId) : null;
-
-        return $pending instanceof PendingItem
-            && $pending->origin === PendingOrigin::Opening
-            && $pending->direction === PendingDirection::Receivable
-            && in_array($pending->grantId, [null, $grantId], true);
     }
 
     /**

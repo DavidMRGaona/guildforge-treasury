@@ -220,6 +220,14 @@ trait CreatesTreasury
     }
 
     /**
+     * What is pending and is called so
+     */
+    protected function pendingCalled(string $concept): string
+    {
+        return TreasuryPendingModel::query()->where('concept', $concept)->sole()->id;
+    }
+
+    /**
      * Gives up all that is left having read it as it is now
      */
     protected function writeOff(string $pendingId, FiscalYear $year, string $category = 'Otros gastos', string $reason = 'No contestan', ?string $actorId = null): WriteOff

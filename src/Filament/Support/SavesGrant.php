@@ -41,13 +41,14 @@ trait SavesGrant
                 GrantRefusal::ActivityUnavailable, GrantRefusal::ActivityFixed => 'activity_id',
                 GrantRefusal::ActivityArchived, GrantRefusal::HasShares, GrantRefusal::HasPendings, GrantRefusal::HasBefore => 'status',
                 GrantRefusal::NotBefore => 'granted_on',
-                GrantRefusal::PendingUnavailable => 'opening_pendings',
+                GrantRefusal::PendingUnavailable => ['opening_pendings', 'opening_to_pay'],
+                GrantRefusal::PendingInUse, GrantRefusal::PendingOverLeft => 'opening_to_pay',
                 // About the whole page, not about any field
                 GrantRefusal::ChangedMeanwhile, GrantRefusal::InAccounts => null,
             };
 
             if ($field !== null) {
-                throw ValidationException::withMessages(['data.'.$field => $message]);
+                throw ValidationException::withMessages(array_fill_keys(array_map(static fn (string $name): string => 'data.'.$name, (array) $field), $message));
             }
 
             EntryActions::tell($message);

@@ -116,28 +116,35 @@ final class EntryPendingsTest extends ModuleTestCase
 
         $this->assertRefused(EntryRefusal::SettlesAndShares, fn () => $this->anEntry(EntryKind::Income, 9_000, '2026-02-01', categoryId: $this->usual('Subvenciones de la actividad'), grants: [$this->share($grant, GrantShareKind::Received, 9_000)], settles: $receivable->id));
         // What a closing leaves to be paid is an expense, and giving money back is not paying it
-        $this->assertRefused(EntryRefusal::RepaysNotOfOpening, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 9_000)], settles: $payable->id));
+        $this->assertRefused(EntryRefusal::RepaysNotItsOwn, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 9_000)], settles: $payable->id));
 
         $entry = $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Spent, 9_000)], settles: $payable->id);
         $this->assertSame(0, $entry->counted()->cents);
     }
 
-    public function test_giving_back_settles_only_what_the_opening_left_of_one_grant(): void
+    public function test_what_was_left_of_a_grant_is_settled_only_by_what_is_of_it(): void
     {
-        [$grant, $other, $left] = [$this->aGrantWithMoneyLeft(), $this->aGrant(), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft();
+        $other = $this->aGrant();
+        $bill = $this->billOfTheOpening();
+        $repaid = $this->share($grant, GrantShareKind::Repaid, 5_000);
 
-        foreach ([GrantShareKind::Repaid, GrantShareKind::Spent] as $kind) {
-            $this->assertRefused(EntryRefusal::RepaysSeveral, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 5_000), $this->share($other, $kind, 4_000)], settles: $left));
-        }
+        $this->assertRefused(EntryRefusal::SettlesOfGrant, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', settles: $left));
+        $this->assertRefused(EntryRefusal::SettlesOfGrant, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($other, GrantShareKind::Repaid, 9_000)], settles: $left, whole: true));
+        // Nor does what is given back settle anything else
+        $this->assertRefused(EntryRefusal::RepaysNotItsOwn, fn () => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$repaid], settles: $bill));
 
-        // Without choosing it, an entry is shared as always
-        $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 5_000), $this->share($other, GrantShareKind::Repaid, 4_000)]);
-        $this->assertSame(40_000, $this->leftOf($left));
+        // Of an entry shared to several, whatever each one is, only its part does
+        $entry = $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$repaid, $this->share($other, GrantShareKind::Spent, 4_000)], settles: $left);
+        $this->assertSame([5_000, 35_000], [$entry->settles?->amount->cents, $this->leftOf($left)]);
+
+        // And a bill is paid whole, though a grant pays for a part of it
+        $this->assertSame(9_000, $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Spent, 4_000)], settles: $bill)->settles?->amount->cents);
     }
 
     public function test_interest_paid_with_what_is_given_back_settles_nothing(): void
     {
-        [$grant, $left] = [$this->aGrantWithMoneyLeft(), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft();
 
         $entry = $this->anEntry(cents: 32_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 30_000)], settles: $left);
         $this->assertSame([30_000, -2_000, 10_000], [$entry->settles?->amount->cents, $entry->counted()->cents, $this->leftOf($left)]);
@@ -145,12 +152,12 @@ final class EntryPendingsTest extends ModuleTestCase
         // The rest is not asked for: said so, it counts, and it stays said when the entry is saved again
         $whole = $this->entryData(cents: 45_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, 30_000)], settles: $left, whole: true);
         $entry = $this->editEntry($entry->id, $whole);
-        $this->assertSame([40_000, 0, true], [$entry->settles?->amount->cents, $this->leftOf($left), $entry->settlesForLess()]);
+        $this->assertSame([40_000, 0], [$entry->settles?->amount->cents, $this->leftOf($left)]);
     }
 
     public function test_undoing_what_was_given_back_undoes_first_what_went_past_what_was_pending(): void
     {
-        [$grant, $left] = [$this->aGrantWithMoneyLeft(), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft();
         $back = fn (int $cents): array => [$this->share($grant, GrantShareKind::Repaid, $cents)];
         $entry = $this->anEntry(cents: 52_000, on: '2026-02-01', grants: $back(50_000), settles: $left);
         $this->travelTo('2027-06-15 10:00:00');
@@ -170,45 +177,87 @@ final class EntryPendingsTest extends ModuleTestCase
         $this->assertSame(40_000, $this->leftOf($left));
     }
 
-    public function test_giving_back_settles_no_more_than_was_left_of_the_grant(): void
+    public function test_what_goes_past_what_was_left_of_the_grant_settles_nothing(): void
     {
-        // 300 € of the 400 € that are pending are of it
-        [$grant, $left] = [$this->aGrantWithMoneyLeft(30_000), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft(30_000);
         $back = fn (int $cents): EntryDataDTO => $this->entryData(cents: $cents, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, $cents)], settles: $left);
 
         $first = $this->entries()->create($back(10_000), new VoucherList, null);
         $second = $this->entries()->create($back(40_000), new VoucherList, null);
-        $this->assertSame([10_000, 20_000, 10_000], [$first->settles?->amount->cents, $second->settles?->amount->cents, $this->leftOf($left)]);
+        $this->assertSame([10_000, 20_000, 0], [$first->settles?->amount->cents, $second->settles?->amount->cents, $this->leftOf($left)]);
 
-        // Saved again it counts without itself; with nothing left of the grant, what is pending is of something else
+        // Saved again it counts without itself
         $this->assertSame(20_000, $this->editEntry($second->id, $back(35_000))->settles?->amount->cents);
-        $this->assertRefused(EntryRefusal::RepaysNothingLeft, fn () => $this->entries()->create($back(5_000), new VoucherList, null));
-        $this->assertRefused(EntryRefusal::RepaysNothingLeft, fn () => $this->anEntry(cents: 5_000, on: '2026-02-01', grants: [$this->share($this->aGrant(), GrantShareKind::Repaid, 5_000)], settles: $left));
+        $this->assertRefused(EntryRefusal::PendingSettled, fn () => $this->entries()->create($back(5_000), new VoucherList, null));
 
         $this->deleteEntry($first->id);
-        $this->assertSame([30_000, 10_000], [$this->editEntry($second->id, $back(35_000))->settles?->amount->cents, $this->leftOf($left)]);
+        $this->assertSame([30_000, 0], [$this->editEntry($second->id, $back(35_000))->settles?->amount->cents, $this->leftOf($left)]);
     }
 
     public function test_what_was_spent_of_it_is_not_left_to_be_given_back(): void
     {
-        [$grant, $left] = [$this->aGrantWithMoneyLeft(30_000), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft(30_000);
         $this->anEntry(cents: 25_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Spent, 20_000)], settles: $left);
 
         $entry = $this->anEntry(cents: 20_000, on: '2026-02-02', grants: [$this->share($grant, GrantShareKind::Repaid, 20_000)], settles: $left);
 
-        $this->assertSame([10_000, 5_000], [$entry->settles?->amount->cents, $this->leftOf($left)]);
+        $this->assertSame([10_000, 0], [$entry->settles?->amount->cents, $this->leftOf($left)]);
     }
 
     public function test_entries_that_gave_money_back_are_linked_afterwards(): void
     {
-        [$grant, $left] = [$this->aGrantWithMoneyLeft(), $this->leftInTheOpening()];
+        [$grant, $left] = $this->aGrantWithMoneyLeft();
         $entries = array_map(fn (int $cents): Entry => $this->anEntry(cents: $cents + 1_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Repaid, $cents)]), [10_000, 20_000]);
 
         $this->entries()->settlePending($left, $this->amounts($entries), null);
         $this->assertSame(10_000, $this->leftOf($left));
 
-        // Nor is the rest of one of them spent on another grant: nobody would know what settles it
-        $this->assertRefused(EntryRefusal::RepaysSeveral, fn () => $this->entries()->spendOnGrant($this->aGrant()->id, [$entries[0]->id => Money::fromCents(1_000)], null));
+        // The rest of one of them spent on another grant changes nothing of it
+        $this->entries()->spendOnGrant($this->aGrant()->id, [$entries[0]->id => Money::fromCents(1_000)], null);
+        $this->assertSame(10_000, $this->leftOf($left));
+        $this->assertRefused(EntryRefusal::SettlesOfGrant, fn () => $this->entries()->settlePending($left, $this->amounts([$this->anEntry(cents: 1_000, on: '2026-02-01')]), null));
+    }
+
+    /**
+     * What is of no grant yet of some entries, given to one from the ledger
+     */
+    public function test_sharing_more_of_an_entry_to_the_grant_settles_more_of_what_was_left(): void
+    {
+        [$grant, $left] = $this->aGrantWithMoneyLeft();
+        $data = fn (bool $isWhole): Entry => $this->anEntry(cents: 9_000, on: '2026-02-01', grants: [$this->share($grant, GrantShareKind::Spent, 4_000)], settles: $left, whole: $isWhole);
+        $entry = $data(false);
+        $this->assertSame(36_000, $this->leftOf($left));
+
+        $this->entries()->spendOnGrant($grant->id, [$entry->id => Money::fromCents(5_000)], null);
+        $this->assertSame(31_000, $this->leftOf($left));
+
+        // Nothing was to be left with one, and so it stays
+        $whole = $data(true);
+        $this->entries()->spendOnGrant($grant->id, [$whole->id => Money::fromCents(5_000)], null);
+        $this->assertSame([31_000, 0], [$this->stored($whole)->settled_cents * -1, $this->leftOf($left)]);
+
+        // What is settled of a bill does not depend on who pays for it
+        $bill = $this->billOfTheOpening();
+        $paid = $this->anEntry(cents: 9_000, on: '2026-02-01', settles: $bill);
+        $this->entries()->spendOnGrant($grant->id, [$paid->id => Money::fromCents(9_000)], null);
+        $this->assertSame(-9_000, $this->stored($paid)->settled_cents);
+    }
+
+    /**
+     * Said in the page of the grant once some entries settle it: they keep what they settle, and from then on it is
+     * what is of the grant
+     */
+    public function test_one_settled_before_it_was_said_to_be_of_a_grant_goes_on_by_its_rule(): void
+    {
+        [$grant, $left] = $this->aGrantWithMoneyLeft(isSaid: false);
+        $plain = $this->anEntry(cents: 6_000, on: '2026-02-01', settles: $left);
+        $data = $this->grantData($grant->activityId, data: ['grantedOn' => new DateTimeImmutable('2024-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000), [$left])]);
+        $this->editGrant($grant->id, $data);
+        $this->assertSame(34_000, $this->leftOf($left));
+
+        $this->assertRefused(EntryRefusal::SettlesOfGrant, fn () => $this->editEntry($plain->id, $this->entryData(cents: 6_000, on: '2026-02-01', concept: 'Otro', settles: $left)));
+        $this->entries()->spendOnGrant($grant->id, [$plain->id => Money::fromCents(6_000)], null);
+        $this->assertSame(34_000, $this->leftOf($left));
     }
 
     public function test_changing_the_entry_changes_what_it_settles_and_nothing_else_does(): void
@@ -378,23 +427,23 @@ final class EntryPendingsTest extends ModuleTestCase
     }
 
     /**
-     * One with that much come in and not spent when the first year opened
+     * One with that much come in and not spent when the first year opened, which had it to be paid
+     *
+     * @return array{Grant, string}
      */
-    private function aGrantWithMoneyLeft(int $cents = 40_000): Grant
+    private function aGrantWithMoneyLeft(int $cents = 40_000, bool $isSaid = true): array
     {
-        return app(GrantServiceInterface::class)->create($this->grantData($this->anActivity('Jornadas '.$cents)->id, data: [
-            'grantedOn' => new DateTimeImmutable('2024-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000 - $cents)),
-        ]), null);
+        $this->correct($this->opening([$this->accountId() => 100_000], pendings: [$this->pending(PendingDirection::Payable, 'Sin gastar', $cents), $this->pending(PendingDirection::Payable, 'Factura', 20_000)]));
+        $left = $this->pendingCalled('Sin gastar');
+
+        return [app(GrantServiceInterface::class)->create($this->grantData($this->anActivity('Jornadas '.$cents)->id, data: [
+            'grantedOn' => new DateTimeImmutable('2024-10-01'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(100_000 - $cents), $isSaid ? [$left] : []),
+        ]), null), $left];
     }
 
-    /**
-     * 400 € to be paid that were left when the first year opened
-     */
-    private function leftInTheOpening(): string
+    private function billOfTheOpening(): string
     {
-        $this->correct($this->opening([$this->accountId() => 100_000], pendings: [$this->pending(PendingDirection::Payable, 'Sin gastar', 40_000)]));
-
-        return TreasuryPendingModel::query()->where('concept', 'Sin gastar')->sole()->id;
+        return $this->pendingCalled('Factura');
     }
 
     /**

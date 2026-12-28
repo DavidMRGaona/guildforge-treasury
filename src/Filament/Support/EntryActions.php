@@ -25,9 +25,11 @@ use Modules\Treasury\Application\Services\VoucherServiceInterface;
 use Modules\Treasury\Domain\Entities\Entry;
 use Modules\Treasury\Domain\Enums\EntryKind;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
+use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Exceptions\EntryNotFoundException;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
@@ -216,7 +218,9 @@ final class EntryActions
 
     public static function refusal(EntryRefusal $refusal): string
     {
-        return self::text('refusals.'.$refusal->value);
+        $isTooLate = $refusal === EntryRefusal::RepaysNotItsOwn && app(FiscalYearRepositoryInterface::class)->first()?->status === FiscalYearStatus::Approved;
+
+        return self::text('refusals.'.$refusal->value.($isTooLate ? '_approved' : ''));
     }
 
     /**
@@ -233,7 +237,7 @@ final class EntryActions
             // The shares are not always in sight, and nothing may be refused without a word
             EntryRefusal::GrantUnavailable, EntryRefusal::GrantCategory, EntryRefusal::UndoneShares, EntryRefusal::TooManyGrants,
             // Nor is what it settles
-            EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares, EntryRefusal::RepaysNotOfOpening, EntryRefusal::RepaysSeveral, EntryRefusal::RepaysNothingLeft, EntryRefusal::SettlesOfOthers,
+            EntryRefusal::PendingUnavailable, EntryRefusal::PendingNotYet, EntryRefusal::PendingSettled, EntryRefusal::SettlesAndShares, EntryRefusal::RepaysNotItsOwn, EntryRefusal::SettlesOfGrant,
             EntryRefusal::ChangedMeanwhile, EntryRefusal::Forgotten, EntryRefusal::Matched, EntryRefusal::FollowsItsSource, EntryRefusal::NotApproved, EntryRefusal::IsReversal, EntryRefusal::NothingLeft => null,
         };
     }

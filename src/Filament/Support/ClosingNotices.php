@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PaymentState;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CheckedBalance;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
@@ -70,6 +71,7 @@ final class ClosingNotices
             self::counted('grant_unshared', TreasuryEntryResource::grantUnshared($entries())->count(), $ledger('grant_unshared')),
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
             self::toCollectTwice($accounts->grants, $grantsPage),
+            $year->isFirst() ? self::leftUnsaid($grantsPage) : null,
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
             self::named('grants_closed', array_values(array_map(
                 static fn (GrantOutcome $grant): string => $grant->label(),
@@ -155,6 +157,26 @@ final class ClosingNotices
     }
 
     /**
+     * Grants that had money left when the first year opened, while the opening has something to be paid that
+     * nobody says whose it is: it may be that money. Only in that year, since the opening cannot be corrected
+     * once it is approved
+     *
+     * @return Told|null
+     */
+    private static function leftUnsaid(string $link): ?array
+    {
+        $pendings = TreasuryPendingModel::query()->ofOpeningToPay()->whereNull('grant_id')->orderBy('sort')->get()
+            ->map(static fn (TreasuryPendingModel $pending): string => $pending->concept)
+            ->all();
+        $names = $pendings === [] ? [] : TreasuryGrantModel::query()->with('openingPendings')->where(static fn (Builder $query): Builder => $query->withBefore()->orWhereHas('openingPendings'))->orderBy('granter')->orderBy('reference')->get()
+            ->filter(static fn (TreasuryGrantModel $grant): bool => $grant->leftUnsaid()->isPositive())
+            ->map(static fn (TreasuryGrantModel $grant): string => $grant->label())
+            ->all();
+
+        return self::named('left_unsaid', array_values($names), $link, ['pendings' => self::listed(array_values($pendings))]);
+    }
+
+    /**
      * What the bank says until its last day and nobody has dealt with: some of it may be missing in
      * the ledger
      *
@@ -186,7 +208,7 @@ final class ClosingNotices
 
     /**
      * Expenses of the activity of a grant that still takes them, with some part of no grant. One that
-     * settles what a grant pays for is of that grant already.
+     * settles what a closing left and a grant pays for is of that grant already.
      *
      * @param  Builder<TreasuryEntryModel>  $entries
      * @return Builder<TreasuryEntryModel>
@@ -202,7 +224,7 @@ final class ClosingNotices
             ->whereDoesntHave('reversals')
             ->whereNot(static fn (Builder $entries): Builder => $entries
                 ->whereRaw('-settled_cents >= amount_cents')
-                ->whereHas('pending', static fn (Builder $pendings): Builder => $pendings->whereNotNull('grant_id')))
+                ->whereHas('pending', static fn (Builder $pendings): Builder => $pendings->where('origin', PendingOrigin::Closing->value)->whereNotNull('grant_id')))
             ->whereIn('activity_id', TreasuryGrantModel::query()->select('activity_id')->whereIn('status', $taking))
             ->whereNotIn('category_id', TreasuryCategoryModel::query()->select('id')->where('model_line', ModelLine::RepaidGrants->value)));
     }

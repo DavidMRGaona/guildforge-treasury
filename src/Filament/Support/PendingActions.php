@@ -84,7 +84,7 @@ final class PendingActions
                     ->label(self::text('link.entries'))
                     ->helperText(static fn (TreasuryPendingModel $record): ?string => self::all($record)->count() > self::OFFERED ? self::text('link.oldest', ['count' => (string) self::OFFERED]) : null)
                     ->options(static fn (TreasuryPendingModel $record): array => self::entries($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [
-                        $entry->id => self::optionOf($entry),
+                        $entry->id => $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(Money::fromCents($entry->amount_cents)),
                     ])->all())
                     ->descriptions(static fn (TreasuryPendingModel $record): array => self::entries($record)->mapWithKeys(static fn (TreasuryEntryModel $entry): array => [$entry->id => $entry->category->name ?? ''])->all())
                     ->searchable()
@@ -118,7 +118,6 @@ final class PendingActions
                     EntryActions::tell(match ($refused->reason) {
                         EntryRefusal::ChangedMeanwhile => self::text('link.changed_meanwhile'),
                         EntryRefusal::PendingSettled => self::text('link.too_many'),
-                        EntryRefusal::RepaysNothingLeft => self::nothingLeftFor(self::entries($record)->firstWhere('id', $refused->entryId)),
                         default => EntryActions::refusal($refused->reason),
                     });
                     $action->halt();
@@ -319,24 +318,6 @@ final class PendingActions
     }
 
     /**
-     * «01/02/2026 · Devolución · 100,00 €»
-     */
-    private static function optionOf(TreasuryEntryModel $entry): string
-    {
-        return $entry->occurred_on->format('d/m/Y').' · '.$entry->concept.' · '.TreasuryTexts::money(Money::fromCents($entry->amount_cents));
-    }
-
-    /**
-     * Which of the chosen ones settles nothing, once those before it have settled all that was left of its grant
-     */
-    private static function nothingLeftFor(?TreasuryEntryModel $entry): string
-    {
-        return $entry instanceof TreasuryEntryModel
-            ? self::text('link.nothing_left', ['entry' => self::optionOf($entry)])
-            : EntryActions::refusal(EntryRefusal::RepaysNothingLeft);
-    }
-
-    /**
      * Those offered at once, the oldest first
      *
      * @return Collection<int, TreasuryEntryModel>
@@ -370,8 +351,8 @@ final class PendingActions
 
     /**
      * The entries that may settle it: those of its kind in the open years after its own that settle
-     * nothing yet and are not money that came in of a grant. What gives it back settles only what the
-     * opening had, and of one grant alone
+     * nothing yet and are not money that came in of a grant. What was left of one is settled only by what is
+     * of it, and money given back settles nothing else
      *
      * @return Builder<TreasuryEntryModel>
      */
@@ -382,11 +363,11 @@ final class PendingActions
             ->whereIn('fiscal_year_id', array_keys(self::years($pending)))
             ->whereNull('reverses_entry_id')
             ->whereNull('settles_pending_id')
-            ->where(static fn (Builder $query): Builder => $query
-                ->whereDoesntHave('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', '!=', GrantShareKind::Spent->value))
-                ->when($pending->isOfOpening(), static fn (Builder $query): Builder => $query->orWhere(static fn (Builder $query): Builder => $query
-                    ->has('grantShares', '=', 1)
-                    ->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', GrantShareKind::Repaid->value)))));
+            ->when(
+                $pending->isLeftOfAGrant(),
+                static fn (Builder $query): Builder => $query->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->where('grant_id', $pending->grant_id)),
+                static fn (Builder $query): Builder => $query->whereDoesntHave('grantShares', static fn (Builder $shares): Builder => $shares->where('kind', '!=', GrantShareKind::Spent->value)),
+            );
     }
 
     /**

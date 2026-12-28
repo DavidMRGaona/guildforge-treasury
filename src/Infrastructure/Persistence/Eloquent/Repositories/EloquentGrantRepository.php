@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\FiscalYearStatus;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
@@ -81,7 +82,7 @@ final readonly class EloquentGrantRepository implements GrantRepositoryInterface
             'spent_before_cents' => $grant->before->spent?->cents,
         ])->save();
         $model->openingPendings()->whereKeyNot($grant->before->pendingIds)->update(['grant_id' => null]);
-        TreasuryPendingModel::query()->ofOpeningToCollect()->whereKey($grant->before->pendingIds)->update(['grant_id' => $grant->id]);
+        TreasuryPendingModel::query()->where('origin', PendingOrigin::Opening->value)->whereKey($grant->before->pendingIds)->update(['grant_id' => $grant->id]);
     }
 
     public function delete(string $id): void

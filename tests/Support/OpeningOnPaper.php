@@ -5,20 +5,26 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Support;
 
 /**
- * One thing the opening had to be paid, with what was left of some grants and a bill, followed by hand
- * euro by euro: of whom each is. It shares nothing with what is compared with it. In euros.
+ * What the opening had to be paid because it was left of some grants, and a bill, followed by hand euro by
+ * euro. It only knows where the money is: what came in of each grant, what was spent on it or given back,
+ * and what nobody waits for any more. What each entry settles is not worked out here: the ledger says it,
+ * and what is owed in all has to be the same. In cents, until the end of a year.
  *
- * @phpstan-type Movement array{grant: string, kind: string, amount: int, settled: int|null, undone: array<string, array{amount: int, settled: int}>}
+ * @phpstan-type Shares array<string, array{kind: string, amount: int}>
+ * @phpstan-type Movement array{year: int, isIncome: bool, amount: int, shares: Shares, settles: string|null, isWhole: bool, settled: int, undone: array<string, array{year: int, amount: int, shares: array<string, int>, settled: int}>}
  */
 final class OpeningOnPaper
 {
     /** @var array<string, array{before: int, spent: int, granted: int, isClosed: bool}> */
     public array $grants = [];
 
-    /** @var array<string, Movement> what is settled is null when nobody said that it settles it */
+    /** @var array<string, Movement> what it settles is one of the grants, the bill or nothing */
     public array $movements = [];
 
-    public function __construct(public int $bill, public int $cash) {}
+    /** @var array<string, array<int, int>> what nobody waits for any more of what was left of each, by year */
+    public array $givenUp = [];
+
+    public function __construct(public readonly int $bill, public readonly int $cash) {}
 
     public function opens(string $grant, int $before, int $spent, int $granted): void
     {
@@ -26,145 +32,136 @@ final class OpeningOnPaper
     }
 
     /**
-     * What is still pending of a grant: what was left of it when the first year opened, less what its
-     * entries settled
-     *
-     * @param  string|null  $but  one that does not count
+     * What is owed to everybody. One of the grants below zero has something still to come, which takes nothing
+     * from what is owed of the others
      */
-    public function pendingOf(string $grant, ?string $but = null): int
+    public function owed(int $year): int
     {
-        $left = $this->grants[$grant]['before'] - $this->grants[$grant]['spent'];
-
-        foreach ($this->of($grant) as $id => $movement) {
-            $left -= $id === $but ? 0 : (int) $movement['settled'] - array_sum(array_column($movement['undone'], 'settled'));
-        }
-
-        return $left;
+        return $this->bill - $this->settledOf('bill', $year) + array_sum(array_map(fn (string $grant): int => max(0, $this->owedOf($grant, $year)), array_keys($this->grants)));
     }
 
     /**
-     * All that is still pending, the bill's too
+     * The same less what is still to come
      */
-    public function pending(): int
+    public function owedInAll(int $year): int
     {
-        return $this->bill + array_sum(array_map($this->pendingOf(...), array_keys($this->grants)));
+        return $this->bill - $this->settledOf('bill', $year) + array_sum(array_map(fn (string $grant): int => $this->owedOf($grant, $year), array_keys($this->grants)));
     }
 
     /**
-     * Whether it can: with nothing of the grant left there, it settles nothing
+     * What was kept over what may be, without what is there still and nobody waits for. Below zero, what is still
+     * to come, never more than what is left of what was granted. Once closed nobody waits for anything, but for
+     * what the opening said.
      */
-    public function move(string $id, string $grant, string $kind, int $amount, bool $settles): bool
-    {
-        $left = $this->pendingOf($grant, $id);
-
-        if ($settles && $left <= 0) {
-            return false;
-        }
-
-        $this->movements[$id] = ['grant' => $grant, 'kind' => $kind, 'amount' => $amount, 'settled' => $settles ? min($amount, $left) : null, 'undone' => []];
-
-        return true;
-    }
-
-    /**
-     * What went past what was left there is undone first. It cannot be when the grant would settle more than
-     * was left of it then
-     *
-     * @param  int  $amount  what is undone in all by this one; 0 when it is not there any more
-     */
-    public function undo(string $id, string $undo, int $amount): bool
-    {
-        $before = $this->movements[$id];
-        $others = $before['undone'];
-        unset($others[$undo]);
-        $past = $before['amount'] - (int) $before['settled'] - array_sum(array_column($others, 'amount')) + array_sum(array_column($others, 'settled'));
-        $settledLeft = (int) $before['settled'] - array_sum(array_column($others, 'settled'));
-        $this->movements[$id]['undone'] = $amount === 0 ? $others : [...$others, $undo => ['amount' => $amount, 'settled' => max(0, min($settledLeft, $amount - max(0, $past)))]];
-
-        if (isset($before['undone'][$undo]) && $this->pendingOf($before['grant']) < 0) {
-            $this->movements[$id] = $before;
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * What is owed of a grant whoever says it: what was kept over what may be. Below zero, what is still to come
-     */
-    public function owedOf(string $grant): int
+    private function owedOf(string $grant, int $year): int
     {
         ['before' => $came, 'spent' => $spent, 'granted' => $granted, 'isClosed' => $isClosed] = $this->grants[$grant];
-        $repaid = 0;
+        $left = $came - $spent;
+        $repaid = $this->movedOf($grant, 'repaid', $year);
+        $came += $this->movedOf($grant, 'received', $year);
+        $spent += $this->movedOf($grant, 'spent', $year);
 
-        foreach ($this->of($grant) as $movement) {
-            $amount = $this->amountOf($movement);
-            [$came, $spent, $repaid] = [$came + ($movement['kind'] === 'received' ? $amount : 0), $spent + ($movement['kind'] === 'spent' ? $amount : 0), $repaid + ($movement['kind'] === 'repaid' ? $amount : 0)];
-        }
-
-        // Nobody waits for anything else of one closed: only what is pending is there
         if ($isClosed) {
-            return max(0, $this->pendingOf($grant));
+            return max(0, $left - $this->settledOf($grant, $year) - $this->givenUpOf($grant, $year));
         }
 
         $owed = $came - $repaid - min($spent, $granted);
 
-        return $owed >= 0 ? $owed : max($owed, min(0, $came - $granted));
+        if ($owed < 0) {
+            return max($owed, min(0, $came - $granted));
+        }
+
+        // What was left goes out first, and with it what nobody waited for
+        $stillThere = max(0, $left - $this->movedOf($grant, 'repaid', $year) - $this->movedOf($grant, 'spent', $year));
+
+        return $owed - min($owed, $stillThere, $this->givenUpOf($grant, $year) + $this->settledForNothingOf($grant, $year));
     }
 
     /**
-     * What each grant owes besides what is still pending of it, all together; below zero, to be collected
+     * Whether the ledger knows of all the money of the grants that went out that it was what was left. While
+     * something is pending, what went out without saying so is told as if it were still there
      */
-    public function owedBesides(): int
+    public function isKnown(int $year): bool
     {
-        return array_sum(array_map(fn (string $grant): int => $this->owedOf($grant) < 0 ? $this->owedOf($grant) : max(0, $this->owedOf($grant) - max(0, $this->pendingOf($grant))), array_keys($this->grants)));
-    }
+        return array_all(array_keys($this->grants), function (string $grant) use ($year): bool {
+            $isPending = $this->grants[$grant]['before'] - $this->grants[$grant]['spent'] - $this->settledOf($grant, $year) - $this->givenUpOf($grant, $year) > 0;
+            $wentOut = $this->movedOf($grant, 'repaid', $year) + $this->movedOf($grant, 'spent', $year);
 
-    /**
-     * What is owed to everybody, though somebody has not said that something settles what is pending
-     */
-    public function owed(): int
-    {
-        return $this->bill + array_sum(array_map(fn (string $grant): int => max(0, $this->owedOf($grant)), array_keys($this->grants)));
-    }
-
-    /**
-     * Whether the ledger knows whose what is pending is. While nothing given back says that it settles it,
-     * money of the grant that moved without saying so is told twice
-     */
-    public function isKnown(): bool
-    {
-        return array_all(array_keys($this->grants), function (string $grant): bool {
-            $moved = array_filter($this->of($grant), static fn (array $movement): bool => $movement['kind'] !== 'received');
-
-            return $this->pendingOf($grant) <= 0
-                || array_any($moved, static fn (array $movement): bool => $movement['kind'] === 'repaid' && $movement['settled'] !== null)
-                || array_all($moved, static fn (array $movement): bool => $movement['settled'] !== null);
+            return ! $isPending || $wentOut <= $this->settledOf($grant, $year) - $this->settledForNothingOf($grant, $year);
         });
     }
 
     /**
      * What there is in the bank
      */
-    public function cash(): int
+    public function cash(int $year): int
     {
-        return $this->cash + array_sum(array_map(fn (array $movement): int => $this->amountOf($movement) * ($movement['kind'] === 'received' ? 1 : -1), $this->movements));
+        $cash = $this->cash;
+
+        foreach ($this->movements as $movement) {
+            $cash += $this->left($movement, $year) * ($movement['isIncome'] ? 1 : -1);
+        }
+
+        return $cash;
     }
 
     /**
-     * @return array<string, Movement>
+     * What is left of an entry once what was undone of it is taken away
+     *
+     * @param  Movement  $movement
      */
-    public function of(string $grant): array
+    public function left(array $movement, int $year): int
     {
-        return array_filter($this->movements, static fn (array $movement): bool => $movement['grant'] === $grant);
+        return $movement['year'] > $year ? 0 : $movement['amount'] - array_sum(array_column($this->undoneUntil($movement, $year), 'amount'));
+    }
+
+    /**
+     * The same of what is of a grant
+     *
+     * @param  Movement  $movement
+     */
+    public function shareLeft(array $movement, string $grant, int $year): int
+    {
+        return $movement['year'] > $year ? 0 : ($movement['shares'][$grant]['amount'] ?? 0) - array_sum(array_map(static fn (array $undone): int => $undone['shares'][$grant] ?? 0, $this->undoneUntil($movement, $year)));
+    }
+
+    public function movedOf(string $grant, string $kind, int $year): int
+    {
+        return array_sum(array_map(fn (array $movement): int => ($movement['shares'][$grant]['kind'] ?? null) === $kind ? $this->shareLeft($movement, $grant, $year) : 0, $this->movements));
     }
 
     /**
      * @param  Movement  $movement
      */
-    private function amountOf(array $movement): int
+    public function settledLeft(array $movement, int $year): int
     {
-        return $movement['amount'] - array_sum(array_column($movement['undone'], 'amount'));
+        return $movement['year'] > $year ? 0 : $movement['settled'] - array_sum(array_column($this->undoneUntil($movement, $year), 'settled'));
+    }
+
+    private function settledOf(string $what, int $year): int
+    {
+        return array_sum(array_map(fn (array $movement): int => $movement['settles'] === $what ? $this->settledLeft($movement, $year) : 0, $this->movements));
+    }
+
+    /**
+     * What somebody said that was settled with an entry and nobody paid: that nothing else was to be left
+     */
+    private function settledForNothingOf(string $grant, int $year): int
+    {
+        return array_sum(array_map(fn (array $movement): int => $movement['isWhole'] && $movement['settles'] === $grant ? max(0, $this->settledLeft($movement, $year) - $this->shareLeft($movement, $grant, $year)) : 0, $this->movements));
+    }
+
+    private function givenUpOf(string $grant, int $year): int
+    {
+        return array_sum(array_filter($this->givenUp[$grant] ?? [], static fn (int $of): bool => $of <= $year, ARRAY_FILTER_USE_KEY));
+    }
+
+    /**
+     * @param  Movement  $movement
+     * @return array<string, array{year: int, amount: int, shares: array<string, int>, settled: int}>
+     */
+    private function undoneUntil(array $movement, int $year): array
+    {
+        return array_filter($movement['undone'], static fn (array $undone): bool => $undone['year'] <= $year);
     }
 }

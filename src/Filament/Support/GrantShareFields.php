@@ -27,6 +27,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryCategory
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantShareModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
  * How an entry is shared among grants: in its form, and what a reversal undoes of each
@@ -86,39 +87,25 @@ final class GrantShareFields
     }
 
     /**
-     * What the form says that is given back of the grants
-     */
-    public static function givenBack(Get $get): Money
-    {
-        return Money::sum(array_values(array_map(static fn (array $row): Money => MoneyInput::read($row['amount'] ?? null) ?? Money::zero(), self::repaidRows($get))));
-    }
-
-    /**
-     * The grants the form says that are given back
+     * How the form shares the entry, as far as it can be read already
      *
-     * @return list<string>
+     * @return array<string, array{kind: GrantShareKind, amount: Money}> by grant
      */
-    public static function givenBackOf(Get $get): array
+    public static function shares(Get $get): array
     {
-        return array_values(array_filter(array_column(self::repaidRows($get), 'grant_id'), static fn (mixed $id): bool => is_string($id) && $id !== ''));
-    }
+        $kinds = GrantShareKind::of(EntryKind::tryFrom((string) $get('kind')) ?? EntryKind::Transfer);
+        $shares = [];
 
-    /**
-     * Whether it is an expense filed as money of a grant given back, and none is said to be
-     */
-    public static function isUnsharedRepayment(Get $get): bool
-    {
-        return $get('kind') === EntryKind::Expense->value && self::isRepaidCategory($get('category_id')) && self::repaidRows($get) === [] && self::anyToChoose();
-    }
+        foreach (self::rows($get(self::NAME)) as $row) {
+            $kind = GrantShareKind::tryFrom(is_string($row['kind'] ?? null) ? $row['kind'] : '') ?? $kinds[0] ?? null;
+            $amount = MoneyInput::read($row['amount'] ?? null);
 
-    /**
-     * @return array<array-key, array<array-key, mixed>>
-     */
-    private static function repaidRows(Get $get): array
-    {
-        $rows = $get('kind') === EntryKind::Expense->value ? self::rows($get(self::NAME)) : [];
+            if (is_string($row['grant_id'] ?? null) && $row['grant_id'] !== '' && $kind instanceof GrantShareKind && in_array($kind, $kinds, true) && $amount instanceof Money) {
+                $shares[$row['grant_id']] = ['kind' => $kind, 'amount' => $amount];
+            }
+        }
 
-        return array_filter($rows, static fn (array $row): bool => ($row['kind'] ?? null) === GrantShareKind::Repaid->value);
+        return $shares;
     }
 
     /**
@@ -163,21 +150,23 @@ final class GrantShareFields
     }
 
     /**
-     * What was pending and is of a grant is spent on it when it is paid, unless the entry says of which
-     * it is already
+     * What was pending and is of a grant is spent on it when it is paid, or given back when the entry is
+     * filed so, unless the entry says of which it is already
      *
      * @return array{grant_id: string, amount: string}|null what was proposed, for retract()
      */
-    public static function proposeSpent(TreasuryGrantModel $grant, Money $left, Get $get, Set $set): ?array
+    public static function proposeOf(TreasuryPendingModel $pending, TreasuryGrantModel $grant, Money $left, Get $get, Set $set): ?array
     {
-        if (self::rows($get(self::NAME)) !== [] || ! GrantStatus::from($grant->status)->takes(GrantShareKind::Spent)) {
+        $kind = $pending->isLeftOfAGrant() ? self::kindFor($grant, $get('category_id')) : GrantShareKind::Spent;
+
+        if (self::rows($get(self::NAME)) !== [] || ! GrantStatus::from($grant->status)->takes($kind)) {
             return null;
         }
 
         $amount = Money::fromCents(min($left->cents, MoneyInput::read($get('amount'))->cents ?? $left->cents));
         $set(self::NAME, [Str::uuid()->toString() => [
             'grant_id' => $grant->id,
-            'kind' => GrantShareKind::Spent->value,
+            'kind' => $kind->value,
             'name' => $grant->label(),
             'amount' => MoneyInput::write($amount),
         ]]);
