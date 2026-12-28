@@ -18,9 +18,6 @@ final class OpeningOnPaper
     /** @var array<string, Movement> what is settled is null when nobody said that it settles it */
     public array $movements = [];
 
-    /** Whether somebody moved money of a grant with something left there, and did not say so: it is told twice until they do */
-    public bool $isUnsaid = false;
-
     public function __construct(public int $bill, public int $cash) {}
 
     public function opens(string $grant, int $before, int $spent, int $granted): void
@@ -64,7 +61,6 @@ final class OpeningOnPaper
             return false;
         }
 
-        $this->isUnsaid = $this->isUnsaid || (! $settles && $kind !== 'received' && $left > 0);
         $this->movements[$id] = ['grant' => $grant, 'kind' => $kind, 'amount' => $amount, 'settled' => $settles ? min($amount, $left) : null, 'undone' => []];
 
         return true;
@@ -131,6 +127,21 @@ final class OpeningOnPaper
     public function owed(): int
     {
         return $this->bill + array_sum(array_map(fn (string $grant): int => max(0, $this->owedOf($grant)), array_keys($this->grants)));
+    }
+
+    /**
+     * Whether the ledger knows whose what is pending is. While nothing given back says that it settles it,
+     * money of the grant that moved without saying so is told twice
+     */
+    public function isKnown(): bool
+    {
+        return array_all(array_keys($this->grants), function (string $grant): bool {
+            $moved = array_filter($this->of($grant), static fn (array $movement): bool => $movement['kind'] !== 'received');
+
+            return $this->pendingOf($grant) <= 0
+                || array_any($moved, static fn (array $movement): bool => $movement['kind'] === 'repaid' && $movement['settled'] !== null)
+                || array_all($moved, static fn (array $movement): bool => $movement['settled'] !== null);
+        });
     }
 
     /**

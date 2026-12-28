@@ -1260,7 +1260,7 @@ return [
             'repays_not_of_opening' => 'A repayment only settles something to be paid of the opening. Choose another one or take it out.',
             'repays_several' => 'A repayment that settles something pending is of one grant only. Enter one entry for each.',
             'repays_nothing_left' => 'Nothing is left of this grant in what is pending. Take it out of the entry, or check in the page of the grant what had come in and been spent before.',
-            'settles_of_others' => 'Undoing less would settle more than this grant had left at the opening. First edit its other repayment and take the pending item out of it. Once this reversal is changed or deleted, choose it there again.',
+            'settles_of_others' => 'Undoing less would settle more than this grant had left at the opening. First edit its other repayment or expense and take the pending item out of it. Once this reversal is changed or deleted, choose it again. If there is none, check in the page of the grant what had come in and been spent before.',
             'forgotten' => 'Who paid or was paid, the notes and the vouchers of this entry were deleted at the end of their period. It takes no more vouchers.',
             'follows_its_source' => 'It comes from another module and follows its source: correct it there.',
             'matched' => 'It matches a line of the bank. To change its kind, amount or account, undo the match first in Statements.',

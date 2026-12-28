@@ -364,6 +364,16 @@ final class GrantsGivenBackTest extends ModuleTestCase
         );
     }
 
+    private function cut(Grant $grant, int $euros): void
+    {
+        $this->editGrant($grant->id, $this->grantData($grant->activityId, data: ['granted' => Money::fromCents($euros * 100), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => app(GrantRepositoryInterface::class)->find($grant->id)->before ?? new GrantBefore]));
+    }
+
+    private function saveAgain(Entry $entry, Grant $grant, int $euros, string $settles): void
+    {
+        $this->editEntry($entry->id, $this->entryData(cents: $euros * 100, on: $entry->occurredOn->format('Y-m-d'), categoryId: $this->usual('Reintegro de subvenciones'), grants: [$this->share($grant, GrantShareKind::Repaid, $euros * 100)], settles: $settles));
+    }
+
     private function undo(Entry $entry, Grant $grant, int $euros, int $ofGrant, string $on): void
     {
         $shares = new GrantShareList($ofGrant === 0 ? [] : [new GrantShare($grant->id, GrantShareKind::Repaid, Money::fromCents($ofGrant * 100))]);
@@ -389,8 +399,7 @@ final class GrantsGivenBackTest extends ModuleTestCase
         $this->undo($first, $grant, 100, 100, '2027-02-01');
         $undone = TreasuryEntryModel::query()->where('reverses_entry_id', $first->id)->sole()->id;
         $second = $this->givenBack($grant, 400, '2027-02-02', $pending, 0, false);
-        $before = app(GrantRepositoryInterface::class)->find($grant->id)?->before;
-        $this->editGrant($grant->id, $this->grantData($grant->activityId, data: ['granted' => Money::fromCents(50_000), 'grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => $before ?? new GrantBefore]));
+        $this->cut($grant, 500);
 
         $shares = fn (int $euros): array => [$this->share($grant, GrantShareKind::Repaid, $euros * 100)];
         $less = fn (int $euros): Closure => fn () => $this->editEntry($undone, $this->entryData(cents: $euros * 100, on: '2027-02-01', notes: 'Error', grants: $shares($euros)));
@@ -414,6 +423,82 @@ final class GrantsGivenBackTest extends ModuleTestCase
         $repaid($pending);
 
         $this->assertSame([100, 0, -100], $this->told($year));
+    }
+
+    /**
+     * 500 € are pending, and 400 € of them are of the grant: 300 € are given back in 2026. In 2027 it is cut to
+     * 500 €, 200 € more are given back and the 300 € are undone. What it settles now is what counts, whenever
+     * each entry was saved
+     *
+     * @return iterable<string, array{list<array{string, int}>, array{int, int, int}}> what is done then with each one given back in 2027, and
+     *                                                                                 what is pending, what the grant owes besides and the result
+     */
+    public static function savedAgain(): iterable
+    {
+        yield 'as it was' => [[], [400, 0, -100]];
+        // It settles 200 € now, not 100 €: 200 € of it and 100 € of the rest are pending, of the 400 € that are owed
+        yield 'saved again' => [[['save', 200]], [300, 100, -100]];
+        yield 'saved again twice' => [[['save', 200], ['save', 200]], [300, 100, -100]];
+        yield 'less, and then as it was' => [[['save', 50], ['save', 200]], [300, 100, -100]];
+        yield 'deleted' => [[['delete', 0]], [500, 100, -100]];
+    }
+
+    /**
+     * @param  list<array{string, int}>  $then
+     * @param  array{int, int, int}  $told
+     */
+    #[DataProvider('savedAgain')]
+    public function test_it_owes_the_same_whenever_each_entry_was_saved(array $then, array $told): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400, others: 100);
+        $first = $this->givenBack($grant, 300, '2026-02-01', $pending, 0, false);
+        $this->approved($year);
+        $this->travelTo('2027-06-15 10:00:00');
+        $year = app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->cut($grant, 500);
+        $second = $this->givenBack($grant, 200, '2027-02-01', $pending, 0, false);
+        $this->undo($first, $grant, 300, 300, '2027-02-02');
+
+        foreach ($then as [$does, $euros]) {
+            $does === 'delete' ? $this->deleteEntry($second->id) : $this->saveAgain($second, $grant, $euros, $pending);
+        }
+
+        $this->assertSame($told, $this->told($year));
+    }
+
+    /**
+     * 400 € were left, it is cut to 500 € and gives back 100 € and 400 € the same year. Nobody saves the second again
+     */
+    public function test_changing_one_of_two_in_the_same_year_changes_what_is_owed_only_by_that(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400);
+        $this->cut($grant, 500);
+        $first = $this->givenBack($grant, 100, '2026-02-01', $pending, 0, false);
+        $this->givenBack($grant, 400, '2026-02-02', $pending, 0, false);
+        $this->assertSame([0, 0, -100], $this->told($year));
+
+        $this->saveAgain($first, $grant, 50, $pending);
+        $this->assertSame([50, 0, -100], $this->told($year));
+
+        $this->deleteEntry($first->id);
+        $this->assertSame([100, 0, -100], $this->told($year));
+    }
+
+    /**
+     * All that was left is given back and 50 € are spent besides. With 50 € less given back, those paid for them:
+     * until the expense says that it settles what is pending, it is still there to be seen
+     */
+    public function test_what_is_spent_of_what_was_left_is_pending_until_it_is_said(): void
+    {
+        [$grant, $pending, $year] = $this->aGrantLeftWith(400);
+        $back = $this->givenBack($grant, 400, '2026-02-01', $pending, 0, false);
+        $spent = $this->anEntry(cents: 5_000, on: '2026-02-02', activityId: $grant->activityId, grants: [$this->share($grant, GrantShareKind::Spent, 5_000)]);
+        $this->saveAgain($back, $grant, 350, $pending);
+
+        $this->assertSame([50, 0, -50], $this->told($year));
+
+        $this->editEntry($spent->id, $this->entryData(cents: 5_000, on: '2026-02-02', categoryId: $spent->categoryId, activityId: $grant->activityId, grants: $spent->grants->shares, settles: $pending));
+        $this->assertSame([0, 0, 0], $this->told($year));
     }
 
     /**

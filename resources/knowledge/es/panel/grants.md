@@ -76,7 +76,7 @@ Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devol
 
 - **Si devuelves más de lo que quedaba de esa subvención**, el resto cuenta como lo rebajado.
 - **Los intereses** no saldan el pendiente: cuentan como gasto.
-- **Si corriges o borras una devolución**, abre las otras que eligen ese pendiente y guárdalas de nuevo. Lo que salda cada una se decide al guardarla. Haz lo mismo si cambias en la ficha lo cobrado o lo gastado antes.
+- **Si cambias en la ficha lo cobrado o lo gastado antes**, corrige también el pendiente en la apertura. Después abre sus devoluciones y guárdalas de nuevo, porque lo que salda cada una se decide al guardarla. Si ves marcado **Con esto queda saldado** y no es verdad, desmárcalo.
 
 ## Los plazos
 

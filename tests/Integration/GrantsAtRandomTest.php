@@ -43,7 +43,7 @@ final class GrantsAtRandomTest extends ModuleTestCase
 {
     use CreatesTreasury;
 
-    private const int STEPS = 34;
+    private const int STEPS = 45;
 
     private const int CASH = 10_000;
 
@@ -78,12 +78,15 @@ final class GrantsAtRandomTest extends ModuleTestCase
     /** What there was once what is owed is taken out, when the year started */
     private int $worth;
 
+    /** The same now, as the accounts say it */
+    private int $left;
+
     /**
      * @return iterable<string, array{int}>
      */
     public static function seeds(): iterable
     {
-        foreach (range(1, 12) as $seed) {
+        foreach (range(1, 16) as $seed) {
             yield 'seed '.$seed => [$seed];
         }
     }
@@ -127,7 +130,7 @@ final class GrantsAtRandomTest extends ModuleTestCase
         }
 
         $this->told[] = 'opened with '.json_encode($before).' and a bill of '.$this->paper->bill;
-        $this->worth = $this->paper->cash() - $this->paper->pending() - $this->paper->owedBesides();
+        $this->worth = $this->left = $this->paper->cash() - $this->paper->pending() - $this->paper->owedBesides();
     }
 
     /**
@@ -139,11 +142,11 @@ final class GrantsAtRandomTest extends ModuleTestCase
         $isOpen = ! $this->paper->grants[$name]['isClosed'];
         $ofYear = $this->ofGrant($name, fn (string $id): bool => $this->years[$id] === $this->calendar);
         $back = array_values(array_filter($ofYear, fn (string $id): bool => $this->paper->movements[$id]['kind'] === 'repaid'));
-        $what = $this->pick(['back', 'back', 'back', 'loose', 'spend', 'receive', 'change', 'save', 'save', 'choose', 'link', 'delete', 'undo', 'undo', 'undo', 'undo less', 'undo less', 'undo no more', 'undo no more', 'cut', 'bill', 'close', 'close the year', 'approve']);
+        $what = $this->pick(['back', 'back', 'back', 'loose', 'spend', 'receive', 'change', 'save', 'save', 'save', 'choose', 'link', 'delete', 'undo', 'undo', 'undo', 'undo less', 'undo no more', 'undo no more', 'cut', 'cut', 'bill', 'close', 'close the year', 'approve', 'approve']);
 
         return match ($what) {
             'back' => $isOpen ? $this->moves($name, 'repaid', $euros, true) : null,
-            'loose' => $isOpen && ($this->paper->pendingOf($name) <= 0 || $this->random->getInt(0, 5) === 0) ? $this->moves($name, 'repaid', $euros, false) : null,
+            'loose' => $isOpen && ($this->paper->pendingOf($name) <= 0 || $this->random->getInt(0, 3) === 0) ? $this->moves($name, 'repaid', $euros, false) : null,
             'spend' => $isOpen ? $this->moves($name, 'spent', $this->paper->pendingOf($name) > 0 ? min($euros, $this->paper->pendingOf($name)) : $euros, $this->paper->pendingOf($name) > 0) : null,
             'receive' => $isOpen ? $this->moves($name, 'received', $euros, false) : null,
             'change' => $isOpen && $back !== [] ? $this->saves($this->pick($back), $euros, null) : null,
@@ -272,7 +275,8 @@ final class GrantsAtRandomTest extends ModuleTestCase
         $was = $this->paper->movements[$of]['undone'][$id]['amount'];
         $euros = $isSome ? $was - 50 : 0;
 
-        if ($isSome && $euros <= 0) {
+        // Nor is more given back than came in
+        if (($isSome && $euros <= 0) || $was - $euros > $this->keptOf($name)) {
             return null;
         }
 
@@ -293,7 +297,7 @@ final class GrantsAtRandomTest extends ModuleTestCase
             return null;
         }
 
-        $this->paper->grants[$name]['granted'] -= 100;
+        $this->paper->grants[$name]['granted'] -= 200;
         $this->closeGrant($this->grants[$name]->id, $this->data($name));
 
         return "$name cut to {$this->paper->grants[$name]['granted']}";
@@ -339,7 +343,7 @@ final class GrantsAtRandomTest extends ModuleTestCase
         }
 
         $this->approved($this->year);
-        $this->worth = $this->paper->cash() - $this->paper->pending() - $this->paper->owedBesides();
+        $this->worth = $this->left;
         $this->calendar++;
         $this->travelTo($this->calendar.'-06-15 10:00:00');
         $this->year = app(FiscalYearServiceInterface::class)->openNext(null);
@@ -348,8 +352,8 @@ final class GrantsAtRandomTest extends ModuleTestCase
     }
 
     /**
-     * What is pending, what the grants owe besides and the result; or never less than what is owed, once
-     * somebody has not said that something settles it
+     * What is pending, the result and what the grants owe besides; or never less than what is owed, while the
+     * ledger cannot know whose what is pending is
      */
     private function compares(): void
     {
@@ -359,17 +363,16 @@ final class GrantsAtRandomTest extends ModuleTestCase
         $besides = $sum(BalanceSection::GrantsUnspent) - $sum(BalanceSection::GrantsReceivable);
         $this->assertSame([0, $this->paper->pending()], [$accounts->balance->gap()->cents, $sum(BalanceSection::Payables)], $steps);
 
-        if ($this->paper->isUnsaid) {
+        $this->left = $this->paper->cash() - $sum(BalanceSection::Payables) - $besides;
+        $this->assertSame($this->left - $this->worth, intdiv($accounts->balance->surplus->cents, 100), $steps);
+
+        if (! $this->paper->isKnown()) {
             $this->assertGreaterThanOrEqual($this->paper->owed(), $sum(BalanceSection::Payables) + $sum(BalanceSection::GrantsUnspent), $steps);
 
             return;
         }
 
-        $this->assertSame(
-            [$this->paper->owedBesides(), $this->paper->cash() - $this->paper->pending() - $this->paper->owedBesides() - $this->worth],
-            [$besides, intdiv($accounts->balance->surplus->cents, 100)],
-            $steps,
-        );
+        $this->assertSame($this->paper->owedBesides(), $besides, $steps);
     }
 
     /**

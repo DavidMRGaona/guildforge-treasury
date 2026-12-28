@@ -1260,7 +1260,7 @@ return [
             'repays_not_of_opening' => 'Un reintegro solo puede saldar un pendiente de pago de la apertura. Elige otro o quítalo.',
             'repays_several' => 'Un reintegro que salda un pendiente solo puede ser de una subvención. Apunta una entrada por cada una.',
             'repays_nothing_left' => 'A esta subvención ya no le queda nada en ese pendiente. Quítalo de la entrada, o revisa en su ficha lo cobrado y lo gastado antes.',
-            'settles_of_others' => 'Si deshaces menos, a esta subvención se le saldaría más de lo que le quedaba al abrir. Edita antes su otra devolución y quítale el pendiente. Después de cambiar o borrar este contraasiento, vuelve a elegirlo en ella.',
+            'settles_of_others' => 'Si deshaces menos, a esta subvención se le saldaría más de lo que le quedaba al abrir. Edita antes su otra devolución o gasto y quítale el pendiente. Después de cambiar o borrar este contraasiento, vuelve a elegirlo. Si no hay ninguno, revisa en su ficha lo cobrado y lo gastado antes.',
             'forgotten' => 'El proveedor o pagador, las notas y los justificantes de esta entrada se borraron al acabar su plazo. Ya no admite justificantes.',
             'follows_its_source' => 'Llega de otro módulo y sigue a su origen: corrígela allí.',
             'matched' => 'Casa con una línea del banco. Para cambiarle el tipo, el importe o la cuenta, deshaz antes la pareja en Extractos.',
