@@ -84,6 +84,7 @@ Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devol
 - **Si el cobro que sumaste no va a llegar**, el orden importa. Gasta o devuelve primero lo que sí teníais, eligiendo el pendiente de pago. Después da de baja el cobro y lo que quede por pagar.
 - **Para cambiar lo cobrado o lo gastado antes**, con el primer ejercicio abierto baja primero el pendiente en la apertura si ahora quedaba menos. Si alguna entrada ya saldaba más, quítaselo antes y vuelve a elegirlo después. Si ese ejercicio ya está cerrado o aprobado, cambia la ficha y da de baja lo que sobre en el pendiente.
 - **Para quitar el pendiente de la ficha**, quítalo antes de las entradas que lo saldan. Si está dado de baja, deshaz la baja.
+- **Si cambias o borras una entrada que lo saldaba**, el pendiente vuelve a subir. Puede que otra ya hubiera gastado ese dinero sin elegirlo. El cierre dice cuáles hay que revisar, con un enlace a cada una.
 
 ## Los plazos
 
