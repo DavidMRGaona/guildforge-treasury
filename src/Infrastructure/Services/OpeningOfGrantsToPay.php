@@ -66,7 +66,7 @@ final readonly class OpeningOfGrantsToPay
             $pendingBy[$pending->id] = $pending->amount_cents - abs(self::cents($pending->getAttribute('settled_by_then'))) - self::cents($pending->getAttribute('given_up_by_then'));
         }
 
-        foreach (self::leftAtTheOpening($givers->pluck('grant')->unique()->values()->all(), $year) as $grantId => $cents) {
+        foreach (self::leftAtTheOpening(array_values(array_unique(array_merge(...array_values($chosen)))), $year) as $grantId => $cents) {
             $left[$grantId] = $cents - self::settledBy($entries->where('grant', $grantId));
         }
 
