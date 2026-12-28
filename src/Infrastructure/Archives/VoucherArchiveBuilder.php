@@ -51,7 +51,7 @@ final readonly class VoucherArchiveBuilder
         try {
             $lines = $vouchers->withFile();
             $this->fetch($work, $lines);
-            $this->pack($work, $lines, $this->workbook->bytes([VouchersSheet::of($vouchers)]));
+            $this->pack($work, $lines, $this->workbook->bytes([VouchersSheet::of($vouchers)], VouchersSheet::title($vouchers)));
 
             if (! @rename($work.'/'.self::ZIP, $this->files->path($name))) {
                 throw new RuntimeException('The ZIP could not be moved into place');

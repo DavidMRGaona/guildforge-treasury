@@ -63,6 +63,19 @@ trait ReadsExports
     }
 
     /**
+     * What its properties call it
+     */
+    protected function titleOf(string $bytes): string
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'treasury-test-');
+        file_put_contents($path, $bytes);
+        $core = simplexml_load_string((string) file_get_contents('zip://'.$path.'#docProps/core.xml'), namespace_or_prefix: 'http://purl.org/dc/elements/1.1/');
+        unlink($path);
+
+        return (string) ($core->title ?? '');
+    }
+
+    /**
      * @return list<list<string|null>>
      */
     protected function csvRows(string $bytes): array

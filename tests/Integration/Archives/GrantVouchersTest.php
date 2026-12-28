@@ -108,7 +108,7 @@ final class GrantVouchersTest extends ModuleTestCase
         ], 'Dados García', '2026-03-01');
         $this->spent($grant, 1_050, concept: '=HYPERLINK("https://example.com")', on: '2026-03-02');
 
-        $bytes = app(XlsxWorkbook::class)->bytes([VouchersSheet::of($this->of($grant))]);
+        $bytes = app(XlsxWorkbook::class)->bytes([VouchersSheet::of($this->of($grant))], 'Justificantes');
 
         $this->assertSame(['Justificantes' => [
             ['Fichero', 'Fecha de pago', 'Partida', 'Concepto', 'Proveedor', 'Documento', 'Fecha de emisión', 'NIF', 'Importe', 'Imputado', 'Qué hay'],

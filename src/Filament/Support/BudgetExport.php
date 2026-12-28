@@ -33,7 +33,8 @@ final class BudgetExport
             'budget',
             TreasuryBudgetModel::class,
             static fn (object $livewire, ?Model $record): array => self::sheets(self::owner($record)),
-            static fn (?Model $record): string => self::fileName(self::owner($record)),
+            static fn (?Model $record): string => Str::limit(Str::slug(self::title(self::owner($record))), 100, ''),
+            static fn (?Model $record): string => self::title(self::owner($record)),
         );
     }
 
@@ -110,9 +111,9 @@ final class BudgetExport
         return $budget->isDraft() ? self::text('sheets.draft') : self::text('sheets.version', ['version' => (string) $budget->version]);
     }
 
-    private static function fileName(TreasuryFiscalYearModel|TreasuryActivityModel $owner): string
+    private static function title(TreasuryFiscalYearModel|TreasuryActivityModel $owner): string
     {
-        return Str::limit(Str::slug(self::text('file', ['name' => self::nameOf($owner)])), 100, '');
+        return Str::ucfirst(self::text('file', ['name' => self::nameOf($owner)]));
     }
 
     private static function nameOf(TreasuryFiscalYearModel|TreasuryActivityModel $owner): string
