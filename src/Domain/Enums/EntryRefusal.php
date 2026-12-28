@@ -80,6 +80,18 @@ enum EntryRefusal: string
     /** Its suppliers and vouchers went at the end of their period: it takes no more */
     case Forgotten = 'forgotten';
 
-    /** What a grant gives or takes back is not settled as something pending */
+    /** What came in of a grant is not settled as something pending */
     case SettlesAndShares = 'settles_and_shares';
+
+    /** Giving back money of a grant settles only what the opening had to be paid */
+    case RepaysNotOfOpening = 'repays_not_of_opening';
+
+    /** Giving back money of several grants, or besides paying with another, does not say whose the pending was */
+    case RepaysSeveral = 'repays_several';
+
+    /** Nothing is left there of the grant that is given back: what is pending is of something else */
+    case RepaysNothingLeft = 'repays_nothing_left';
+
+    /** Undoing less of an entry would settle, for a grant that gave money back, more than was left of it: the rest is of something else */
+    case SettlesOfOthers = 'settles_of_others';
 }

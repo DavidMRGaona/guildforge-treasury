@@ -14,6 +14,8 @@ use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantShare;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\SettledPending;
 
@@ -36,16 +38,25 @@ final readonly class PendingSettling
      * beforehand is what is stored
      *
      * @param  bool  $isWhole  «con esto queda saldado»
+     * @param  GrantShareList  $grants  how the entry is shared: of one that gives money back, only that settles
      * @param  Entry|null  $before  how the entry was, which does not count against itself
      *
      * @throws EntryRefusedException
      */
-    public function settle(string $pendingId, bool $isWhole, EntryKind $kind, Money $amount, FiscalYear $year, ?Entry $before): SettledPending
+    public function settle(string $pendingId, bool $isWhole, EntryKind $kind, Money $amount, GrantShareList $grants, FiscalYear $year, ?Entry $before): SettledPending
     {
+        if (! $grants->maySettle()) {
+            throw EntryRefusedException::because($grants->repaid()->isPositive() ? EntryRefusal::RepaysSeveral : EntryRefusal::SettlesAndShares);
+        }
+
         $pending = $this->pendings->lock($pendingId);
 
         if (! $pending instanceof PendingItem || $pending->direction->settledBy() !== $kind) {
             throw EntryRefusedException::because(EntryRefusal::PendingUnavailable);
+        }
+
+        if ($grants->repaid()->isPositive() && $pending->origin !== PendingOrigin::Opening) {
+            throw EntryRefusedException::because(EntryRefusal::RepaysNotOfOpening);
         }
 
         if (! $this->isAfter($year, $pending)) {
@@ -56,6 +67,12 @@ final readonly class PendingSettling
 
         if (! $left->isPositive()) {
             throw EntryRefusedException::because(EntryRefusal::PendingSettled);
+        }
+
+        $amount = Entry::amountThatSettles($amount, $grants);
+
+        if ($grants->repaid()->isPositive()) {
+            $amount = $this->ofTheGrant($grants->shares[0]->grantId, $amount, $year, $before);
         }
 
         return new SettledPending($pendingId, SettledPending::amountOf($amount, $left, $isWhole));
@@ -102,20 +119,23 @@ final readonly class PendingSettling
 
     /**
      * What undoing a part of an entry leaves pending again: what it settled comes first, and the
-     * reversal that undoes the last of it takes all that is left
+     * reversal that undoes the last of it takes all that is left. Of money given back it is the other
+     * way round (SettledPending::undoneOf()).
      *
+     * @param  GrantShareList  $grants  what is undone of each grant
      * @param  Entry|null  $stored  the reversal as it is, when it is stored already
      *
-     * @throws EntryRefusedException when what it settles again by undoing less was settled otherwise since
+     * @throws EntryRefusedException when what it settles again by undoing less was settled otherwise since,
+     *                               or is more than was left of a grant that gave money back
      */
-    public function undone(Entry $original, Money $amount, ?Entry $stored = null): ?SettledPending
+    public function undone(Entry $original, Money $amount, GrantShareList $grants, ?Entry $stored = null): ?SettledPending
     {
         if (! $original->settles instanceof SettledPending) {
             return null;
         }
 
         // Told otherwise and nothing else: it undoes what it did, whatever other reversals did since
-        if ($stored?->amount->cents === $amount->cents) {
+        if ($stored?->amount->cents === $amount->cents && $stored->grants->repaid()->cents === $grants->repaid()->cents) {
             return $stored->settles;
         }
 
@@ -124,24 +144,69 @@ final readonly class PendingSettling
         $pending = $this->pendings->lock($original->settles->pendingId);
         $settledLeft = $original->settles->amount->minus($this->entries->undoneSettledOf($original->id, $reversalId));
         $left = $original->amount->minus($this->entries->reversedOf($original->id, $reversalId));
-        $undone = $amount->cents >= $left->cents ? $settledLeft : Money::fromCents(min($amount->cents, $settledLeft->cents));
+        $repaidLeft = $original->grants->repaid()->minus(Money::fromCents(array_sum($this->entries->undoneSharesOf($original->id, $reversalId))));
+        $undone = match (true) {
+            $amount->cents >= $left->cents => $settledLeft,
+            $original->grants->repaid()->isPositive() => SettledPending::undoneOf($settledLeft, $repaidLeft, $grants->repaid()),
+            default => Money::fromCents(min($amount->cents, $settledLeft->cents)),
+        };
 
         // Without this reversal the original settles it all again
         if ($reversalId !== null && $pending instanceof PendingItem && $this->leftOf($pending, $reversalId)->plus($undone)->isNegative()) {
             throw EntryRefusedException::because(EntryRefusal::PendingSettled);
         }
 
+        if ($stored instanceof Entry && $this->takesFromOthers($stored, $undone, $grants)) {
+            throw EntryRefusedException::because(EntryRefusal::SettlesOfOthers);
+        }
+
         return $undone->isPositive() ? new SettledPending($original->settles->pendingId, $undone) : null;
     }
 
     /**
-     * Whether a reversal can go: what it left pending again may have been settled otherwise since
+     * Why a reversal cannot go: what it left pending again was settled otherwise since, or is more than
+     * was left of a grant that gave money back
      */
-    public function mayBeSettledAgain(Entry $reversal): bool
+    public function refusalToSettleAgain(Entry $reversal): ?EntryRefusal
     {
         $pending = $reversal->settles instanceof SettledPending ? $this->pendings->lock($reversal->settles->pendingId) : null;
 
-        return ! $pending instanceof PendingItem || ! $this->leftOf($pending, $reversal->id)->isNegative();
+        return match (true) {
+            ! $pending instanceof PendingItem => null,
+            $this->leftOf($pending, $reversal->id)->isNegative() => EntryRefusal::PendingSettled,
+            $this->takesFromOthers($reversal, Money::zero(), new GrantShareList) => EntryRefusal::SettlesOfOthers,
+            default => null,
+        };
+    }
+
+    /**
+     * Whether a reversal that undoes this instead lets its entry settle what is of something else
+     *
+     * @param  Entry  $reversal  as it is stored
+     */
+    private function takesFromOthers(Entry $reversal, Money $undone, GrantShareList $grants): bool
+    {
+        $last = $this->years->last();
+        $shares = $grants->byGrant();
+
+        return $last instanceof FiscalYear && array_any($reversal->grants->shares, static fn (GrantShare $share): bool => OpeningOfGrantsToPay::takesFromOthers(
+            $share->grantId, $last, $reversal->id, $undone, $shares[$share->grantId]->amount ?? Money::zero(),
+        ));
+    }
+
+    /**
+     * What of an amount given back was in the opening. What is pending may have something else besides:
+     * another grant, or a bill.
+     *
+     * @throws EntryRefusedException when nothing is left there of the grant
+     */
+    private function ofTheGrant(string $grantId, Money $amount, FiscalYear $year, ?Entry $before): Money
+    {
+        $left = OpeningOfGrantsToPay::leftOf($grantId, $this->years->last() ?? $year, $before?->id);
+
+        return $left->isPositive()
+            ? Money::fromCents(min($amount->cents, $left->cents))
+            : throw EntryRefusedException::because(EntryRefusal::RepaysNothingLeft);
     }
 
     /**

@@ -9,13 +9,16 @@ use Modules\Treasury\Domain\Enums\EntryRefusal;
 
 final class EntryRefusedException extends DomainException
 {
-    private function __construct(public readonly EntryRefusal $reason)
+    /**
+     * @param  string|null  $entryId  which one of several it is about
+     */
+    private function __construct(public readonly EntryRefusal $reason, public readonly ?string $entryId = null)
     {
         parent::__construct(sprintf('The change to the ledger entry is refused (%s)', $reason->value));
     }
 
-    public static function because(EntryRefusal $reason): self
+    public static function because(EntryRefusal $reason, ?string $entryId = null): self
     {
-        return new self($reason);
+        return new self($reason, $entryId);
     }
 }

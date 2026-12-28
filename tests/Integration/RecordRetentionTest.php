@@ -13,10 +13,12 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Treasury\Application\DTOs\EntryDataDTO;
+use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Application\DTOs\ReversalDataDTO;
 use Modules\Treasury\Application\Services\ClosingServiceInterface;
 use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Application\Services\RecordRetentionInterface;
 use Modules\Treasury\Application\Services\StatementLineServiceInterface;
 use Modules\Treasury\Application\Services\VoucherArchivesInterface;
@@ -33,12 +35,14 @@ use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Voucher;
 use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Modules\Treasury\Infrastructure\Services\RecordRetention;
@@ -433,6 +437,47 @@ final class RecordRetentionTest extends ModuleTestCase
 
         $this->assertSame(0, TreasuryStatementLineModel::query()->whereNotNull('text')->count());
         $this->assertDatabaseCount('treasury_vouchers', 0);
+    }
+
+    /**
+     * What an entry settles is of the books, so undoing it goes on by the same rule once its data went
+     */
+    public function test_what_was_given_back_of_a_grant_is_undone_as_always_once_its_data_went(): void
+    {
+        $this->correct($this->opening([$this->entryData()->accountId => 100_000], pendings: [$this->pending(PendingDirection::Payable, 'Sin gastar', 50_000)]));
+        $pending = TreasuryPendingModel::query()->where('concept', 'Sin gastar')->sole()->id;
+        // 400 € of the 500 € that are pending were left of it
+        $activity = $this->anActivity()->id;
+        $data = fn (GrantStatus $status): GrantDataDTO => $this->grantData($activity, $status, ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'justifyBy' => new DateTimeImmutable('2026-12-31'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000))]);
+        $grant = app(GrantServiceInterface::class)->create($data(GrantStatus::Granted), null);
+        $back = fn (int $cents, string $on, ?string $notes = null): EntryDataDTO => $this->entryData(cents: $cents, on: $on, categoryId: $this->usual('Reintegro de subvenciones'), counterparty: 'Ayuntamiento', notes: $notes, grants: [$this->share($grant, GrantShareKind::Repaid, $cents)], settles: $pending);
+        $first = $this->entered($back(10_000, '2026-03-01'));
+        $this->approvedOn('2027-03-01 10:00:00');
+        app(FiscalYearServiceInterface::class)->openNext(null);
+        $this->closeGrant($grant->id, $data(GrantStatus::Closed));
+
+        $this->travelTo('2036-01-01 10:00:00');
+        $this->forget();
+        $this->assertNotNull($this->row($first)->forgotten_at);
+        $this->editGrant($grant->id, $data(GrantStatus::Granted));
+
+        $undone = $this->reverse($first->id, new ReversalDataDTO(new DateTimeImmutable('2027-04-01'), Money::fromCents(10_000), 'Contraasiento', 'Error'));
+        $this->assertSame(50_000, $this->leftOf($pending));
+        $this->editEntry($undone->id, $back(5_000, '2027-04-01', 'Error'));
+        $this->assertSame(45_000, $this->leftOf($pending));
+
+        // All that was left is given back, so nothing of it is undone any less
+        $this->assertSame(35_000, $this->entered($back(40_000, '2027-04-02'))->settles?->amount->cents);
+        foreach ([fn () => $this->deleteEntry($undone->id), fn (): Entry => $this->editEntry($undone->id, $back(1_000, '2027-04-01', 'Error'))] as $change) {
+            try {
+                $change();
+                $this->fail('It settled what is of others');
+            } catch (EntryRefusedException $refused) {
+                $this->assertSame(EntryRefusal::SettlesOfOthers, $refused->reason);
+            }
+        }
+
+        $this->assertSame(10_000, $this->leftOf($pending));
     }
 
     public function test_an_entry_whose_data_went_takes_no_more_vouchers(): void

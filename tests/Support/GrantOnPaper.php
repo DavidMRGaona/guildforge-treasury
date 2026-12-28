@@ -59,6 +59,14 @@ final class GrantOnPaper
     }
 
     /**
+     * What was given back is here again, and it is owed as it was
+     */
+    public function isUndone(int $euros): void
+    {
+        $this->kept += $euros;
+    }
+
+    /**
      * All that would have to be given back if somebody asked for it now, the opening's included. Below
      * zero, what is still to come: never more than what is left of what was granted.
      *

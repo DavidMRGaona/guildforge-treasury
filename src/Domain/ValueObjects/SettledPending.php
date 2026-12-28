@@ -36,4 +36,19 @@ final readonly class SettledPending
     {
         return $isWhole || $amount->cents > $left->cents ? $left : $amount;
     }
+
+    /**
+     * How much of what giving money back settled is pending again once a part of that is undone. What was
+     * pending is given back first, so what went past it is undone first.
+     *
+     * @param  Money  $settled  what is still settled by it
+     * @param  Money  $repaid  what is still given back by it
+     * @param  Money  $undone  what of $repaid is undone now
+     */
+    public static function undoneOf(Money $settled, Money $repaid, Money $undone): Money
+    {
+        return $undone->cents >= $repaid->cents
+            ? $settled
+            : Money::fromCents(max(0, min($settled->cents, $undone->cents - max(0, $repaid->cents - $settled->cents))));
+    }
 }

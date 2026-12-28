@@ -73,13 +73,52 @@ final class GrantShareFields
                             ->default(GrantShareKind::Spent->value)
                             ->native(false)
                             ->selectablePlaceholder(false)
+                            // What is given back is what settles something pending
+                            ->live()
                             ->visible(static fn (Get $get): bool => $get('../../kind') === EntryKind::Expense->value)
                             ->required(),
                         MoneyInput::make('amount', positive: true, maxCents: Entry::MAX_CENTS)
                             ->label(self::text('amount'))
+                            ->live(onBlur: true)
                             ->required(),
                     ]),
             ]);
+    }
+
+    /**
+     * What the form says that is given back of the grants
+     */
+    public static function givenBack(Get $get): Money
+    {
+        return Money::sum(array_values(array_map(static fn (array $row): Money => MoneyInput::read($row['amount'] ?? null) ?? Money::zero(), self::repaidRows($get))));
+    }
+
+    /**
+     * The grants the form says that are given back
+     *
+     * @return list<string>
+     */
+    public static function givenBackOf(Get $get): array
+    {
+        return array_values(array_filter(array_column(self::repaidRows($get), 'grant_id'), static fn (mixed $id): bool => is_string($id) && $id !== ''));
+    }
+
+    /**
+     * Whether it is an expense filed as money of a grant given back, and none is said to be
+     */
+    public static function isUnsharedRepayment(Get $get): bool
+    {
+        return $get('kind') === EntryKind::Expense->value && self::isRepaidCategory($get('category_id')) && self::repaidRows($get) === [] && self::anyToChoose();
+    }
+
+    /**
+     * @return array<array-key, array<array-key, mixed>>
+     */
+    private static function repaidRows(Get $get): array
+    {
+        $rows = $get('kind') === EntryKind::Expense->value ? self::rows($get(self::NAME)) : [];
+
+        return array_filter($rows, static fn (array $row): bool => ($row['kind'] ?? null) === GrantShareKind::Repaid->value);
     }
 
     /**
