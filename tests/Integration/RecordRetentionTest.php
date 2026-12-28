@@ -42,7 +42,6 @@ use Modules\Treasury\Domain\ValueObjects\VoucherList;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAccountModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryChangeModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryEntryModel;
-use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryStatementLineModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryVoucherModel;
 use Modules\Treasury\Infrastructure\Services\RecordRetention;
@@ -444,11 +443,10 @@ final class RecordRetentionTest extends ModuleTestCase
      */
     public function test_what_was_given_back_of_a_grant_is_undone_as_always_once_its_data_went(): void
     {
-        $this->correct($this->opening([$this->entryData()->accountId => 100_000], pendings: [$this->pending(PendingDirection::Payable, 'Sin gastar', 50_000)]));
-        $pending = TreasuryPendingModel::query()->where('concept', 'Sin gastar')->sole()->id;
-        // 400 € of the 500 € that are pending were left of it
+        $this->correct($this->opening([$this->entryData()->accountId => 100_000], pendings: [$this->pending(PendingDirection::Payable, 'Sin gastar', 40_000)]));
+        $pending = $this->pendingCalled('Sin gastar');
         $activity = $this->anActivity()->id;
-        $data = fn (GrantStatus $status): GrantDataDTO => $this->grantData($activity, $status, ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'justifyBy' => new DateTimeImmutable('2026-12-31'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000))]);
+        $data = fn (GrantStatus $status): GrantDataDTO => $this->grantData($activity, $status, ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'justifyBy' => new DateTimeImmutable('2026-12-31'), 'before' => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000), [$pending])]);
         $grant = app(GrantServiceInterface::class)->create($data(GrantStatus::Granted), null);
         $back = fn (int $cents, string $on, ?string $notes = null): EntryDataDTO => $this->entryData(cents: $cents, on: $on, categoryId: $this->usual('Reintegro de subvenciones'), counterparty: 'Ayuntamiento', notes: $notes, grants: [$this->share($grant, GrantShareKind::Repaid, $cents)], settles: $pending);
         $first = $this->entered($back(10_000, '2026-03-01'));
@@ -462,22 +460,22 @@ final class RecordRetentionTest extends ModuleTestCase
         $this->editGrant($grant->id, $data(GrantStatus::Granted));
 
         $undone = $this->reverse($first->id, new ReversalDataDTO(new DateTimeImmutable('2027-04-01'), Money::fromCents(10_000), 'Contraasiento', 'Error'));
-        $this->assertSame(50_000, $this->leftOf($pending));
+        $this->assertSame(40_000, $this->leftOf($pending));
         $this->editEntry($undone->id, $back(5_000, '2027-04-01', 'Error'));
-        $this->assertSame(45_000, $this->leftOf($pending));
+        $this->assertSame(35_000, $this->leftOf($pending));
 
         // All that was left is given back, so nothing of it is undone any less
         $this->assertSame(35_000, $this->entered($back(40_000, '2027-04-02'))->settles?->amount->cents);
         foreach ([fn () => $this->deleteEntry($undone->id), fn (): Entry => $this->editEntry($undone->id, $back(1_000, '2027-04-01', 'Error'))] as $change) {
             try {
                 $change();
-                $this->fail('It settled what is of others');
+                $this->fail('It settled more than there was');
             } catch (EntryRefusedException $refused) {
-                $this->assertSame(EntryRefusal::SettlesOfOthers, $refused->reason);
+                $this->assertSame(EntryRefusal::PendingSettled, $refused->reason);
             }
         }
 
-        $this->assertSame(10_000, $this->leftOf($pending));
+        $this->assertSame(0, $this->leftOf($pending));
     }
 
     public function test_an_entry_whose_data_went_takes_no_more_vouchers(): void

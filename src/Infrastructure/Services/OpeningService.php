@@ -13,6 +13,7 @@ use Modules\Treasury\Application\Services\TreasurySettingsInterface;
 use Modules\Treasury\Domain\Entities\Account;
 use Modules\Treasury\Domain\Entities\Category;
 use Modules\Treasury\Domain\Entities\FiscalYear;
+use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\ChangeAction;
 use Modules\Treasury\Domain\Enums\ChangeSubject;
 use Modules\Treasury\Domain\Enums\FiscalYearRefusal;
@@ -25,6 +26,7 @@ use Modules\Treasury\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\ChangeLogInterface;
 use Modules\Treasury\Domain\Repositories\EntryRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
+use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\OpeningRepositoryInterface;
 use Modules\Treasury\Domain\Repositories\PendingRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\EquityPosition;
@@ -43,6 +45,7 @@ final readonly class OpeningService implements OpeningServiceInterface
         private CategoryRepositoryInterface $categories,
         private EntryRepositoryInterface $entries,
         private PendingRepositoryInterface $pendings,
+        private GrantRepositoryInterface $grants,
         private TreasurySettingsInterface $settings,
         private ChangeLogInterface $changes,
         private TimezoneServiceInterface $timezones,
@@ -145,6 +148,7 @@ final readonly class OpeningService implements OpeningServiceInterface
             ?? ($this->changesAKindInUse($opening, $fiscalYearId) ? OpeningRefusal::KindFixed : null)
             ?? ($this->changesAPendingInUse($opening, $fiscalYearId) ? OpeningRefusal::PendingInUse : null)
             ?? ($this->changesAPendingOfAGrant($opening, $fiscalYearId) ? OpeningRefusal::PendingOfGrant : null)
+            ?? ($this->saysMoreLeft($opening) ? OpeningRefusal::PendingOverLeft : null)
             ?? $this->namesRefusal($opening, $fiscalYearId);
 
         if ($refusal instanceof OpeningRefusal) {
@@ -225,18 +229,37 @@ final readonly class OpeningService implements OpeningServiceInterface
     }
 
     /**
-     * What a grant says is money of it stays there, to be collected: taken out here, it would not come
-     * in of the grant any more without a word
+     * What a grant says is money of it stays there, the way round it is: taken out here, it would not come
+     * in of the grant any more, or would be owed again, without a word
      */
     private function changesAPendingOfAGrant(Opening $opening, ?string $fiscalYearId): bool
     {
-        $toCollect = array_filter($opening->pendings, static fn (Pending $pending): bool => $pending->direction === PendingDirection::Receivable);
-        $kept = array_map(static fn (Pending $pending): ?string => $pending->id, $toCollect);
+        $directions = [];
+
+        foreach ($opening->pendings as $pending) {
+            $directions[(string) $pending->id] = $pending->direction;
+        }
 
         return array_any(
             $fiscalYearId === null ? [] : $this->openings->of($fiscalYearId)->pendings,
-            fn (Pending $before): bool => ! in_array($before->id, $kept, true) && $this->pendings->find((string) $before->id)?->grantId !== null,
+            fn (Pending $before): bool => ($directions[(string) $before->id] ?? null) !== $before->direction && $this->pendings->find((string) $before->id)?->grantId !== null,
         );
+    }
+
+    /**
+     * Whether it has more to be paid of a grant than what was left of it, which would be of something else
+     */
+    private function saysMoreLeft(Opening $opening): bool
+    {
+        return array_any($this->grants->withBefore(), static function (Grant $grant) use ($opening): bool {
+            $sum = static fn (PendingDirection $direction): Money => Money::sum(array_values(array_map(
+                static fn (Pending $pending): Money => $pending->amount,
+                array_filter($opening->pendings, static fn (Pending $pending): bool => $pending->direction === $direction && in_array($pending->id, $grant->before->pendingIds, true)),
+            )));
+            $toPay = $sum(PendingDirection::Payable);
+
+            return $toPay->isPositive() && $toPay->cents > $grant->before->left($sum(PendingDirection::Receivable))->cents;
+        });
     }
 
     /**

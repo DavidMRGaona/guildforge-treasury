@@ -42,7 +42,7 @@ use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRecognition;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantRemainder;
 use Modules\Treasury\Domain\ValueObjects\Accounts\IncomeStatement;
-use Modules\Treasury\Domain\ValueObjects\Accounts\OpeningGivenBack;
+use Modules\Treasury\Domain\ValueObjects\Accounts\OpeningToPay;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PlannedCategory;
 use Modules\Treasury\Domain\ValueObjects\Accounts\PublicFunding;
 use Modules\Treasury\Domain\ValueObjects\BudgetOwner;
@@ -299,10 +299,10 @@ final readonly class AnnualAccountsCalculator
                 already: $already,
                 lost: Money::fromCents($opening->lost[$grant->id] ?? 0),
                 lostInAll: Money::fromCents($opening->lostInAll[$grant->id] ?? 0),
-                givenBack: new OpeningGivenBack(
-                    Money::fromCents($toPay->again[$grant->id] ?? 0),
-                    Money::fromCents($toPayInAll->again[$grant->id] ?? 0),
-                    Money::fromCents($toPay->settledInYear[$grant->id] ?? 0),
+                toPay: new OpeningToPay(
+                    Money::fromCents($toPay->left[$grant->id] ?? 0),
+                    Money::fromCents($toPayInAll->left[$grant->id] ?? 0),
+                    Money::fromCents($toPay->repaidInYear[$grant->id] ?? 0),
                 ),
             );
             $outcomes[] = new GrantOutcome(
@@ -352,7 +352,7 @@ final readonly class AnnualAccountsCalculator
 
         $previous = $this->years->containing($year->startsOn->modify('-1 day'));
 
-        return $previous instanceof FiscalYear ? [OpeningOfGrants::until($previous)->lost, OpeningOfGrantsToPay::until($previous)->again] : [[], []];
+        return $previous instanceof FiscalYear ? [OpeningOfGrants::until($previous)->lost, OpeningOfGrantsToPay::until($previous)->left] : [[], []];
     }
 
     /**
@@ -367,7 +367,8 @@ final readonly class AnnualAccountsCalculator
         $cents = [];
 
         foreach ($this->pendingsUntil($year) as $pending) {
-            if ($pending->grant_id !== null && ! $pending->isReceivable()) {
+            // What was left of one in the opening is not spent yet: what is, says so
+            if ($pending->grant_id !== null && ! $pending->isReceivable() && ! $pending->isOfOpening()) {
                 $cents[$pending->grant_id] = ($cents[$pending->grant_id] ?? 0) + $this->leftOf($pending);
             }
         }
@@ -378,6 +379,7 @@ final readonly class AnnualAccountsCalculator
             ->join('treasury_pendings as pendings', 'pendings.id', '=', 'originals.settles_pending_id')
             ->whereNotNull('pendings.grant_id')
             ->where('pendings.direction', PendingDirection::Payable->value)
+            ->where('pendings.origin', PendingOrigin::Closing->value)
             ->whereIn('entries.fiscal_year_id', $this->yearsUntil($year));
         $shared = $entries()
             ->join('treasury_grant_shares as shares', 'shares.entry_id', '=', 'entries.id')

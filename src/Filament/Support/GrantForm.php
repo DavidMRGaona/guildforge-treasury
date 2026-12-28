@@ -18,6 +18,8 @@ use Modules\Treasury\Application\DTOs\GrantDataDTO;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\PendingDirection;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\Repositories\FiscalYearRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\CatalogueName;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
@@ -138,7 +140,8 @@ final class GrantForm
             'notes' => $grant->notes,
             'received_before' => $grant->before->received instanceof Money ? MoneyInput::write($grant->before->received) : null,
             'spent_before' => $grant->before->spent instanceof Money ? MoneyInput::write($grant->before->spent) : null,
-            'opening_pendings' => $grant->before->pendingIds,
+            'opening_pendings' => array_keys(array_intersect_key(self::openingPendings($grant->id, PendingDirection::Receivable), array_flip($grant->before->pendingIds))),
+            'opening_to_pay' => array_keys(array_intersect_key(self::openingPendings($grant->id, PendingDirection::Payable), array_flip($grant->before->pendingIds))),
         ];
     }
 
@@ -172,10 +175,18 @@ final class GrantForm
             before: new GrantBefore(
                 $money('received_before'),
                 $money('spent_before'),
-                array_values(array_filter(is_array($data['opening_pendings'] ?? null) ? $data['opening_pendings'] : [], is_string(...))),
+                array_values(array_filter([...self::chosen($data['opening_pendings'] ?? null), ...self::chosen($data['opening_to_pay'] ?? null)], is_string(...))),
             ),
             acceptedLeft: $acceptedLeft,
         );
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private static function chosen(mixed $ids): array
+    {
+        return is_array($ids) ? $ids : [];
     }
 
     /**
@@ -205,24 +216,33 @@ final class GrantForm
                 Select::make('opening_pendings')
                     ->label(self::text('fields.opening_pendings'))
                     ->helperText(self::text('before.pendings_helper'))
-                    ->options(self::openingPendings(...))
+                    ->options(static fn (?TreasuryGrantModel $record): array => self::openingPendings($record?->id, PendingDirection::Receivable))
                     ->multiple()
                     ->native(false)
-                    ->visible(static fn (?TreasuryGrantModel $record): bool => self::openingPendings($record) !== [])
+                    ->visible(static fn (?TreasuryGrantModel $record): bool => self::openingPendings($record?->id, PendingDirection::Receivable) !== [])
+                    ->columnSpanFull(),
+                Select::make('opening_to_pay')
+                    ->label(self::text('fields.opening_to_pay'))
+                    ->helperText(self::text('before.to_pay_helper'))
+                    ->options(static fn (?TreasuryGrantModel $record): array => self::openingPendings($record?->id, PendingDirection::Payable))
+                    ->multiple()
+                    ->native(false)
+                    ->visible(static fn (?TreasuryGrantModel $record): bool => self::openingPendings($record?->id, PendingDirection::Payable) !== [])
                     ->columnSpanFull(),
             ]);
     }
 
     /**
-     * What the opening had to be collected and is of no other grant, collected since or not
+     * What the opening had that way and is of no other grant, settled since or not
      *
      * @return array<string, string>
      */
-    private static function openingPendings(?TreasuryGrantModel $record): array
+    private static function openingPendings(?string $grantId, PendingDirection $direction): array
     {
         return TreasuryPendingModel::query()
-            ->ofOpeningToCollect()
-            ->where(static fn (Builder $query): Builder => $query->whereNull('grant_id')->when($record instanceof TreasuryGrantModel, static fn (Builder $query): Builder => $query->orWhere('grant_id', $record?->id)))
+            ->where('origin', PendingOrigin::Opening->value)
+            ->where('direction', $direction->value)
+            ->where(static fn (Builder $query): Builder => $query->whereNull('grant_id')->when($grantId !== null, static fn (Builder $query): Builder => $query->orWhere('grant_id', $grantId)))
             ->orderBy('sort')
             ->get()
             ->mapWithKeys(static fn (TreasuryPendingModel $pending): array => [$pending->id => GrantBeforeTexts::pending($pending)])

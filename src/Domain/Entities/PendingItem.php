@@ -8,8 +8,10 @@ use InvalidArgumentException;
 use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\FieldChange;
+use Modules\Treasury\Domain\ValueObjects\GrantShareList;
 use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Domain\ValueObjects\Pending;
+use Modules\Treasury\Domain\ValueObjects\SettledPending;
 
 /**
  * Something not yet collected or paid, as part of a fiscal year. One of the opening came from before
@@ -30,8 +32,8 @@ final readonly class PendingItem
      * @param  Pending  $pending  with its id
      * @param  string|null  $categoryId  what it counts as; always for one of a closing, never for one of the opening
      * @param  string|null  $activityId  what it was for
-     * @param  string|null  $grantId  the grant that pays for what a closing leaves to be paid, or the one what the
-     *                                opening had to be collected is money of
+     * @param  string|null  $grantId  the grant that pays for what a closing leaves to be paid; of the opening, the one
+     *                                it is money of: still to come, or come in and left without spending
      *
      * @throws InvalidArgumentException when something in it does not go with where it comes from
      */
@@ -50,14 +52,43 @@ final readonly class PendingItem
         }
 
         // What is still to come of a grant granted since is worked out from its shares, never left pending
-        if ($grantId !== null && $pending->direction !== ($isOfClosing ? PendingDirection::Payable : PendingDirection::Receivable)) {
-            throw new InvalidArgumentException('A grant pays for what is to be paid, or is what the opening had to be collected');
+        if ($grantId !== null && $isOfClosing && $pending->direction !== PendingDirection::Payable) {
+            throw new InvalidArgumentException('A grant pays for what a closing leaves to be paid, and only that');
         }
 
         $this->id = $pending->id ?? throw new InvalidArgumentException('It has an id');
         $this->direction = $pending->direction;
         $this->concept = $pending->concept;
         $this->amount = $pending->amount;
+    }
+
+    /**
+     * Whether it is money of a grant that was left without spending when the first year opened. It would
+     * have to be given back, so only what is spent on it or given back of that grant settles it.
+     */
+    public function isLeftOfAGrant(): bool
+    {
+        return $this->origin === PendingOrigin::Opening && $this->direction === PendingDirection::Payable && $this->grantId !== null;
+    }
+
+    /**
+     * What of an entry may settle it: all of it, or only the part that is of the grant it was left of. The
+     * interest paid with what is given back was never pending, nor was what others pay for.
+     */
+    public function worthOf(Money $amount, GrantShareList $grants): Money
+    {
+        return $this->isLeftOfAGrant() ? $grants->byGrant()[(string) $this->grantId]->amount ?? Money::zero() : $amount;
+    }
+
+    /**
+     * Whether an entry said that nothing was to be left, so it settles more than it is worth. One from before
+     * this was said to be of a grant settled it with all it is.
+     */
+    public function isSettledWholeBy(Entry $entry): bool
+    {
+        $worth = $this->worthOf($entry->amount, $entry->grants);
+
+        return $entry->settles instanceof SettledPending && $entry->settles->amount->cents > ($worth->isPositive() ? $worth : $entry->amount)->cents;
     }
 
     /**

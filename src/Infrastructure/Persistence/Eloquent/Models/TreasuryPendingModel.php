@@ -155,6 +155,25 @@ final class TreasuryPendingModel extends Model
     }
 
     /**
+     * What the opening had to be paid
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOfOpeningToPay(Builder $query): Builder
+    {
+        return $query->where('origin', PendingOrigin::Opening->value)->where('direction', PendingDirection::Payable->value);
+    }
+
+    /**
+     * As PendingItem::isLeftOfAGrant()
+     */
+    public function isLeftOfAGrant(): bool
+    {
+        return $this->isOfOpening() && ! $this->isReceivable() && $this->grant_id !== null;
+    }
+
+    /**
      * What is left to collect or to pay
      */
     public function left(): Money

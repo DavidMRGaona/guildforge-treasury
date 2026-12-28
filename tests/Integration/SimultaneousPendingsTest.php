@@ -5,16 +5,23 @@ declare(strict_types=1);
 namespace Modules\Treasury\Tests\Integration;
 
 use Closure;
+use DateTimeImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Modules\Treasury\Application\Services\EntryServiceInterface;
 use Modules\Treasury\Application\Services\FiscalYearServiceInterface;
+use Modules\Treasury\Application\Services\GrantServiceInterface;
 use Modules\Treasury\Domain\Entities\FiscalYear;
 use Modules\Treasury\Domain\Entities\PendingItem;
 use Modules\Treasury\Domain\Enums\EntryRefusal;
+use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\ModelLine;
+use Modules\Treasury\Domain\Enums\PendingDirection;
 use Modules\Treasury\Domain\Enums\PendingRefusal;
 use Modules\Treasury\Domain\Exceptions\EntryRefusedException;
 use Modules\Treasury\Domain\Exceptions\PendingRefusedException;
+use Modules\Treasury\Domain\ValueObjects\GrantBefore;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use Modules\Treasury\Tests\Support\WritesOnTwoConnections;
 use Tests\Support\Modules\ModuleTestCase;
@@ -49,6 +56,35 @@ final class SimultaneousPendingsTest extends ModuleTestCase
             fn (PendingItem $pending, FiscalYear $year) => $this->writeOff($pending->id, $year, 'Otros ingresos'),
             static fn (Throwable $e): bool => $e instanceof PendingRefusedException && $e->reason === PendingRefusal::NothingLeft,
         );
+    }
+
+    /**
+     * Of the 90 € left of a grant, an entry settles 40 €. While somebody gives back 30 €, somebody else spends on
+     * the grant the 50 € more of that entry: they settle what is left then, and not what was
+     */
+    public function test_sharing_more_of_an_entry_waits_for_who_is_settling_the_same(): void
+    {
+        $this->onTwoConnections(function (string $other): void {
+            $this->travelTo('2026-06-15 10:00:00');
+            $first = DB::getDefaultConnection();
+            $this->firstYear(opening: $this->opening([$this->anAccount()->id => 100_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', 9_000)]));
+            $category = $this->aCategory('Imprenta')->id;
+            $left = $this->pendingCalled('Sin gastar');
+            $grant = app(GrantServiceInterface::class)->create($this->grantData($this->anActivity()->id, data: ['grantedOn' => new DateTimeImmutable('2025-10-01'), 'before' => new GrantBefore(Money::fromCents(9_000), pendingIds: [$left])]), null);
+            $entry = $this->anEntry(cents: 9_000, on: '2026-02-01', categoryId: $category, grants: [$this->share($grant, GrantShareKind::Spent, 4_000)], settles: $left);
+            $shares = fn () => app(EntryServiceInterface::class)->spendOnGrant($grant->id, [$entry->id => Money::fromCents(5_000)], null);
+
+            DB::beginTransaction();
+            $this->anEntry(cents: 3_000, on: '2026-02-01', categoryId: $category, grants: [$this->share($grant, GrantShareKind::Repaid, 3_000)], settles: $left);
+
+            DB::setDefaultConnection($other);
+            DB::statement("SET lock_timeout = '200ms'");
+            $this->assertThrows($shares, static fn (Throwable $e): bool => $e instanceof QueryException && $e->getCode() === '55P03' && str_contains($e->getSql(), 'treasury_pendings'));
+
+            DB::connection($first)->commit();
+            $shares();
+            $this->assertSame(0, $this->leftOf($left));
+        });
     }
 
     /**

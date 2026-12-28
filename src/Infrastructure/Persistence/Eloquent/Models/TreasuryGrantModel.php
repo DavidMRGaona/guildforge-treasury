@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Modules\Treasury\Domain\Entities\Grant;
 use Modules\Treasury\Domain\Enums\GrantStatus;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\Money;
 
 /**
@@ -80,7 +81,7 @@ final class TreasuryGrantModel extends Model
     }
 
     /**
-     * What it pays for and is still pending, and what the opening had to be collected of it
+     * What it pays for and is still pending, and what of the opening is money of it
      *
      * @return HasMany<TreasuryPendingModel, $this>
      */
@@ -90,13 +91,13 @@ final class TreasuryGrantModel extends Model
     }
 
     /**
-     * What the opening had to be collected and is money of it, settled since or not
+     * What of the opening is money of it, settled since or not: still to come, or left without spending
      *
      * @return HasMany<TreasuryPendingModel, $this>
      */
     public function openingPendings(): HasMany
     {
-        return $this->pendings()->ofOpeningToCollect()->orderBy('sort');
+        return $this->pendings()->where('origin', PendingOrigin::Opening->value)->orderBy('sort');
     }
 
     /**
@@ -128,7 +129,7 @@ final class TreasuryGrantModel extends Model
      */
     public function already(): Money
     {
-        return Money::fromCents(($this->received_before_cents ?? 0) + (int) $this->openingPendings->sum('amount_cents'));
+        return Money::fromCents(($this->received_before_cents ?? 0) + (int) $this->openingPendings->filter(static fn (TreasuryPendingModel $pending): bool => $pending->isReceivable())->sum('amount_cents'));
     }
 
     /**

@@ -83,15 +83,9 @@ enum EntryRefusal: string
     /** What came in of a grant is not settled as something pending */
     case SettlesAndShares = 'settles_and_shares';
 
-    /** Giving back money of a grant settles only what the opening had to be paid */
-    case RepaysNotOfOpening = 'repays_not_of_opening';
+    /** Money given back settles only what the opening had to be paid because it was left of that grant */
+    case RepaysNotItsOwn = 'repays_not_its_own';
 
-    /** Giving back money of several grants, or besides paying with another, does not say whose the pending was */
-    case RepaysSeveral = 'repays_several';
-
-    /** Nothing is left there of the grant that is given back: what is pending is of something else */
-    case RepaysNothingLeft = 'repays_nothing_left';
-
-    /** Undoing less of an entry would settle, for a grant that gave money back, more than was left of it: the rest is of something else */
-    case SettlesOfOthers = 'settles_of_others';
+    /** What is pending was left of a grant, and nothing of the entry is of it */
+    case SettlesOfGrant = 'settles_of_grant';
 }

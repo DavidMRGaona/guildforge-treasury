@@ -29,8 +29,9 @@ final class PendingTables
                 $entry->occurred_on->format('d/m/Y').' · '.$entry->concept,
                 array_filter([
                     $entry->fiscalYear->label,
-                    // More or less than what was owed, or a reversal, which has its own sign
-                    $counted === 0 ? null : self::text('movements.difference', ['amount' => TreasuryTexts::signedMoney(Money::fromCents($entry->effect_cents - $entry->settled_cents))]),
+                    // More or less than what was owed, or a reversal, which has its own sign. Of what was left of a
+                    // grant, only its accounts say it
+                    $counted === 0 || $pending->isLeftOfAGrant() ? null : self::text('movements.difference', ['amount' => TreasuryTexts::signedMoney(Money::fromCents($entry->effect_cents - $entry->settled_cents))]),
                 ]),
                 $pending->isReceivable() ? -$entry->settled_cents : $entry->settled_cents,
             );

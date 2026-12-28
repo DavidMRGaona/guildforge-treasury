@@ -116,7 +116,7 @@ final readonly class EntryService implements EntryServiceInterface
             $this->refuse($this->stateRefusal($this->yearOf($entry)));
             $this->refuse(hash_equals($entry->fingerprint(), $read) ? null : EntryRefusal::ChangedMeanwhile);
             $this->refuse($this->sharesRefusal(null, $entry));
-            $this->refuse($entry->isReversal() ? $this->settling->refusalToSettleAgain($entry) : null);
+            $this->refuse($entry->isReversal() && ! $this->settling->mayBeSettledAgain($entry) ? EntryRefusal::PendingSettled : null);
             $changes = [...$this->undoneBy($entry), ...$entry->changesTo(null, $this->names()), ...$this->vouchers->of($id)->changesTo(new VoucherList)];
             $this->vouchers->replace($id, new VoucherList);
             $this->entries->delete($id);
@@ -156,10 +156,12 @@ final readonly class EntryService implements EntryServiceInterface
             $this->lock->share();
             // Always in the same order, so two people sharing the same ones never wait for each other
             ksort($amounts);
+            $entries = array_map(fn (string $id): Entry => $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id), array_keys($amounts));
+            $this->settling->lockWhatIsSettledBy($entries);
             $names = $this->names();
 
-            foreach ($amounts as $id => $read) {
-                $before = $this->entries->lock($id) ?? throw EntryNotFoundException::withId($id);
+            foreach ($entries as $before) {
+                [$id, $read] = [$before->id, $amounts[$before->id]];
                 $this->refuse($this->stateRefusal($this->yearOf($before)));
                 $left = $before->amount->minus($before->grants->total());
                 $had = $before->grants->byGrant()[$grantId] ?? null;
@@ -167,8 +169,7 @@ final readonly class EntryService implements EntryServiceInterface
                 $this->refuse(! in_array(GrantShareKind::Spent, $before->shareKinds(), true) || $before->isReversal() || ($had instanceof GrantShare && $had->kind !== GrantShareKind::Spent) ? EntryRefusal::GrantUnavailable : null);
                 $this->refuse(! $had instanceof GrantShare && count($before->grants->shares) >= GrantShareList::MAX ? EntryRefusal::TooManyGrants : null);
                 $grants = $before->grants->with(new GrantShare($grantId, GrantShareKind::Spent, $left->plus($had->amount ?? Money::zero())));
-                $this->refuse($before->settles instanceof SettledPending && ! $grants->maySettle() ? EntryRefusal::RepaysSeveral : null);
-                $after = $before->sharedAs($grants);
+                $after = $before->sharedAs($grants)->settling($this->settling->sharedAs($before, $grants, $this->yearOf($before)));
                 $this->refuse($this->sharesRefusal($after, $before));
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
@@ -191,13 +192,7 @@ final readonly class EntryService implements EntryServiceInterface
                 $year = $this->yearOf($before);
                 $this->refuse($this->stateRefusal($year));
                 $this->refuse($before->amount->cents === $amounts[$before->id]->cents && ! $before->isReversal() && ! $before->settles instanceof SettledPending ? null : EntryRefusal::ChangedMeanwhile);
-
-                try {
-                    $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $before->grants, $year, null));
-                } catch (EntryRefusedException $refused) {
-                    throw EntryRefusedException::because($refused->reason, $before->id);
-                }
-
+                $after = $before->settling($this->settling->settle($pendingId, false, $before->kind, $before->amount, $before->grants, $year, null));
                 $this->entries->save($after);
                 $this->changes->add(ChangeSubject::Entry, $before->id, ChangeAction::Updated, $before->changesTo($after, $names), $actorId);
             }

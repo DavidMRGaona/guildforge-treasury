@@ -40,13 +40,12 @@ final readonly class GrantShareList
     }
 
     /**
-     * Whether an entry shared so may settle something pending: one that only pays, or that gives back
-     * money of one grant alone, or nobody would know whose it was
+     * Whether an entry shared so may settle something pending: what came in of a grant never is, since its
+     * own figures say it
      */
     public function maySettle(): bool
     {
-        return array_all($this->shares, static fn (GrantShare $share): bool => $share->kind === GrantShareKind::Spent)
-            || (count($this->shares) === 1 && $this->shares[0]->kind === GrantShareKind::Repaid);
+        return array_all($this->shares, static fn (GrantShare $share): bool => $share->kind !== GrantShareKind::Received);
     }
 
     /**

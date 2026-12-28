@@ -25,8 +25,14 @@ enum GrantRefusal: string
     /** Granted since the first fiscal year started, or there is none: there was nothing before */
     case NotBefore = 'not_before';
 
-    /** What it says was still to be collected is not of the opening any more, or is of another grant */
+    /** What it says is money of it is not in the opening any more, or is of another grant */
     case PendingUnavailable = 'pending_unavailable';
+
+    /** Entries settle what the opening had to be paid because money of it was left: it stays of it */
+    case PendingInUse = 'pending_in_use';
+
+    /** What the opening had to be paid because money of it was left is more than what was left: it has something else */
+    case PendingOverLeft = 'pending_over_left';
 
     /** The accounts of a year not open tell it: without it, nobody would say where what they told went */
     case InAccounts = 'in_accounts';

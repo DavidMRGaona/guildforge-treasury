@@ -19,7 +19,7 @@ final readonly class GrantBefore
     /**
      * @param  Money|null  $received  what had come in, less what of it had been given back; none when nothing had
      * @param  Money|null  $spent  what had been spent of it
-     * @param  list<string>  $pendingIds  what the opening had to be collected and is money of it: whatever settles it comes in of the grant
+     * @param  list<string>  $pendingIds  what of the opening is money of it. Whatever settles what was to be collected comes in of the grant; what was to be paid is what was left without spending
      *
      * @throws InvalidArgumentException when an amount is not above zero or is past the cap
      */
@@ -42,6 +42,16 @@ final readonly class GrantBefore
     public function isNothing(): bool
     {
         return ! $this->received instanceof Money && ! $this->spent instanceof Money && $this->pendingIds === [];
+    }
+
+    /**
+     * What was left without spending; below zero when more had been spent
+     *
+     * @param  Money  $toCollect  what the opening had to be collected of it
+     */
+    public function left(Money $toCollect): Money
+    {
+        return ($this->received ?? Money::zero())->plus($toCollect)->minus($this->spent ?? Money::zero());
     }
 
     /**

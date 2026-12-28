@@ -121,7 +121,7 @@ final class StatementEntryForm
                 ->rows(2)
                 ->maxLength(Entry::NOTES_MAX_LENGTH),
 
-            ...($isOne ? [SettleFields::section(), GrantShareFields::section(), SettleFields::reminder(), GrantShareFields::dropped()] : []),
+            ...($isOne ? [SettleFields::section(), GrantShareFields::section(), SettleFields::reminder(), SettleFields::reminderOfTheGrant(), GrantShareFields::dropped()] : []),
         ])
             // The fields of the ledger ask for the entry being edited, and there is none
             ->model(TreasuryEntryModel::class);

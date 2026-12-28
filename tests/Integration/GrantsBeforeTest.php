@@ -36,6 +36,7 @@ use Modules\Treasury\Domain\Repositories\GrantRepositoryInterface;
 use Modules\Treasury\Domain\ValueObjects\Accounts\AnnualAccounts;
 use Modules\Treasury\Domain\ValueObjects\GrantBefore;
 use Modules\Treasury\Domain\ValueObjects\Money;
+use Modules\Treasury\Domain\ValueObjects\Opening;
 use Modules\Treasury\Domain\ValueObjects\Pending;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAccountsModel;
@@ -45,6 +46,7 @@ use Modules\Treasury\Infrastructure\Services\TreasuryReceivedGrants;
 use Modules\Treasury\Tests\Support\CreatesTreasury;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
+use Throwable;
 
 /**
  * The grants already under way when the first fiscal year started: what came in of them and was
@@ -604,16 +606,15 @@ final class GrantsBeforeTest extends ModuleTestCase
         $this->assertDatabaseCount('treasury_grants', 0);
     }
 
-    public function test_only_what_the_opening_had_to_be_collected_and_is_of_no_other_grant_is_taken(): void
+    public function test_only_what_the_opening_had_and_is_of_no_other_grant_is_taken(): void
     {
         $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [
             $this->pending(PendingDirection::Receivable, 'Subvención de 2025', 60_000),
-            $this->pending(PendingDirection::Payable, 'Factura', 5_000),
         ]));
         $id = static fn (string $concept): string => TreasuryPendingModel::query()->where('concept', $concept)->sole()->id;
         $later = $this->aPending($this->year, PendingDirection::Receivable, concept: 'Rifa')->id;
 
-        foreach ([$id('Factura'), $later, 'no-existe'] as $wrong) {
+        foreach ([$later, 'no-existe'] as $wrong) {
             $this->assertRefused(GrantRefusal::PendingUnavailable, fn () => $this->under(new GrantBefore(pendingIds: [$wrong])));
         }
 
@@ -644,6 +645,67 @@ final class GrantsBeforeTest extends ModuleTestCase
         $this->correct($with($this->pending(PendingDirection::Receivable, 'Ayuda de 2025', 70_000, $owed)));
         $this->assertDatabaseHas('treasury_pendings', ['id' => $owed, 'concept' => 'Ayuda de 2025', 'grant_id' => $grant->id]);
         $this->assertCount(1, $openings->current()->pendings ?? []);
+    }
+
+    /**
+     * What was left without spending is what came in and what was to come, less what was spent
+     */
+    public function test_what_was_left_is_never_more_than_it_was(): void
+    {
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [
+            $this->pending(PendingDirection::Receivable, 'Segundo pago', 20_000),
+            $this->pending(PendingDirection::Payable, 'Sin gastar', 40_000),
+            $this->pending(PendingDirection::Payable, 'Más sin gastar', 5_000),
+        ]));
+        [$toCome, $left, $more] = [$this->pendingCalled('Segundo pago'), $this->pendingCalled('Sin gastar'), $this->pendingCalled('Más sin gastar')];
+        $before = static fn (int $came, string ...$pendings): GrantBefore => new GrantBefore(Money::fromCents($came), Money::fromCents(60_000), array_values($pendings));
+
+        $this->assertRefused(GrantRefusal::PendingOverLeft, fn () => $this->under($before(99_999, $left)));
+        $this->assertRefused(GrantRefusal::PendingOverLeft, fn () => $this->under(new GrantBefore(pendingIds: [$left])));
+        $this->assertRefused(GrantRefusal::PendingOverLeft, fn () => $this->under($before(80_000, $toCome, $left, $more)));
+
+        $grant = $this->under($before(85_000, $toCome, $left, $more));
+        $this->assertRefused(GrantRefusal::PendingUnavailable, fn () => $this->under($before(100_000, $left)));
+        // While the opening can be corrected, both say the same
+        $this->assertRefused(GrantRefusal::PendingOverLeft, fn () => $this->under($before(84_999, $toCome, $left, $more), $grant));
+
+        // Afterwards what is left over is given up instead, and nothing else can be added to it
+        $this->under($before(85_000, $toCome, $left), $grant);
+        $this->approved($this->year);
+        $this->under($before(50_000, $toCome, $left), $grant);
+        $this->assertRefused(GrantRefusal::PendingOverLeft, fn () => $this->under($before(50_000, $toCome, $left, $more), $grant));
+    }
+
+    public function test_what_was_left_stays_of_the_grant_once_an_entry_settles_it(): void
+    {
+        $this->year = $this->firstYear(opening: $this->opening([$this->bank->id => 100_000], [], [$this->pending(PendingDirection::Payable, 'Sin gastar', 40_000)]));
+        $left = $this->pendingCalled('Sin gastar');
+        $before = static fn (string ...$pendings): GrantBefore => new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000), array_values($pendings));
+        $grant = $this->under($before($left));
+        $this->under($before(), $grant);
+        $this->under($before($left), $grant);
+
+        $entry = $this->anEntry(cents: 10_000, on: '2026-03-01', grants: [$this->share($grant, GrantShareKind::Spent, 10_000)], settles: $left);
+        $this->assertRefused(GrantRefusal::PendingInUse, fn () => $this->under($before(), $grant));
+
+        $this->deleteEntry($entry->id);
+        $this->under($before(), $grant);
+        $this->assertDatabaseHas('treasury_pendings', ['id' => $left, 'grant_id' => null]);
+    }
+
+    public function test_the_opening_never_says_more_than_was_left(): void
+    {
+        $with = fn (int $toPay, ?string $id = null, PendingDirection $direction = PendingDirection::Payable): Opening => $this->opening([$this->bank->id => 100_000], [], [$this->pending($direction, 'Sin gastar', $toPay, $id)]);
+        $this->year = $this->firstYear(opening: $with(40_000));
+        $left = $this->pendingCalled('Sin gastar');
+        $this->under(new GrantBefore(Money::fromCents(100_000), Money::fromCents(60_000), [$left]));
+
+        foreach ([[$with(40_001, $left), OpeningRefusal::PendingOverLeft], [$with(40_000), OpeningRefusal::PendingOfGrant], [$with(40_000, $left, PendingDirection::Receivable), OpeningRefusal::PendingOfGrant]] as [$opening, $reason]) {
+            $this->assertThrows(fn () => $this->correct($opening), static fn (Throwable $e): bool => $e instanceof OpeningRefusedException && $e->reason === $reason);
+        }
+
+        $this->correct($with(30_000, $left));
+        $this->assertSame(30_000, $this->leftOf($left));
     }
 
     public function test_its_history_says_what_was_before(): void

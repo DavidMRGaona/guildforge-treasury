@@ -96,7 +96,7 @@ final readonly class GrantOutcome
             received: $received, spent: $this->spentUntil->plus($this->spentBefore), repaid: $this->repaidUntil,
             receivedInYear: $this->received, repaidInYear: $this->repaid,
             receivedInAll: $received->minus($lost), repaidInAll: $this->repaidUntil, spentInAll: $this->spentUntil->plus($this->spentBefore),
-            earnedBefore: $this->earnedBefore, already: $this->already, lost: $lost, lostInAll: $lost, givenBack: new OpeningGivenBack($again),
+            earnedBefore: $this->earnedBefore, already: $this->already, lost: $lost, lostInAll: $lost, toPay: new OpeningToPay($again),
         );
 
         return Money::fromCents(max(0, min(0, $this->position->cents) - $open->position()->cents));

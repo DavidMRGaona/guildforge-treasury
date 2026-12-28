@@ -41,6 +41,7 @@ use Modules\Treasury\Filament\Support\GrantTables;
 use Modules\Treasury\Filament\Support\TreasuryTexts;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryActivityModel;
 use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryGrantModel;
+use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryPendingModel;
 
 /**
  * «Asociación → Tesorería → Subvenciones»: what is asked for and given, and what has been done with
@@ -163,12 +164,8 @@ final class TreasuryGrantResource extends BaseResource
                     self::money('repaid', static fn (TreasuryGrantModel $record): Money => GrantSums::of($record)->repaid),
                     self::money('left', static fn (TreasuryGrantModel $record): Money => GrantSums::of($record)->left())
                         ->helperText(static fn (TreasuryGrantModel $record): string => self::text($record->status === GrantStatus::Closed->value ? 'helpers.left_closed' : 'helpers.left')),
-                    TextEntry::make('opening_pendings')
-                        ->label(self::text('fields.opening_pendings'))
-                        ->state(static fn (TreasuryGrantModel $record): array => array_values($record->openingPendings->map(GrantBeforeTexts::pending(...))->all()))
-                        ->listWithLineBreaks()
-                        ->visible(static fn (TreasuryGrantModel $record): bool => $record->openingPendings->isNotEmpty())
-                        ->columnSpanFull(),
+                    self::ofTheOpening('opening_pendings', isReceivable: true),
+                    self::ofTheOpening('opening_to_pay', isReceivable: false),
                 ]),
 
             Section::make(self::text('sections.entries'))
@@ -280,6 +277,24 @@ final class TreasuryGrantResource extends BaseResource
             'edit' => EditTreasuryGrant::route('/{record}/edit'),
             'account' => PrintGrantAccount::route('/{record}/cuenta-justificativa'),
         ];
+    }
+
+    /**
+     * What of the opening is money of it, still to come or left without spending
+     */
+    private static function ofTheOpening(string $name, bool $isReceivable): TextEntry
+    {
+        $pendings = static fn (TreasuryGrantModel $record): array => array_values($record->openingPendings
+            ->filter(static fn (TreasuryPendingModel $pending): bool => $pending->isReceivable() === $isReceivable)
+            ->map(GrantBeforeTexts::pending(...))
+            ->all());
+
+        return TextEntry::make($name)
+            ->label(self::text('fields.'.$name))
+            ->state($pendings)
+            ->listWithLineBreaks()
+            ->visible(static fn (TreasuryGrantModel $record): bool => $pendings($record) !== [])
+            ->columnSpanFull();
     }
 
     /**

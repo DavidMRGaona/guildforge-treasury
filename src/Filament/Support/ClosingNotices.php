@@ -14,6 +14,7 @@ use Modules\Treasury\Domain\Enums\GrantShareKind;
 use Modules\Treasury\Domain\Enums\GrantStatus;
 use Modules\Treasury\Domain\Enums\ModelLine;
 use Modules\Treasury\Domain\Enums\PaymentState;
+use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CheckedBalance;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
@@ -186,7 +187,7 @@ final class ClosingNotices
 
     /**
      * Expenses of the activity of a grant that still takes them, with some part of no grant. One that
-     * settles what a grant pays for is of that grant already.
+     * settles what a closing left and a grant pays for is of that grant already.
      *
      * @param  Builder<TreasuryEntryModel>  $entries
      * @return Builder<TreasuryEntryModel>
@@ -202,7 +203,7 @@ final class ClosingNotices
             ->whereDoesntHave('reversals')
             ->whereNot(static fn (Builder $entries): Builder => $entries
                 ->whereRaw('-settled_cents >= amount_cents')
-                ->whereHas('pending', static fn (Builder $pendings): Builder => $pendings->whereNotNull('grant_id')))
+                ->whereHas('pending', static fn (Builder $pendings): Builder => $pendings->where('origin', PendingOrigin::Closing->value)->whereNotNull('grant_id')))
             ->whereIn('activity_id', TreasuryGrantModel::query()->select('activity_id')->whereIn('status', $taking))
             ->whereNotIn('category_id', TreasuryCategoryModel::query()->select('id')->where('model_line', ModelLine::RepaidGrants->value)));
     }
