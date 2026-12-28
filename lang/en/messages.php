@@ -347,6 +347,10 @@ return [
                 'text' => 'Some money of :names was left without spending when the treasury was opened, and the opening has something to be paid of no grant: :pendings. If any of it is that money, choose it in the page of the grant, in "To be paid in the opening". If it includes something else, split it first in the opening. Once this year is approved, it cannot be split any more.',
                 'link' => 'Go to the grants',
             ],
+            'left_unsettled' => [
+                'title' => '{1} An entry does not settle all it could of what was left of its grant|[2,*] :count entries do not settle all they could of what was left of their grant',
+                'text' => 'The opening has that money as something to be paid, and some is still left. If it is what they spent or gave back, it is told as a debt that is not there. Open each one, check that it has the pending item chosen in "Settles something pending" and save it. If it was paid with money that came in later, it is right as it is.',
+            ],
             'grants_unspent' => [
                 'title' => 'Grants received and not wholly spent',
                 'text' => 'What is left goes to the next year as a debt: :names.',

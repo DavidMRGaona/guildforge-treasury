@@ -347,6 +347,10 @@ return [
                 'text' => 'De :names quedaba dinero sin gastar al abrir la tesorería, y la apertura tiene pagos pendientes sin subvención: :pendings. Si alguno es ese dinero, elígelo en la ficha, en "Pendientes de pago de la apertura". Si lleva algo más, sepáralo antes en la apertura. Cuando se apruebe este ejercicio ya no se podrá separar.',
                 'link' => 'Ir a las subvenciones',
             ],
+            'left_unsettled' => [
+                'title' => '{1} Una entrada no salda del todo lo que sobraba de su subvención|[2,*] :count entradas no saldan del todo lo que sobraba de su subvención',
+                'text' => 'En la apertura dejaste ese dinero como pendiente de pago y todavía queda algo. Si es lo que se gastó o se devolvió con ellas, sale como deuda sin serlo. Abre cada una, comprueba que tiene elegido el pendiente en "Cobra o paga un pendiente" y guárdala. Si se pagó con dinero que ha llegado después, está bien así.',
+            ],
             'grants_unspent' => [
                 'title' => 'Subvenciones cobradas y sin gastar del todo',
                 'text' => 'Lo que queda pasa al ejercicio siguiente como deuda: :names.',

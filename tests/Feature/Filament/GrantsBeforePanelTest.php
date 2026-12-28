@@ -322,6 +322,44 @@ final class GrantsBeforePanelTest extends ModuleTestCase
         Livewire::test(ViewClosing::class, ['record' => $year?->id])->assertSee('Un gasto de una actividad subvencionada sin imputar del todo');
     }
 
+    /**
+     * 50 € were left, and all of them are given back. 20 € are spent then without choosing what is pending, since
+     * nothing is left there, and 20 € less are given back after all: those are pending again, and nobody is owed
+     */
+    public function test_the_entries_that_may_have_spent_what_is_still_pending_are_told_in_the_closing(): void
+    {
+        [$grant, $other] = [$this->aGrantWithMoneyLeft(5_000), $this->aGrant()];
+        $left = $this->pendingCalled('Factura vieja');
+        $year = app(FiscalYearRepositoryInterface::class)->first();
+        $page = fn () => Livewire::test(ViewClosing::class, ['record' => $year?->id])->assertOk();
+        $back = fn (int $cents) => $this->entryData(cents: $cents, on: '2026-02-01', categoryId: $this->usual('Reintegro de subvenciones'), concept: 'Devolución', grants: [$this->share($grant, GrantShareKind::Repaid, $cents)], settles: $left);
+        $spent = fn (Grant $of, int $cents, string $concept, ?string $settles = null) => $this->anEntry(cents: $cents, on: '2026-02-02', concept: $concept, grants: [$this->share($of, GrantShareKind::Spent, $cents)], settles: $settles);
+        $given = $this->anEntry(cents: 5_000, on: '2026-02-01', categoryId: $this->usual('Reintegro de subvenciones'), concept: 'Devolución', grants: [$this->share($grant, GrantShareKind::Repaid, 5_000)], settles: $left);
+        $entry = $spent($grant, 2_000, 'Imprenta');
+        $spent($other, 2_000, 'De otra');
+        $title = 'Una entrada no salda del todo lo que sobraba de su subvención';
+        $page()->assertDontSee($title);
+
+        $this->editEntry($given->id, $back(3_000));
+        $page()->assertSee([$title, 'Imprenta, del 02/02/2026 (20,00 €)'])
+            ->assertSeeHtml('href="'.TreasuryEntryResource::getUrl('edit', ['record' => $entry->id]).'"')
+            ->assertDontSee(['Devolución, del', 'De otra, del']);
+
+        // Said that it was that money, nothing is pending
+        $this->editEntry($entry->id, $this->entryData(cents: 2_000, on: '2026-02-02', concept: 'Imprenta', grants: [$this->share($grant, GrantShareKind::Spent, 2_000)], settles: $left));
+        $this->assertSame(0, $this->leftOf($left));
+        $page()->assertDontSee($title);
+
+        // It settled 20 € of its 30 €, and may settle more now that less is given back
+        $this->editEntry($entry->id, $this->entryData(cents: 3_000, on: '2026-02-02', concept: 'Imprenta', grants: [$this->share($grant, GrantShareKind::Spent, 3_000)], settles: $left));
+        $this->editEntry($given->id, $back(2_500));
+        $page()->assertSee([$title, 'Imprenta, del 02/02/2026 (30,00 €)']);
+
+        // With many, how many more there are is said
+        array_map(fn (int $number) => $spent($grant, 100, 'Gasto '.$number), range(1, 6));
+        $page()->assertSee(['7 entradas no saldan del todo', 'Gasto 4, del', 'Y 2 más'])->assertDontSee('Gasto 5, del');
+    }
+
     public function test_only_entries_of_the_grant_are_linked_from_what_was_left_of_it(): void
     {
         [$one, $other] = [$this->aGrantWithMoneyLeft(5_000), $this->aGrant()];

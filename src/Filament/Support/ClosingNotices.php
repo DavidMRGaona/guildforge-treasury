@@ -18,6 +18,7 @@ use Modules\Treasury\Domain\Enums\PendingOrigin;
 use Modules\Treasury\Domain\ValueObjects\Accounts\BalanceItem;
 use Modules\Treasury\Domain\ValueObjects\Accounts\CheckedBalance;
 use Modules\Treasury\Domain\ValueObjects\Accounts\GrantOutcome;
+use Modules\Treasury\Domain\ValueObjects\Money;
 use Modules\Treasury\Filament\Resources\TreasuryAccountResource;
 use Modules\Treasury\Filament\Resources\TreasuryBudgetResource;
 use Modules\Treasury\Filament\Resources\TreasuryEntryResource;
@@ -72,6 +73,7 @@ final class ClosingNotices
             self::counted('grant_expenses', self::expensesToShare($entries())->count(), $grantsPage),
             self::toCollectTwice($accounts->grants, $grantsPage),
             $year->isFirst() ? self::leftUnsaid($grantsPage) : null,
+            self::leftUnsettled($entries()),
             self::named('grants_unspent', $items(BalanceSection::GrantsUnspent), $grantsPage),
             self::named('grants_closed', array_values(array_map(
                 static fn (GrantOutcome $grant): string => $grant->label(),
@@ -174,6 +176,43 @@ final class ClosingNotices
             ->all();
 
         return self::named('left_unsaid', array_values($names), $link, ['pendings' => self::listed(array_values($pendings))]);
+    }
+
+    /**
+     * What was spent or given back of a grant while the opening still has money of it to be paid, when the
+     * entry does not settle it or does with less than it could now: that money may have gone out already,
+     * and be told as if it were owed
+     *
+     * @param  Builder<TreasuryEntryModel>  $entries
+     * @return Told|null
+     */
+    private static function leftUnsettled(Builder $entries): ?array
+    {
+        /** @var array<string, string> $grants by what is pending of each */
+        $grants = TreasuryPendingModel::query()->ofOpeningToPay()->whereNotNull('grant_id')->outstanding()->pluck('grant_id', 'id')->all();
+        $told = $grants === [] ? [] : $entries
+            ->where('kind', EntryKind::Expense->value)
+            ->whereNull('reverses_entry_id')
+            ->whereHas('grantShares', static fn (Builder $shares): Builder => $shares->whereIn('grant_id', $grants))
+            ->with('grantShares')
+            ->orderBy('occurred_on')
+            ->orderBy('id')
+            ->get()
+            ->filter(static fn (TreasuryEntryModel $entry): bool => $entry->settles_pending_id === null
+                || abs($entry->settled_cents) < $entry->grantShares->where('grant_id', $grants[$entry->settles_pending_id] ?? null)->sum('amount_cents'))
+            ->values()
+            ->all();
+        $more = count($told) - self::SHOWN;
+
+        return $told === [] ? null : [
+            'title' => trans_choice('treasury::messages.closing.notices.left_unsettled.title', count($told), ['count' => count($told)]),
+            'text' => self::text('left_unsettled.text'),
+            'entries' => array_map(static fn (TreasuryEntryModel $entry): array => [
+                'url' => TreasuryEntryResource::getUrl('edit', ['record' => $entry->id]),
+                'text' => TreasuryTexts::text('grants.notices.entry', ['concept' => $entry->concept, 'day' => $entry->occurred_on->format('d/m/Y'), 'amount' => TreasuryTexts::money(Money::fromCents($entry->amount_cents))]),
+            ], array_slice($told, 0, self::SHOWN)),
+            'more' => $more > 0 ? trans_choice('treasury::messages.grants.notices.more', $more, ['count' => $more]) : null,
+        ];
     }
 
     /**

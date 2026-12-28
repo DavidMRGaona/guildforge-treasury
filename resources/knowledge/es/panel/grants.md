@@ -79,11 +79,12 @@ Puedes dejarlo en la apertura como **pendiente de pago**. Así, gastarlo o devol
 - **El pendiente baja solo con lo imputado a su subvención.** Lo que pase de lo que quedaba, los intereses y lo que pagáis por otro lado no lo bajan.
 - **Si una factura la pagan dos subvenciones** y las dos tienen un pendiente así, apunta una entrada por cada una. Cada entrada solo puede elegir un pendiente.
 - **Si el pendiente lleva algo más**, como una factura o lo que sobraba de otra subvención, la ficha no lo admite. Sepáralo antes con **Corregir la apertura**. El cierre del primer ejercicio lo recuerda.
-- **Si ese ejercicio ya está aprobado**, no se puede separar, y tampoco lo elijas en la ficha. Al gastar ese dinero, imputa el gasto como siempre y elige el pendiente, sin pasar de lo que sobraba. Al devolverlo, apunta el gasto en la partida "Reintegro de subvenciones" y elige el pendiente, pero no lo imputes. Las cuentas salen bien, aunque la ficha lo seguirá contando como remanente.
+- **Si ese ejercicio ya está aprobado**, no se puede separar, y tampoco lo elijas en la ficha. Al gastar ese dinero, imputa el gasto como siempre y elige el pendiente, sin pasar de lo que sobraba. Al devolverlo, apunta el gasto en la partida "Reintegro de subvenciones" y elige el pendiente, pero no lo imputes. La ficha lo seguirá contando como remanente. Cuando acabes de devolverlo, cierra la subvención ese mismo año, o puede salir más deuda de la que hay.
 - **Las facturas que ya debíais al abrir** no se eligen en la ficha. Si las paga la subvención, cuentan en **Gastado antes**. Al pagarlas, elige su pendiente y no imputes la entrada a la subvención, porque contaría dos veces.
 - **Si el cobro que sumaste no va a llegar**, el orden importa. Gasta o devuelve primero lo que sí teníais, eligiendo el pendiente de pago. Después da de baja el cobro y lo que quede por pagar.
 - **Para cambiar lo cobrado o lo gastado antes**, con el primer ejercicio abierto baja primero el pendiente en la apertura si ahora quedaba menos. Si alguna entrada ya saldaba más, quítaselo antes y vuelve a elegirlo después. Si ese ejercicio ya está cerrado o aprobado, cambia la ficha y da de baja lo que sobre en el pendiente.
 - **Para quitar el pendiente de la ficha**, quítalo antes de las entradas que lo saldan. Si está dado de baja, deshaz la baja.
+- **Si cambias o borras una entrada que lo saldaba**, el pendiente vuelve a subir. Puede que otra ya hubiera gastado ese dinero sin elegirlo. El cierre dice cuáles hay que revisar, con un enlace a cada una.
 
 ## Los plazos
 
