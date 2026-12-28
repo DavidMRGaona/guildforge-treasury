@@ -30,7 +30,7 @@ use Modules\Treasury\Infrastructure\Persistence\Eloquent\Models\TreasuryAnnualAc
  * pending, lent or deposited is told by section and never by its concept, which may name somebody:
  * what is signed is what is published.
  *
- * @phpstan-type Row array{name: string, section: string|null, amount: Money, previous: Money|null, isOnlyBefore: bool}
+ * @phpstan-type Row array{name: string, section: string|null, amount: Money, previous: Money|null, isOnlyCompared: bool}
  */
 final class AnnualAccountsTexts
 {
@@ -104,10 +104,11 @@ final class AnnualAccountsTexts
     /**
      * The lines of the official income statement there is something of, each with its categories.
      * Expenses are below zero. Next to those of the year before, also the ones only that year had, and
-     * a line one of them had nothing of is zero in it. Categories are not compared: they may be called
+     * a line one of them had nothing of is zero in it: such a zero of this year is only told compared.
+     * Categories are not compared: they may be called
      * otherwise, or go to another line, from one year to the next.
      *
-     * @return list<array{line: string, amount: Money, previous: Money|null, isOnlyBefore: bool, categories: list<array{string, Money}>}>
+     * @return list<array{line: string, amount: Money, previous: Money|null, isOnlyCompared: bool, categories: list<array{string, Money}>}>
      */
     public static function result(IncomeStatement $result, ?IncomeStatement $previous = null): array
     {
@@ -124,7 +125,7 @@ final class AnnualAccountsTexts
                 'line' => self::line($line),
                 'amount' => $now[$line->value] ?? Money::zero(),
                 'previous' => $before === null ? null : $before[$line->value] ?? Money::zero(),
-                'isOnlyBefore' => ! isset($now[$line->value]),
+                'isOnlyCompared' => ! isset($now[$line->value]),
                 'categories' => array_values(array_map(
                     static fn (CategoryResult $category): array => [$category->name, $signed($category)],
                     array_filter($result->categories, static fn (CategoryResult $category): bool => $category->line === $line),
@@ -138,14 +139,15 @@ final class AnnualAccountsTexts
     /**
      * What there is, what is owed and what is its own, each with what it adds up to. Next to those of
      * the year before they go by section, also the ones only that year had, and what each is made of
-     * below it, which is not compared.
+     * below it, which is not compared. What such a section adds up to this year is only told compared:
+     * otherwise its parts are told in its place.
      *
      * @return list<array{rows: list<Row>, total: string, amount: Money, previous: Money|null}> a row with a section is a part of it
      */
     public static function balance(BalanceSheet $balance, ?BalanceSheet $previous = null): array
     {
-        $row = static fn (string $name, Money $amount, ?Money $before = null, ?string $section = null, bool $isOnlyBefore = false): array => [
-            'name' => $name, 'section' => $section, 'amount' => $amount, 'previous' => $before, 'isOnlyBefore' => $isOnlyBefore,
+        $row = static fn (string $name, Money $amount, ?Money $before = null, ?string $section = null, bool $isOnlyCompared = false): array => [
+            'name' => $name, 'section' => $section, 'amount' => $amount, 'previous' => $before, 'isOnlyCompared' => $isOnlyCompared,
         ];
         $sides = [];
 
@@ -186,13 +188,17 @@ final class AnnualAccountsTexts
             }
 
             $name = self::text('sections.'.$section->value);
-            $rows[] = $row($name, $balance->total($section), $previous->total($section), null, $items === []);
+            $parts = self::side(new BalanceSheet($items, Money::zero(), Money::zero(), Money::zero()), $assets);
 
-            foreach (self::side(new BalanceSheet($items, Money::zero(), Money::zero(), Money::zero()), $assets) as [$part, $amount]) {
-                // One that is all of its section says nothing else
-                if ($part !== $name) {
-                    $rows[] = $row($part, $amount, null, $name, false);
-                }
+            // One that is all of its section and is called as it says nothing else
+            if (count($parts) === 1 && $parts[0][0] === $name) {
+                $parts = [];
+            }
+
+            $rows[] = $row($name, $balance->total($section), $previous->total($section), null, $items === [] || $parts !== []);
+
+            foreach ($parts as [$part, $amount]) {
+                $rows[] = $row($part, $amount, null, $name, false);
             }
         }
 

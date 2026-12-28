@@ -110,7 +110,8 @@ final class ClosingExport
      * Every figure of the tables in a row of its own: of which year and how it stands, so it says so
      * wherever it ends up, which table, of what, whether that is income or expense, which column and
      * how much. Those of the year before go after all of them, so whoever reads the others already
-     * finds them as they were: only the lines and sections that one had alone add a zero of this one.
+     * finds them as they were. With them go the ones of this year that only show up compared: a zero
+     * for what only that one had, and what a section told by its parts adds up to.
      */
     public static function figures(YearAccountsDTO $closing, ?PreviousAccountsDTO $previous = null): ExportSheet
     {
@@ -137,7 +138,7 @@ final class ClosingExport
     }
 
     /**
-     * The figures of the year before, by line and by section
+     * The figures of the year before, by line and by section, and those of this one nobody told yet
      *
      * @return list<array{string, string, string, Money}> the table, the concept, which figure and how much
      */
@@ -147,26 +148,26 @@ final class ClosingExport
         $rows = [];
 
         foreach (AnnualAccountsTexts::result($accounts->result, $previous->result) as $line) {
-            $rows[] = ['result', $line['line'], $line['previous'], $line['isOnlyBefore']];
+            $rows[] = ['result', $line['line'], $line['amount'], $line['previous'], $line['isOnlyCompared']];
         }
-        $rows[] = ['result', TreasuryTexts::text('closing.totals.surplus'), $previous->result->surplus(), false];
+        $rows[] = ['result', TreasuryTexts::text('closing.totals.surplus'), $accounts->result->surplus(), $previous->result->surplus(), false];
 
         foreach (AnnualAccountsTexts::balance($accounts->balance, $previous->balance) as $side) {
             foreach ($side['rows'] as $row) {
-                $rows[] = ['balance', $row['name'], $row['previous'], $row['isOnlyBefore']];
+                $rows[] = ['balance', $row['name'], $row['amount'], $row['previous'], $row['isOnlyCompared']];
             }
-            $rows[] = ['balance', $side['total'], $side['previous'], false];
+            $rows[] = ['balance', $side['total'], $side['amount'], $side['previous'], false];
         }
 
         $told = [];
 
-        foreach ($rows as [$table, $concept, $amount, $isOnlyBefore]) {
-            if ($isOnlyBefore) {
-                $told[] = [self::text('sheets.'.$table), $concept, self::amount(), Money::zero()];
+        foreach ($rows as [$table, $concept, $amount, $before, $isOnlyCompared]) {
+            if ($isOnlyCompared) {
+                $told[] = [self::text('sheets.'.$table), $concept, self::amount(), $amount];
             }
 
-            if ($amount instanceof Money) {
-                $told[] = [self::text('sheets.'.$table), $concept, $figure, $amount];
+            if ($before instanceof Money) {
+                $told[] = [self::text('sheets.'.$table), $concept, $figure, $before];
             }
         }
 

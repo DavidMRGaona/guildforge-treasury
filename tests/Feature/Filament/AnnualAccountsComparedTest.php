@@ -199,7 +199,8 @@ final class AnnualAccountsComparedTest extends ModuleTestCase
     }
 
     /**
-     * Whatever reads it already finds every row it found, in its place
+     * Whatever reads it already finds every row it found, in its place. After them, each figure of the
+     * year before has the one of this year to be put next to: also a section told by its parts until now.
      */
     public function test_the_csv_keeps_its_rows_and_adds_those_of_the_year_before(): void
     {
@@ -217,14 +218,48 @@ final class AnnualAccountsComparedTest extends ModuleTestCase
             ['Cuenta de resultados', 'Subvenciones, donaciones y legados imputados al excedente del ejercicio', '', 'Importe de 2026', '1000,00'],
             ['Cuenta de resultados', 'Ayudas no monetarias', '', 'Importe', '0,00'], ['Cuenta de resultados', 'Ayudas no monetarias', '', 'Importe de 2026', '-50,00'],
             ['Cuenta de resultados', 'Otros gastos de la actividad', '', 'Importe de 2026', '-390,00'], ['Cuenta de resultados', 'Excedente del ejercicio', '', 'Importe de 2026', '560,00'],
-            ['Balance', 'En caja o en el banco', '', 'Importe de 2026', '710,00'],
+            ['Balance', 'En caja o en el banco', '', 'Importe', '1020,00'], ['Balance', 'En caja o en el banco', '', 'Importe de 2026', '710,00'],
             ['Balance', 'Fianzas entregadas', '', 'Importe', '0,00'], ['Balance', 'Fianzas entregadas', '', 'Importe de 2026', '40,00'],
             ['Balance', 'Total de lo que se tiene', '', 'Importe de 2026', '750,00'],
-            ['Balance', 'Préstamos por devolver', '', 'Importe de 2026', '0,00'], ['Balance', 'Pendiente de pago', '', 'Importe de 2026', '90,00'],
+            ['Balance', 'Préstamos por devolver', '', 'Importe de 2026', '0,00'],
+            ['Balance', 'Pendiente de pago', '', 'Importe', '115,00'], ['Balance', 'Pendiente de pago', '', 'Importe de 2026', '90,00'],
             ['Balance', 'Total de lo que se debe', '', 'Importe de 2026', '90,00'],
             ['Balance', 'Fondo social inicial', '', 'Importe de 2026', '100,00'], ['Balance', 'Excedentes de ejercicios anteriores', '', 'Importe de 2026', '0,00'],
             ['Balance', 'Excedente del ejercicio', '', 'Importe de 2026', '560,00'], ['Balance', 'Patrimonio neto', '', 'Importe de 2026', '660,00'],
         ], array_map(static fn (array $row): array => array_slice($row, 2), $added));
+    }
+
+    /**
+     * Only one that is all of its section goes without saying: next to another one it would be missed
+     */
+    public function test_an_account_called_as_its_section_is_told_next_to_the_others(): void
+    {
+        $this->approved($this->before);
+        DB::table('treasury_accounts')->where('name', 'Banco')->update(['name' => 'En caja o en el banco']);
+
+        $this->assertSame(
+            [['En caja o en el banco', '1.020,00 €', '710,00 €'], ['En caja o en el banco', '920,00 €', ''], ['Bote', '100,00 €', '']],
+            array_slice($this->table('2. Balance'), 1, 3),
+        );
+    }
+
+    /**
+     * Its row is already among those of always, so it is not told twice either
+     */
+    public function test_an_account_called_as_its_section_and_alone_in_it_is_told_once(): void
+    {
+        $this->approved($this->before);
+        DB::table('treasury_entries')->where('kind', EntryKind::Transfer->value)->delete();
+        DB::table('treasury_accounts')->where('name', 'Banco')->update(['name' => 'En caja o en el banco']);
+
+        $this->assertSame(
+            [['En caja o en el banco', '1.020,00 €', '710,00 €'], ['Fianzas entregadas', '0,00 €', '40,00 €']],
+            array_slice($this->table('2. Balance'), 1, 2),
+        );
+        $this->assertSame(['1020,00', '710,00'], array_column(array_values(array_filter(
+            $this->csvRows($this->csv()),
+            static fn (array $row): bool => array_slice($row, 2, 2) === ['Balance', 'En caja o en el banco'],
+        )), 6));
     }
 
     /**
